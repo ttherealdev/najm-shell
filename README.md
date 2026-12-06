@@ -207,13 +207,11 @@ I have used AI to help me develop this shell.
 
 - [Quickshell](https://quickshell.org) for making a shell in QML possible at all
 - [caelestia](https://github.com/caelestia-dots/shell), where I first saw panels that feel like they belong to the bar
-- [serpantinum](https://github.com/ilyamiro/serpantinum) by ilyamiro: the wallpaper gallery is based on its code
 - [material-colors](https://crates.io/crates/material-colors) for the Material You colour engine
 
 ## License
 
-[AGPL-3.0](LICENSE). The wallpaper gallery comes from serpantinum, which is AGPL-3.0, so najm is too.
-If you ship a modified najm, share your changes under the same licence.
+[MIT](LICENSE). Take it, rice it, break it, ship it. A credit back is appreciated, not required.
 
 ---
 

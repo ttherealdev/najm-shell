@@ -25,6 +25,21 @@ local function ws_target(i)
     return math.floor((id - 1) / 10) * 10 + i
 end
 
+local drag = { on = false, win = nil }
+
+local function step(d)
+    return function()
+        if drag.on then
+            drag.win = drag.win or hl.get_active_window()
+            if drag.win then
+                hl.dispatch(hl.dsp.window.move({ workspace = d, window = "address:" .. drag.win.address }))
+                return
+            end
+        end
+        hl.dispatch(hl.dsp.focus({ workspace = d }))
+    end
+end
+
 local actions = {
     close        = function() return hl.dsp.window.close() end,
     kill         = function() return hl.dsp.window.kill() end,
@@ -70,7 +85,7 @@ local actions = {
     ["ws.go"]   = function(i) i = tonumber(i); return function() hl.dispatch(hl.dsp.focus({ workspace = ws_target(i) })) end end,
     ["ws.move"] = function(i) i = tonumber(i); return function() hl.dispatch(hl.dsp.window.move({ workspace = ws_target(i) })) end end,
     ["ws.send"] = function(i) i = tonumber(i); return function() hl.dispatch(hl.dsp.window.move({ workspace = ws_target(i), follow = false })) end end,
-    ["ws.step"]  = function(d) return hl.dsp.focus({ workspace = d }) end,
+    ["ws.step"]  = step,
     ["ws.carry"] = function(d) return hl.dsp.window.move({ workspace = d }) end,
     ["ws.empty"] = function() return hl.dsp.focus({ workspace = "empty" }) end,
     ["ws.last"]  = function() return hl.dsp.focus({ workspace = "previous" }) end,
@@ -143,6 +158,24 @@ for _, b in ipairs(defaults.binds) do
         else
             local a = action(b["do"])
             if a then hl.bind(key, a, flags(b.flags, key)) end
+        end
+    end
+end
+
+for _, b in ipairs(defaults.binds) do
+    if b["do"] == "drag" then
+        local keys = mine[b.id] ~= nil and mine[b.id] or b.keys
+        if type(keys) == "string" then keys = { keys } end
+        for _, key in ipairs(keys or {}) do
+            hl.bind(key, function()
+                drag.on, drag.win = true, nil
+                hl.timer(function()
+                    if drag.on and not drag.win then drag.win = hl.get_active_window() end
+                end, { timeout = 40, type = "oneshot" })
+            end, { non_consuming = true })
+            local button = key:match("mouse:%d+")
+            local plain = button or key:match("[^+%s]+$")
+            hl.bind(plain, function() drag.on, drag.win = false, nil end, { release = true, ignore_mods = true, non_consuming = true })
         end
     end
 end

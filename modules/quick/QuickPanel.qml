@@ -10,8 +10,9 @@ Item {
     id: root
     signal openSettings(string page)
     signal done
+    property bool compact: false
     implicitWidth: 400
-    implicitHeight: col.implicitHeight + 36
+    implicitHeight: col.implicitHeight + 32
 
     ColumnLayout {
         id: col
@@ -19,80 +20,227 @@ Item {
             left: parent.left
             right: parent.right
             top: parent.top
-            margins: 18
+            margins: 16
         }
-        spacing: 12
+        spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 10
-            Icon {
-                visible: Power.hasBattery
-                name: Power.icon
-                font.pixelSize: 26
-                color: Power.low ? Colors.error : Power.charging ? Colors.primary : Colors.textOnSurface
-            }
-            Column {
-                Layout.fillWidth: true
-                visible: Power.hasBattery
-                Txt {
-                    text: Power.percent + "%" + (Power.charging ? " · charging" : "")
-                    font.weight: Font.Bold
-                    font.pixelSize: Theme.font.large
+            z: 5
+            spacing: 6
+
+            Rectangle {
+                id: group
+                visible: Power.profilesAvailable
+                readonly property var options: [
+                    {
+                        key: "power-saver",
+                        name: "Saver",
+                        icon: "energy_savings_leaf"
+                    },
+                    {
+                        key: "balanced",
+                        name: "Balanced",
+                        icon: "balance"
+                    }
+                ].concat(Power.hasPerformance ? [
+                                                    {
+                                                        key: "performance",
+                                                        name: "Performance",
+                                                        icon: "bolt"
+                                                    }
+                                                ] : [])
+                implicitWidth: segs.implicitWidth + 8
+                implicitHeight: 44
+                radius: 22
+                color: Colors.surfaceContainerHigh
+                Row {
+                    id: segs
+                    anchors.centerIn: parent
+                    spacing: 2
+                    Repeater {
+                        model: group.options
+                        delegate: Rectangle {
+                            id: seg
+                            required property var modelData
+                            readonly property bool on: Power.profile === modelData.key
+                            width: on ? segLabel.implicitWidth + 50 : 40
+                            height: 36
+                            radius: 18
+                            color: on ? Colors.primary : segHover.hovered ? Colors.surfaceContainerHighest : "transparent"
+                            clip: true
+                            Behavior on width {
+                                Anim {
+                                    type: "island"
+                                }
+                            }
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: Theme.anim.medium
+                                }
+                            }
+                            Icon {
+                                id: segIcon
+                                x: seg.on ? 12 : (seg.width - width) / 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: seg.modelData.icon
+                                fill: seg.on ? 1 : 0
+                                font.pixelSize: 19
+                                color: seg.on ? Colors.textOnPrimary : Colors.textOnSurfaceVariant
+                                Behavior on x {
+                                    Anim {
+                                        type: "island"
+                                    }
+                                }
+                            }
+                            Txt {
+                                id: segLabel
+                                x: 38
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: seg.modelData.name
+                                font.weight: Font.Bold
+                                color: Colors.textOnPrimary
+                                opacity: seg.on ? 1 : 0
+                                Behavior on opacity {
+                                    Anim {
+                                        type: "fast"
+                                    }
+                                }
+                            }
+                            HoverHandler {
+                                id: segHover
+                                cursorShape: Qt.PointingHandCursor
+                            }
+                            TapHandler {
+                                onTapped: Power.setProfile(seg.modelData.key)
+                            }
+                        }
+                    }
                 }
-                Txt {
-                    text: Power.timeText() || (Power.charging ? "Plugged in" : "On battery")
-                    font.pixelSize: Theme.font.small
-                    color: Colors.textOnSurfaceVariant
-                }
             }
+
             Item {
                 Layout.fillWidth: true
-                visible: !Power.hasBattery
             }
-            IconButton {
-                icon: "monitor_heart"
-                onClicked: {
-                    root.done();
-                    Sys.open = true;
-                }
-            }
-            IconButton {
-                icon: "wallpaper"
-                onClicked: {
-                    root.done();
-                    Bus.openGallery();
-                }
-            }
-            IconButton {
-                icon: "settings"
-                onClicked: root.openSettings("")
-            }
-        }
 
-        Segmented {
-            visible: Power.profilesAvailable
-            Layout.fillWidth: true
-            value: Power.profile
-            options: [
-                {
-                    key: "power-saver",
-                    name: "Saver",
-                    icon: "energy_savings_leaf"
-                },
-                {
-                    key: "balanced",
-                    name: "Balanced",
-                    icon: "balance"
+            Rectangle {
+                visible: Power.hasBattery
+                implicitWidth: batRow.implicitWidth + 20
+                implicitHeight: 36
+                radius: 18
+                color: Power.low ? Colors.errorContainer : Colors.surfaceContainerHigh
+                Row {
+                    id: batRow
+                    anchors.centerIn: parent
+                    spacing: 4
+                    Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: Power.icon
+                        fill: 1
+                        font.pixelSize: 18
+                        color: Power.low ? Colors.error : Power.charging ? Colors.primary : Colors.textOnSurface
+                    }
+                    Txt {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Power.percent + "%"
+                        font.weight: Font.Bold
+                    }
                 }
-            ].concat(Power.hasPerformance ? [
-                                                {
-                                                    key: "performance",
-                                                    name: "Performance",
-                                                    icon: "bolt"
-                                                }
-                                            ] : [])
-            onPicked: k => Power.setProfile(k)
+            }
+
+            Repeater {
+                model: [
+                    {
+                        icon: "monitor_heart",
+                        name: "System monitor",
+                        go: () => {
+                            root.done();
+                            Sys.open = true;
+                        }
+                    },
+                    {
+                        icon: "wallpaper",
+                        name: "Wallpapers",
+                        go: () => {
+                            root.done();
+                            Bus.openGallery();
+                        }
+                    },
+                    {
+                        icon: "settings",
+                        name: "Settings",
+                        go: () => root.openSettings("")
+                    }
+                ]
+                delegate: Item {
+                    id: act
+                    required property var modelData
+                    implicitWidth: 40
+                    implicitHeight: 44
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: actHover.hovered ? 40 : 36
+                        height: width
+                        radius: width / 2
+                        color: actHover.hovered ? Colors.secondaryContainer : Colors.surfaceContainerHigh
+                        scale: actTap.pressed ? 0.88 : 1
+                        Behavior on width {
+                            Anim {
+                                type: "fast"
+                            }
+                        }
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: Theme.anim.fast
+                            }
+                        }
+                        Behavior on scale {
+                            Anim {
+                                type: "fast"
+                            }
+                        }
+                        Icon {
+                            anchors.centerIn: parent
+                            name: act.modelData.icon
+                            fill: actHover.hovered ? 1 : 0
+                            font.pixelSize: 19
+                            color: actHover.hovered ? Colors.textOnSecondaryContainer : Colors.textOnSurfaceVariant
+                        }
+                    }
+                    Rectangle {
+                        visible: opacity > 0
+                        opacity: actHover.hovered ? 1 : 0
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: parent.height + 4
+                        z: 10
+                        width: tip.implicitWidth + 14
+                        height: 22
+                        radius: 11
+                        color: Colors.textOnSurface
+                        Behavior on opacity {
+                            Anim {
+                                type: "fast"
+                            }
+                        }
+                        Txt {
+                            id: tip
+                            anchors.centerIn: parent
+                            text: act.modelData.name
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: Colors.surface
+                        }
+                    }
+                    HoverHandler {
+                        id: actHover
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                    TapHandler {
+                        id: actTap
+                        onTapped: act.modelData.go()
+                    }
+                }
+            }
         }
 
         GridLayout {
@@ -172,10 +320,22 @@ Item {
             Layout.fillWidth: true
             icon: Audio.icon
             label: Audio.nameOf(Audio.sink)
+            max: Config.sound.maxVolume / 100
             value: Audio.volume
             muted: Audio.muted
             onMoved: v => Audio.setVolume(v)
             onIconClicked: Audio.toggleMute()
+        }
+        Level {
+            Layout.fillWidth: true
+            visible: Audio.hasMic
+            icon: Audio.micMuted ? "mic_off" : "mic"
+            label: Audio.nameOf(Audio.source)
+            value: Audio.micVolume
+            muted: Audio.micMuted
+            tint: Colors.tertiary
+            onMoved: v => Audio.setMicVolume(v)
+            onIconClicked: Audio.toggleMic()
         }
 
         property bool appsOpen: false
@@ -205,7 +365,7 @@ Item {
                     color: Colors.textOnSurfaceVariant
                 }
                 Txt {
-                    text: Audio.streams.length === 1 ? "1 app playing" : Audio.streams.length + " apps playing"
+                    text: Audio.apps.length === 1 ? "1 app playing" : Audio.apps.length + " apps playing"
                     color: Colors.textOnSurfaceVariant
                     Layout.fillWidth: true
                 }
@@ -224,37 +384,19 @@ Item {
             }
         }
         Repeater {
-            model: col.appsOpen ? Audio.streams : []
+            model: col.appsOpen ? Audio.apps : []
             delegate: Level {
                 required property var modelData
                 Layout.fillWidth: true
-                icon: modelData.audio?.muted ? "volume_off" : "graphic_eq"
-                label: (modelData.properties?.["application.name"] || Audio.nameOf(modelData)) + (modelData.properties?.["media.name"]
-                                                                                                  ? " · " + modelData.properties["media.name"] :
-                                                                                                    "")
-                value: modelData.audio?.volume ?? 0
-                muted: modelData.audio?.muted ?? false
+                icon: "graphic_eq"
+                image: Audio.appIcon(modelData)
+                label: modelData.name + (modelData.streams.length > 1 ? "  ·  " + modelData.streams.length + " streams" : "")
+                value: Audio.appVolume(modelData)
+                muted: Audio.appMuted(modelData)
                 tint: Colors.secondary
-                onMoved: v => {
-                    if (modelData.audio) {
-                        modelData.audio.muted = false;
-                        modelData.audio.volume = v;
-                    }
-                }
-                onIconClicked: if (modelData.audio)
-                                   modelData.audio.muted = !modelData.audio.muted
+                onMoved: v => Audio.setAppVolume(modelData, v)
+                onIconClicked: Audio.toggleAppMute(modelData)
             }
-        }
-        Level {
-            Layout.fillWidth: true
-            visible: Audio.hasMic
-            icon: Audio.micMuted ? "mic_off" : "mic"
-            label: Audio.nameOf(Audio.source)
-            value: Audio.micVolume
-            muted: Audio.micMuted
-            tint: Colors.tertiary
-            onMoved: v => Audio.setMicVolume(v)
-            onIconClicked: Audio.toggleMic()
         }
     }
 }

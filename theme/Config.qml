@@ -279,6 +279,7 @@ Singleton {
                 property int islandGap: 10
                 property bool mirror: false
                 property bool shadow: true
+                property string panels: "morph"
                 property bool tray: true
                 property int trayMax: 5
                 property bool trayPassive: false

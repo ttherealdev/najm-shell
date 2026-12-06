@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Layouts
+import M3Shapes
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
@@ -24,6 +26,7 @@ PanelWindow {
     WlrLayershell.namespace: "quickshell:gallery"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
+    Component.onCompleted: Wallpaper.wanted += 1
     Component.onDestruction: {
         Wallpaper.wanted -= 1;
         Wallpaper.preview = "";
@@ -35,49 +38,41 @@ PanelWindow {
     readonly property var tones: [
         {
             key: "red",
-            name: "Red",
-            color: "#f4511e",
+            color: "#ef5350",
             test: h => h >= 345 || h < 15
         },
         {
             key: "orange",
-            name: "Orange",
-            color: "#ffa000",
+            color: "#ffa726",
             test: h => h >= 15 && h < 45
         },
         {
             key: "yellow",
-            name: "Yellow",
-            color: "#fdd835",
+            color: "#ffee58",
             test: h => h >= 45 && h < 75
         },
         {
             key: "green",
-            name: "Green",
-            color: "#43a047",
+            color: "#66bb6a",
             test: h => h >= 75 && h < 165
         },
         {
             key: "blue",
-            name: "Blue",
             color: "#42a5f5",
             test: h => h >= 165 && h < 255
         },
         {
             key: "purple",
-            name: "Purple",
-            color: "#8e24aa",
+            color: "#ab47bc",
             test: h => h >= 255 && h < 300
         },
         {
             key: "pink",
-            name: "Pink",
             color: "#f06292",
             test: h => h >= 300 && h < 345
         },
         {
-            key: "grey",
-            name: "Mono",
+            key: "mono",
             color: "#9e9e9e",
             test: h => h === null || h === undefined
         }
@@ -87,339 +82,862 @@ PanelWindow {
         const t = toneNow, q = search.toLowerCase().trim();
         return Wallpaper.list.filter(w => (!kind || w.kind === kind) && (!t || t.test(w.hue)) && (!q || w.name.toLowerCase().includes(q)));
     }
-        property int index: 0
-        readonly property var focused: items[index] ?? null
+    readonly property int pictures: Wallpaper.list.filter(w => w.kind === "image").length
+    readonly property int lives: Wallpaper.list.filter(w => w.kind === "video").length
 
-        onItemsChanged: {
+    property int index: 0
+    readonly property var focused: items[index] ?? null
+    property color accent: Wallpaper.palette[0] ?? Colors.primary
+    Behavior on accent {
+        ColorAnimation {
+            duration: Theme.anim.slow
+        }
+    }
+
+    onItemsChanged: {
         const i = items.findIndex(w => w.path === Wallpaper.path);
-        index = Math.max(0, i);
-        Qt.callLater(win.snap);
+        index = Math.max(0, Math.min(items.length - 1, i >= 0 ? i : index));
+        Qt.callLater(() => orbit.positionViewAtIndex(win.index, PathView.Center));
     }
-
-        function snap() {
-        view.currentIndex = index;
-        view.positionViewAtIndex(index, ListView.SnapPosition);
-    }
-        onIndexChanged: view.currentIndex = index
-        function move(d) {
+    onIndexChanged: if (orbit.currentIndex !== index)
+                        orbit.currentIndex = index
+    function move(d) {
         const n = items.length;
         if (n)
-        index = ((index + d) % n + n) % n;
+            index = ((index + d) % n + n) % n;
+    }
+    function shuffle() {
+        const n = items.length;
+        if (n > 1) {
+            let i = index;
+            while (i === index)
+                i = Math.floor(Math.random() * n);
+            index = i;
+        }
     }
 
-        onFocusedChanged: previewSoon.restart()
-        Timer {
+    onFocusedChanged: {
+        previewSoon.restart();
+        if (focused)
+            Wallpaper.wantPalette(focused.path, focused.thumb);
+    }
+    Timer {
         id: previewSoon
-        interval: 200
+        interval: 220
         onTriggered: Wallpaper.preview = Config.launcher.wallPreview && win.focused && win.focused.path !== Wallpaper.path
-        ? win.focused.path : ""
+                     ? win.focused.path : ""
     }
 
-        function apply() {
-        if (focused) {
+    property bool shown: false
+    property bool leaving: false
+    function apply() {
+        if (!focused || leaving)
+            return;
+        previewSoon.stop();
+        const it = orbit.currentItem;
         Wallpaper.set(focused.path);
-        leave();
+        if (!it) {
+            leave();
+            return;
+        }
+        const p = it.mapToItem(stage, 0, 0);
+        zoom.source = focused.thumb ? "file://" + focused.thumb : "";
+        zoom.x = p.x;
+        zoom.y = p.y;
+        zoom.width = it.width * it.scale;
+        zoom.height = it.height * it.scale;
+        zoom.radius = 26;
+        zoom.opacity = 1;
+        zoom.visible = true;
+        leaving = true;
+        shown = false;
+        zoomIn.start();
     }
-    }
-        function cancel() {
+    function cancel() {
+        previewSoon.stop();
         Wallpaper.preview = "";
         leave();
     }
-        function leave() {
+    function leave() {
+        previewSoon.stop();
         leaving = true;
         shown = false;
         closeSoon.start();
     }
-        property bool shown: false
-        Component.onCompleted: Wallpaper.wanted += 1
-
-        Timer {
-        running: win.items.length > 0 && !win.leaving
-        interval: 40
+    Timer {
+        running: !win.leaving
+        interval: 30
         onTriggered: win.shown = true
     }
-        property bool leaving: false
-        Timer {
+    Connections {
+        target: Bus
+        function onCloseGallery() {
+            win.cancel();
+        }
+    }
+    Timer {
         id: closeSoon
-        interval: Theme.anim.medium
+        interval: 420
         onTriggered: win.finished()
     }
 
-        Item {
+    Item {
         id: stage
         anchors.fill: parent
         focus: true
-        opacity: win.shown ? 1 : 0
-        Behavior on opacity {
-        Anim {
-        type: "fast"
-    }
-    }
 
         Keys.onPressed: e => {
-        if (e.key === Qt.Key_Escape) {
-        if (win.search)
-        win.search = "";
-        else
-        win.cancel();
-    } else if (e.key === Qt.Key_Left || e.key === Qt.Key_Up)
-        win.move(-1);
-        else if (e.key === Qt.Key_Right || e.key === Qt.Key_Down || e.key === Qt.Key_Tab)
-        win.move(1);
-        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
-        win.apply();
-        else if (e.key === Qt.Key_Backspace)
-        win.search = win.search.slice(0, -1);
-        else if (e.text && e.text.trim() !== "" && !(e.modifiers & Qt.ControlModifier))
-        win.search += e.text;
-        else
-        return;
-        e.accepted = true;
-    }
+            if (e.key === Qt.Key_Escape) {
+                if (win.search)
+                    win.search = "";
+                else
+                    win.cancel();
+            } else if (e.key === Qt.Key_Left || e.key === Qt.Key_Up)
+                win.move(-1);
+            else if (e.key === Qt.Key_Right || e.key === Qt.Key_Down)
+                win.move(1);
+            else if (e.key === Qt.Key_Tab)
+                win.kind = win.kind === "" ? "image" : win.kind === "image" ? "video" : "";
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
+                win.apply();
+            else if (e.key === Qt.Key_R && (e.modifiers & Qt.ControlModifier))
+                win.shuffle();
+            else if (e.key === Qt.Key_Backspace)
+                win.search = win.search.slice(0, -1);
+            else if (e.text && e.text.trim() !== "" && !(e.modifiers & Qt.ControlModifier))
+                win.search += e.text;
+            else
+                return;
+            e.accepted = true;
+        }
 
         MouseArea {
-        anchors.fill: parent
-        onClicked: win.cancel()
-    }
-        WheelHandler {
-        property real acc: 0
-        onWheel: e => {
-        acc += e.angleDelta.y + e.angleDelta.x;
-        if (Math.abs(acc) < 120)
-        return;
-        win.move(acc < 0 ? 1 : -1);
-        acc = 0;
-    }
-    }
+            anchors.fill: parent
+            onClicked: win.cancel()
+            onWheel: w => wheel.take(w.angleDelta.y + w.angleDelta.x)
+        }
 
-        readonly property real itemWidth: 400
-        readonly property real itemHeight: 420
-        readonly property real skew: -0.35
-        readonly property real centreOffset: skew * itemHeight / 2
-
-        ListView {
-        id: view
-        anchors.fill: parent
-        orientation: ListView.Horizontal
-        spacing: 0
-        clip: false
-        interactive: false
-        model: win.items
-        Component.onCompleted: Qt.callLater(win.snap)
-        cacheBuffer: stage.itemWidth * 3
-        highlightRangeMode: ListView.StrictlyEnforceRange
-        preferredHighlightBegin: width / 2 - (stage.itemWidth * 1.5 + 4) / 2 + stage.centreOffset
-        preferredHighlightEnd: width / 2 + (stage.itemWidth * 1.5 + 4) / 2 + stage.centreOffset
-        highlightMoveDuration: 400
-        header: Item {
-        width: Math.max(0, view.width / 2 - stage.itemWidth * 1.5 / 2 + stage.centreOffset)
-    }
-        footer: Item {
-        width: Math.max(0, view.width / 2 - stage.itemWidth * 1.5 / 2 - stage.centreOffset)
-    }
-
-        delegate: Item {
-        id: card
-        required property var modelData
-        required property int index
-        readonly property bool big: index === win.index
-        readonly property int rawDist: Math.abs(index - win.index)
-        readonly property int dist: Math.min(6, rawDist)
-        readonly property real sideScale: Math.max(0.58, Math.pow(0.88, Math.max(0, dist - 1)))
-        readonly property real radius: {
-        const r = 18, k = Math.min(1, Math.pow(r / 48, 2)), decay = Math.max(0.45, Math.pow(0.85, dist));
-        return r * (1 - k * (1 - decay));
-    }
-        width: big ? stage.itemWidth * 1.5 + 4 : stage.itemWidth * 0.48 * sideScale
-        height: big ? stage.itemHeight + 30 : stage.itemHeight * Math.max(0.62, Math.pow(0.90, Math.max(0, dist - 1)))
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        anchors.verticalCenterOffset: 25
-        z: big ? 100 : Math.max(1, 50 - rawDist)
-        Behavior on width {
-        NumberAnimation {
-        duration: 400
-        easing.type: Easing.OutCubic
-    }
-    }
-        Behavior on height {
-        NumberAnimation {
-        duration: 400
-        easing.type: Easing.OutCubic
-    }
-    }
+        QtObject {
+            id: wheel
+            property real acc: 0
+            function take(d) {
+                acc += d;
+                while (Math.abs(acc) >= 120) {
+                    win.move(acc > 0 ? -1 : 1);
+                    acc -= acc > 0 ? 120 : -120;
+                }
+            }
+        }
 
         Item {
-        id: slanted
-        anchors.centerIn: parent
-        anchors.horizontalCenterOffset: -(stage.skew * height) / 2
-        width: parent.width
-        height: parent.height
-        transform: Matrix4x4 {
-        matrix: Qt.matrix4x4(1, stage.skew, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+            id: deck
+            width: parent.width
+            height: 600
+            y: parent.height - height - Theme.frame.size + (win.shown ? 0 : 140)
+            opacity: win.shown ? 1 : 0
+            Behavior on y {
+                NumberAnimation {
+                    duration: win.shown ? 680 * Theme.anim.k : 340 * Theme.anim.k
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: win.shown ? Theme.anim.expressiveSpatial : Theme.anim.emphasizedDecel
+                }
+            }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: win.shown ? 260 * Theme.anim.k : 240 * Theme.anim.k
+                }
+            }
+
+            PathView {
+                id: orbit
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                }
+                height: 360
+                model: win.items
+                interactive: false
+                pathItemCount: Math.min(11, Math.max(1, win.items.length))
+                preferredHighlightBegin: 0.5
+                preferredHighlightEnd: 0.5
+                highlightRangeMode: PathView.StrictlyEnforceRange
+                highlightMoveDuration: 480 * Theme.anim.k
+                cacheItemCount: 4
+                onCurrentIndexChanged: if (currentIndex !== win.index && currentIndex >= 0)
+                                           win.index = currentIndex
+
+                path: Path {
+                    startX: -120
+                    startY: orbit.height * 0.86
+                    PathAttribute {
+                        name: "s"
+                        value: 0.36
+                    }
+                    PathAttribute {
+                        name: "o"
+                        value: 0
+                    }
+                    PathAttribute {
+                        name: "r"
+                        value: -18
+                    }
+                    PathAttribute {
+                        name: "zz"
+                        value: 0
+                    }
+                    PathQuad {
+                        x: orbit.width / 2
+                        y: orbit.height * 0.44
+                        controlX: orbit.width * 0.22
+                        controlY: orbit.height * 0.36
+                    }
+                    PathAttribute {
+                        name: "s"
+                        value: 1
+                    }
+                    PathAttribute {
+                        name: "o"
+                        value: 1
+                    }
+                    PathAttribute {
+                        name: "r"
+                        value: 0
+                    }
+                    PathAttribute {
+                        name: "zz"
+                        value: 100
+                    }
+                    PathQuad {
+                        x: orbit.width + 120
+                        y: orbit.height * 0.86
+                        controlX: orbit.width * 0.78
+                        controlY: orbit.height * 0.36
+                    }
+                    PathAttribute {
+                        name: "s"
+                        value: 0.36
+                    }
+                    PathAttribute {
+                        name: "o"
+                        value: 0
+                    }
+                    PathAttribute {
+                        name: "r"
+                        value: 18
+                    }
+                    PathAttribute {
+                        name: "zz"
+                        value: 0
+                    }
+                }
+
+                delegate: Item {
+                    id: card
+                    required property var modelData
+                    required property int index
+                    readonly property bool on: PathView.isCurrentItem
+                    readonly property bool current: modelData.path === Wallpaper.path
+                    width: 440
+                    height: 262
+                    scale: PathView.s ?? 0.36
+                    opacity: Math.max(0, Math.min(1, (PathView.o ?? 0) * 1.5))
+                    rotation: PathView.r ?? 0
+                    z: PathView.zz ?? 0
+
+                    Item {
+                        id: body
+                        anchors.fill: parent
+                        layer.enabled: true
+                        layer.effect: MultiEffect {
+                            shadowEnabled: true
+                            shadowColor: "black"
+                            shadowOpacity: card.on ? 0.55 : 0.4
+                            shadowBlur: 1.0
+                            shadowVerticalOffset: card.on ? 18 : 10
+                            blurMax: 48
+                        }
+
+                        ClippingRectangle {
+                            id: frame
+                            anchors.fill: parent
+                            radius: 28
+                            color: Colors.surfaceContainerHigh
+                            border.width: card.on ? 3 : 0
+                            border.color: win.accent
+
+                            Image {
+                                readonly property real px: card.on && look.hovered ? (look.point.position.x / card.width - 0.5) * -22 : 0
+                                readonly property real py: card.on && look.hovered ? (look.point.position.y / card.height - 0.5) * -14 : 0
+                                x: -14 + px
+                                y: -9 + py
+                                width: parent.width + 28
+                                height: parent.height + 18
+                                source: card.modelData.thumb ? "file://" + card.modelData.thumb : ""
+                                sourceSize: Qt.size(600, 360)
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                cache: false
+                                Behavior on x {
+                                    Anim {
+                                        type: "fast"
+                                    }
+                                }
+                                Behavior on y {
+                                    Anim {
+                                        type: "fast"
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                anchors {
+                                    left: parent.left
+                                    right: parent.right
+                                    bottom: parent.bottom
+                                }
+                                height: 70
+                                visible: card.modelData.kind === "video"
+                                gradient: Gradient {
+                                    GradientStop {
+                                        position: 0
+                                        color: "transparent"
+                                    }
+                                    GradientStop {
+                                        position: 1
+                                        color: Qt.alpha("black", 0.5)
+                                    }
+                                }
+                            }
+                            Row {
+                                visible: card.modelData.kind === "video"
+                                anchors {
+                                    left: parent.left
+                                    bottom: parent.bottom
+                                    margins: 14
+                                }
+                                spacing: 5
+                                Icon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: "play_circle"
+                                    fill: 1
+                                    font.pixelSize: 20
+                                    color: "white"
+                                }
+                                Txt {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "Live"
+                                    font.weight: Font.Bold
+                                    color: "white"
+                                }
+                            }
+                        }
+                    }
+
+                    MaterialShape {
+                        visible: card.current
+                        anchors {
+                            right: parent.right
+                            top: parent.top
+                            margins: 12
+                        }
+                        width: 38
+                        height: 38
+                        implicitSize: 38
+                        shape: MaterialShape.SoftBurst
+                        color: win.accent
+                        rotation: card.on ? 24 : 0
+                        Behavior on rotation {
+                            Anim {
+                                type: "island"
+                            }
+                        }
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "star"
+                            fill: 1
+                            font.pixelSize: 18
+                            color: Colors.surface
+                        }
+                    }
+
+                    HoverHandler {
+                        id: look
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                    TapHandler {
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: win.index = card.index
+                        onDoubleTapped: {
+                            win.index = card.index;
+                            win.apply();
+                        }
+                    }
+                }
+            }
+
+            Txt {
+                anchors.centerIn: orbit
+                visible: win.items.length === 0
+                text: Wallpaper.listing ? "Looking through your wallpapers…" : win.search || win.tone || win.kind
+                                                                              ? "Nothing matches. Esc clears it." :
+                                                                                "No wallpapers yet. Add a folder in Settings → Wallpaper"
+                font.pixelSize: Theme.font.large
+                font.weight: Font.DemiBold
+            }
+
+            Capsule {
+                id: info
+                visible: !!win.focused
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: orbit.y + orbit.height * 0.44 + 262 / 2 + 22
+                implicitWidth: Math.min(560, infoRow.implicitWidth + 36)
+                implicitHeight: 52
+                accent: win.accent
+                RowLayout {
+                    id: infoRow
+                    anchors.centerIn: parent
+                    width: Math.min(implicitWidth, info.width - 36)
+                    spacing: 12
+                    Txt {
+                        Layout.maximumWidth: 260
+                        text: win.focused ? win.focused.name : ""
+                        font.pixelSize: Theme.font.large
+                        font.weight: Font.Bold
+                        elide: Text.ElideRight
+                    }
+                    Txt {
+                        text: (win.index + 1) + " / " + win.items.length
+                        font.pixelSize: Theme.font.small
+                        font.features: {
+                            "tnum": 1
+                        }
+                        color: Colors.textOnSurfaceVariant
+                    }
+                    Row {
+                        spacing: 4
+                        Repeater {
+                            model: 6
+                            delegate: MaterialShape {
+                                id: blob
+                                required property int index
+                                readonly property var forms: [MaterialShape.Cookie9Sided, MaterialShape.Clover4Leaf, MaterialShape.Sunny,
+                                    MaterialShape.Puffy, MaterialShape.Gem, MaterialShape.Flower]
+                                width: 22
+                                height: 22
+                                implicitSize: 22
+                                shape: forms[index]
+                                color: Wallpaper.palette[index] ?? Colors.surfaceContainerHighest
+                                rotation: Wallpaper.palette.length ? index * 24 : 0
+                                scale: Wallpaper.palette.length > index ? 1 : 0.55
+                                Behavior on color {
+                                    SequentialAnimation {
+                                        PauseAnimation {
+                                            duration: blob.index * 40
+                                        }
+                                        ColorAnimation {
+                                            duration: Theme.anim.medium
+                                        }
+                                    }
+                                }
+                                Behavior on scale {
+                                    Anim {
+                                        type: "island"
+                                    }
+                                }
+                                Behavior on rotation {
+                                    Anim {
+                                        type: "island"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                anchors {
+                    horizontalCenter: parent.horizontalCenter
+                    bottom: parent.bottom
+                    bottomMargin: 24
+                }
+                spacing: 12
+
+                Capsule {
+                    implicitWidth: filters.implicitWidth + 16
+                    implicitHeight: 52
+                    accent: win.accent
+                    RowLayout {
+                        id: filters
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Repeater {
+                            model: [
+                                {
+                                    key: "",
+                                    icon: "apps",
+                                    n: Wallpaper.list.length,
+                                    name: "All"
+                                },
+                                {
+                                    key: "image",
+                                    icon: "image",
+                                    n: win.pictures,
+                                    name: "Pictures"
+                                },
+                                {
+                                    key: "video",
+                                    icon: "play_circle",
+                                    n: win.lives,
+                                    name: "Live"
+                                }
+                            ]
+                            delegate: Rectangle {
+                                id: chip
+                                required property var modelData
+                                readonly property bool on: win.kind === modelData.key
+                                implicitWidth: chipRow.implicitWidth + 22
+                                implicitHeight: 38
+                                radius: 19
+                                color: on ? win.accent : chipHover.hovered ? Colors.surfaceContainerHighest : "transparent"
+                                Behavior on color {
+                                    ColorAnimation {
+                                        duration: Theme.anim.fast
+                                    }
+                                }
+                                Row {
+                                    id: chipRow
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    Icon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        name: chip.modelData.icon
+                                        fill: chip.on ? 1 : 0
+                                        font.pixelSize: 17
+                                        color: chip.on ? Colors.surface : Colors.textOnSurfaceVariant
+                                    }
+                                    Txt {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: chip.on ? chip.modelData.name + "  " + chip.modelData.n : chip.modelData.n
+                                        font.weight: chip.on ? Font.Bold : Font.Normal
+                                        color: chip.on ? Colors.surface : Colors.textOnSurface
+                                    }
+                                }
+                                HoverHandler {
+                                    id: chipHover
+                                    cursorShape: Qt.PointingHandCursor
+                                }
+                                TapHandler {
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                                    onTapped: win.kind = chip.modelData.key
+                                }
+                            }
+                        }
+                        Rectangle {
+                            implicitWidth: 1
+                            implicitHeight: 22
+                            color: Colors.surfaceContainerHighest
+                            Layout.leftMargin: 4
+                            Layout.rightMargin: 4
+                        }
+                        Repeater {
+                            model: win.tones
+                            delegate: Item {
+                                id: dot
+                                required property var modelData
+                                readonly property bool on: win.tone === modelData.key
+                                implicitWidth: 22
+                                implicitHeight: 38
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: dot.on ? 22 : dotHover.hovered ? 18 : 13
+                                    height: width
+                                    radius: width / 2
+                                    color: dot.modelData.color
+                                    border.width: dot.on ? 2 : 0
+                                    border.color: Colors.textOnSurface
+                                    Behavior on width {
+                                        Anim {
+                                            type: "fast"
+                                        }
+                                    }
+                                }
+                                HoverHandler {
+                                    id: dotHover
+                                    cursorShape: Qt.PointingHandCursor
+                                }
+                                TapHandler {
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                                    onTapped: win.tone = dot.on ? "" : dot.modelData.key
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Capsule {
+                    implicitWidth: Math.max(300, searchRow.implicitWidth + 36)
+                    implicitHeight: 52
+                    accent: win.accent
+                    highlight: win.search !== ""
+                    Row {
+                        id: searchRow
+                        anchors.centerIn: parent
+                        spacing: 10
+                        Icon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: win.search ? "search" : "keyboard"
+                            font.pixelSize: 18
+                            color: win.accent
+                        }
+                        Txt {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: win.search || "Type to search"
+                            font.weight: win.search ? Font.Bold : Font.Normal
+                            color: win.search ? Colors.textOnSurface : Colors.textOnSurfaceVariant
+                        }
+                        Txt {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: win.search ? win.items.length + (win.items.length === 1 ? " match" : " matches") : "←  →    Enter    Esc"
+                            font.pixelSize: Theme.font.small
+                            color: Colors.textOnSurfaceVariant
+                        }
+                    }
+                }
+
+                Capsule {
+                    implicitWidth: actions.implicitWidth + 16
+                    implicitHeight: 52
+                    accent: win.accent
+                    RowLayout {
+                        id: actions
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Orb {
+                            icon: "shuffle"
+                            tip: "Shuffle"
+                            accent: win.accent
+                            onClicked: win.shuffle()
+                        }
+                        Orb {
+                            icon: "folder_open"
+                            tip: "Folders"
+                            accent: win.accent
+                            onClicked: {
+                                win.cancel();
+                                Bus.openSettings("wallpaper");
+                            }
+                        }
+                        Rectangle {
+                            id: setBtn
+                            readonly property bool same: win.focused?.path === Wallpaper.path
+                            implicitWidth: setRow.implicitWidth + 30
+                            implicitHeight: 40
+                            radius: 20
+                            color: setHover.hovered ? Qt.lighter(win.accent, 1.1) : win.accent
+                            scale: setTap.pressed ? 0.94 : 1
+                            Behavior on scale {
+                                Anim {
+                                    type: "fast"
+                                }
+                            }
+                            Row {
+                                id: setRow
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Icon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: setBtn.same ? "star" : "wallpaper"
+                                    fill: 1
+                                    font.pixelSize: 18
+                                    color: Colors.surface
+                                }
+                                Txt {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: setBtn.same ? "Current" : "Set wallpaper"
+                                    font.weight: Font.Bold
+                                    color: Colors.surface
+                                }
+                            }
+                            HoverHandler {
+                                id: setHover
+                                cursorShape: Qt.PointingHandCursor
+                            }
+                            TapHandler {
+                                id: setTap
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: win.apply()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ClippingRectangle {
+            id: zoom
+            property alias source: zoomPic.source
+            visible: false
+            color: "transparent"
+            Image {
+                id: zoomPic
+                anchors.fill: parent
+                fillMode: Image.PreserveAspectCrop
+                sourceSize: Qt.size(960, 540)
+                cache: false
+            }
+        }
+        SequentialAnimation {
+            id: zoomIn
+            ParallelAnimation {
+                NumberAnimation {
+                    target: zoom
+                    properties: "x,y"
+                    to: 0
+                    duration: 520 * Theme.anim.k
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Theme.anim.emphasizedDecel
+                }
+                NumberAnimation {
+                    target: zoom
+                    property: "width"
+                    to: stage.width
+                    duration: 520 * Theme.anim.k
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Theme.anim.emphasizedDecel
+                }
+                NumberAnimation {
+                    target: zoom
+                    property: "height"
+                    to: stage.height
+                    duration: 520 * Theme.anim.k
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Theme.anim.emphasizedDecel
+                }
+                NumberAnimation {
+                    target: zoom
+                    property: "radius"
+                    to: 0
+                    duration: 520 * Theme.anim.k
+                }
+            }
+            PauseAnimation {
+                duration: 180
+            }
+            NumberAnimation {
+                target: zoom
+                property: "opacity"
+                to: 0
+                duration: 420 * Theme.anim.k
+                easing.type: Easing.InOutQuad
+            }
+            ScriptAction {
+                script: win.finished()
+            }
+        }
     }
 
-        opacity: win.shown ? 1 : 0
-        scale: !win.shown ? 0.9 : hover.containsMouse && !card.big ? 1.05 : 1
-        anchors.verticalCenterOffset: win.shown ? (hover.containsMouse && !card.big ? -10 : 0) : 60
-        Behavior on opacity {
-        SequentialAnimation {
-        PauseAnimation {
-        duration: Math.min(card.rawDist, 6) * 35
-    }
-        NumberAnimation {
-        duration: 320
-        easing.type: Easing.OutCubic
-    }
-    }
-    }
-        Behavior on scale {
-        NumberAnimation {
-        duration: 260
-        easing.type: Easing.OutCubic
-    }
-    }
-        Behavior on anchors.verticalCenterOffset {
-        SequentialAnimation {
-        PauseAnimation {
-        duration: hover.containsMouse ? 0 : Math.min(card.rawDist, 6) * 35
-    }
-        NumberAnimation {
-        duration: 420
-        easing.type: Easing.OutBack
-        easing.overshoot: 1.2
-    }
-    }
-    }
-
+    component Capsule: Item {
+        id: cap
+        property color accent
+        property bool highlight: false
+        default property alias content: holder.data
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: Colors.barPanel
+            border.width: 1
+            border.color: Qt.alpha(cap.accent, cap.highlight ? 0.9 : 0.35)
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: "black"
+                shadowOpacity: 0.35
+                shadowBlur: 0.8
+                shadowVerticalOffset: 6
+                blurMax: 32
+            }
+        }
         MouseArea {
-        id: hover
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: {
-        win.index = card.index;
-        win.apply();
-    }
-    }
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+        }
         Item {
-        anchors.fill: parent
-        anchors.margins: 3
-        Rectangle {
-        id: mask
-        anchors.fill: parent
-        radius: card.radius
-        visible: false
-        layer.enabled: true
-    }
-        Item {
-        anchors.fill: parent
-        layer.enabled: true
-        layer.effect: MultiEffect {
-        maskEnabled: true
-        maskSource: mask
-    }
-        Image {
-        anchors.centerIn: parent
-        anchors.horizontalCenterOffset: -50
-        width: stage.itemWidth * 1.5 + (stage.itemHeight + 30) * Math.abs(stage.skew) + 50
-        height: stage.itemHeight + 30
-        fillMode: Image.PreserveAspectCrop
-
-        source: card.big && card.modelData.kind !== "video" ? "file://" + card.modelData.path : card.modelData.thumb ? "file://"
-        + card.modelData.thumb : ""
-        sourceSize.width: Math.round(width)
-        sourceSize.height: Math.round(height)
-        asynchronous: true
-        cache: true
-        opacity: status === Image.Ready ? 1 : 0
-        Behavior on opacity {
-        NumberAnimation {
-        duration: 250
-        easing.type: Easing.OutCubic
-    }
-    }
-        transform: Matrix4x4 {
-        matrix: Qt.matrix4x4(1, -stage.skew, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-    }
+            id: holder
+            anchors.fill: parent
+        }
     }
 
+    component Orb: Item {
+        id: rb
+        property string icon
+        property string tip
+        property color accent
+        signal clicked
+        implicitWidth: 42
+        implicitHeight: 42
         Rectangle {
-        anchors.fill: parent
-        color: "black"
-        opacity: card.big || hover.containsMouse ? 0 : Math.min(0.5, 0.12 * card.dist)
-        Behavior on opacity {
-        NumberAnimation {
-        duration: 250
-    }
-    }
-    }
-        Icon {
-        visible: card.modelData.kind === "video"
-        anchors.centerIn: parent
-        name: "play_arrow"
-        font.pixelSize: card.big ? 30 : 20
-        color: "white"
-        transform: Matrix4x4 {
-        matrix: Qt.matrix4x4(1, -stage.skew, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-    }
-    }
-    }
-    }
-    }
-    }
-    }
-
+            anchors.centerIn: parent
+            width: rbHover.hovered ? 40 : 36
+            height: width
+            radius: width / 2
+            color: rbHover.hovered ? Qt.alpha(rb.accent, 0.3) : "transparent"
+            scale: rbTap.pressed ? 0.88 : 1
+            Behavior on width {
+                Anim {
+                    type: "fast"
+                }
+            }
+            Behavior on color {
+                ColorAnimation {
+                    duration: Theme.anim.fast
+                }
+            }
+            Behavior on scale {
+                Anim {
+                    type: "fast"
+                }
+            }
+            Icon {
+                anchors.centerIn: parent
+                name: rb.icon
+                fill: rbHover.hovered ? 1 : 0
+                font.pixelSize: 20
+                color: Colors.textOnSurface
+            }
+        }
         Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: win.shown ? parent.height * 0.1 : parent.height * 0.1 - 30
-        Behavior on anchors.bottomMargin {
-        NumberAnimation {
-        duration: 420
-        easing.type: Easing.OutCubic
+            opacity: rbHover.hovered ? 1 : 0
+            visible: opacity > 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: -height - 14
+            width: tipText.implicitWidth + 14
+            height: 22
+            radius: 11
+            color: Colors.textOnSurface
+            Behavior on opacity {
+                Anim {
+                    type: "fast"
+                }
+            }
+            Txt {
+                id: tipText
+                anchors.centerIn: parent
+                text: rb.tip
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+                color: Colors.surface
+            }
+        }
+        HoverHandler {
+            id: rbHover
+            cursorShape: Qt.PointingHandCursor
+        }
+        TapHandler {
+            id: rbTap
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            onTapped: rb.clicked()
+        }
     }
-    }
-        width: info.implicitWidth + 36
-        height: info.implicitHeight + 18
-        radius: height / 2
-        color: Colors.surfaceContainer
-        Behavior on width {
-        NumberAnimation {
-        duration: 250
-        easing.type: Easing.OutCubic
-    }
-    }
-        Row {
-        id: info
-        anchors.centerIn: parent
-        spacing: 10
-        Icon {
-        anchors.verticalCenter: parent.verticalCenter
-        name: win.search ? "search" : win.focused?.kind === "video" ? "movie" : "image"
-        font.pixelSize: 18
-        color: Colors.primary
-    }
-        Txt {
-        anchors.verticalCenter: parent.verticalCenter
-        text: win.search ? "“" + win.search + "”  ·  " + (win.focused?.name ?? "nothing") : win.focused?.name ?? (Wallpaper.listing
-        ? "Looking…" : "No wallpapers")
-        font.weight: Font.Bold
-    }
-        Txt {
-        anchors.verticalCenter: parent.verticalCenter
-        visible: win.items.length > 0
-        text: (win.index + 1) + " / " + win.items.length
-        font.pixelSize: Theme.font.small
-        color: Colors.textOnSurfaceVariant
-    }
-        Icon {
-        anchors.verticalCenter: parent.verticalCenter
-        visible: win.focused?.path === Wallpaper.path
-        name: "check_circle"
-        font.pixelSize: 16
-        color: Colors.primary
-    }
-    }
-    }
-    }
-    }
+}

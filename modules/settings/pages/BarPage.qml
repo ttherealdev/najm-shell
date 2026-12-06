@@ -152,6 +152,32 @@ ColumnLayout {
     }
 
     Group {
+        title: "Panels"
+        note: "How quick settings, the window menu and notifications come out of the bar"
+        SettingRow {
+            icon: "view_agenda"
+            title: "Panel style"
+            subtitle: Config.bar.panels === "morph" ? "The island itself grows into the panel" : "The panel melts out from under the island"
+            Segmented {
+                value: Config.bar.panels
+                options: [
+                    {
+                        key: "morph",
+                        name: "Morph",
+                        icon: "expand_content"
+                    },
+                    {
+                        key: "melt",
+                        name: "Melt",
+                        icon: "water_drop"
+                    }
+                ]
+                onPicked: k => Config.bar.panels = k
+            }
+        }
+    }
+
+    Group {
         title: "Quick panel"
         note: "Wi-Fi, Bluetooth, sound and battery, out of the bar's status icons"
         SettingRow {

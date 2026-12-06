@@ -98,18 +98,40 @@ Singleton {
         player.loopState = loop === 0 ? MprisLoopState.Playlist : loop === 1 ? MprisLoopState.Track : MprisLoopState.None;
     }
 
-    readonly property var streams: {
-        if (!player)
+    property int wanted: 0
+    property var streams: []
+    function matchStreams() {
+        if (!player || wanted <= 0)
             return [];
         const keys = [player.desktopEntry, player.identity].filter(k => k).map(k => k.toLowerCase());
         return Pipewire.nodes.values.filter(n => {
-            if (!n.isStream || n.properties["media.class"] !== "Stream/Output/Audio")
+            const p = n.properties ?? {};
+            if (!n.isStream || p["media.class"] !== "Stream/Output/Audio")
                 return false;
-            const tokens = [n.properties["application.name"], n.properties["application.process.binary"]].filter(t => t).map(t => t.toLowerCase(
-                                                                                                                                      ));
+            const tokens = [p["application.name"], p["application.process.binary"]].filter(t => t).map(t => t.toLowerCase());
             return tokens.some(t => keys.some(k => k.includes(t) || t.includes(k)));
         });
     }
+    function refreshStreams() {
+        const next = matchStreams();
+        const ids = a => a.map(n => n.id).sort().join(",");
+        if (ids(next) !== ids(streams))
+            streams = next;
+    }
+    Timer {
+        id: streamSettle
+        interval: 250
+        onTriggered: root.refreshStreams()
+    }
+    Connections {
+        target: Pipewire.nodes
+        enabled: root.wanted > 0
+        function onValuesChanged() {
+            streamSettle.restart();
+        }
+    }
+    onWantedChanged: streamSettle.restart()
+    onPlayerChanged: streamSettle.restart()
     PwObjectTracker {
         objects: root.streams
     }

@@ -17,6 +17,7 @@ Item {
     property real spin: 0
     signal hovered(real gx, real gy)
     signal activated
+    signal wheeled(real angle, real pixels)
 
     function seed(text) {
         let h = 7;
@@ -130,5 +131,6 @@ Item {
             root.hovered(p.x, p.y);
         }
         onClicked: root.activated()
+        onWheel: w => root.wheeled(w.angleDelta.y, w.pixelDelta.y)
     }
 }

@@ -8,6 +8,8 @@ import "../../theme"
 
 Item {
     id: root
+    Component.onCompleted: Media.wanted += 1
+    Component.onDestruction: Media.wanted -= 1
 
     property bool active: false
     property bool pinned: false

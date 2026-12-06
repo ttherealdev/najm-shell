@@ -24,6 +24,47 @@ Singleton {
 
     readonly property var streams: Pipewire.nodes.values.filter(n => n.isStream && n.isSink && n.audio)
 
+    readonly property var apps: {
+        const m = {};
+        for (const n of streams) {
+            const p = n.properties ?? {};
+            const name = p["application.name"] || nameOf(n);
+            if (!m[name])
+                m[name] = {
+                    name: name,
+                    bin: p["application.process.binary"] || "",
+                    icon: p["application.icon-name"] || "",
+                    streams: []
+                };
+            m[name].streams.push(n);
+        }
+        return Object.values(m);
+    }
+    function appIcon(a) {
+        const key = (a.bin || a.name).toLowerCase(), nm = a.name.toLowerCase();
+        const e = DesktopEntries.heuristicLookup(a.bin) ?? DesktopEntries.heuristicLookup(a.name) ?? DesktopEntries.applications.values.find(
+                  d => (d.id ?? "").toLowerCase().startsWith(key) || (d.name ?? "").toLowerCase().startsWith(nm));
+        return Quickshell.iconPath(e?.icon || a.icon || a.name.toLowerCase(), true);
+    }
+    function appVolume(a) {
+        return Math.max(0, ...a.streams.map(n => n.audio?.volume ?? 0));
+    }
+    function appMuted(a) {
+        return a.streams.every(n => n.audio?.muted);
+    }
+    function setAppVolume(a, v) {
+        for (const n of a.streams)
+            if (n.audio) {
+                n.audio.muted = false;
+                n.audio.volume = v;
+            }
+    }
+    function toggleAppMute(a) {
+        const to = !appMuted(a);
+        for (const n of a.streams)
+            if (n.audio)
+                n.audio.muted = to;
+    }
     function nameOf(n) {
         return n?.nickname || n?.description || n?.name || "Unknown";
     }
@@ -68,6 +109,6 @@ Singleton {
     }
 
     PwObjectTracker {
-        objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource].concat(root.sinks).concat(root.sources)
+        objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource].filter(n => n)
     }
 }
