@@ -1,0 +1,153 @@
+mod apps;
+mod capture;
+mod cli;
+mod color;
+mod db;
+mod fuzzy;
+mod hypr;
+mod keyboard;
+mod paths;
+mod setup;
+mod shell;
+mod store;
+mod sys;
+mod theme;
+mod wall;
+
+use anyhow::Result;
+use clap::Parser;
+use cli::{AppsCmd, ClipCmd, HyprCmd, KeyboardCmd, NotifCmd, SysCmd, ThemeCmd};
+use cli::{Cli, Cmd, DbCmd, RecCmd, ShotCmd, ShotFlags, WallCmd};
+
+fn shot_opts(f: &ShotFlags) -> capture::ShotOpts {
+    capture::ShotOpts { copy: !f.no_copy, save: !f.no_save, edit: f.edit, dir: f.dir.clone(), format: f.format.clone(), quality: f.quality }
+}
+
+fn main() -> Result<()> {
+    match Cli::parse().cmd {
+        Cmd::Scheme(args) => color::run(args),
+        Cmd::Wall { cmd: WallCmd::List { dirs, size } } => wall::list(&dirs, size),
+        Cmd::Db { cmd } => match cmd {
+            DbCmd::RecentAdd { id } => db::recent_add(&id),
+            DbCmd::RecentList { limit } => db::recent_list(limit),
+            DbCmd::RecentForget { id } => db::recent_forget(&id),
+            DbCmd::Get { key } => db::kv_get(&key),
+            DbCmd::Set { key, value } => db::kv_set(&key, &value),
+        },
+        Cmd::Sys { cmd } => match cmd {
+            SysCmd::Stream { interval, procs } => sys::stream(interval, procs),
+            SysCmd::Kill { pid, force } => sys::kill(pid, force),
+        },
+        Cmd::Theme { cmd } => match cmd {
+            ThemeCmd::Apply { only } => theme::apply(only),
+            ThemeCmd::Status => theme::status(),
+        },
+        Cmd::Apps { cmd } => match cmd {
+            AppsCmd::List => apps::list(),
+            AppsCmd::Set { role, id } => apps::set(&role, &id),
+        },
+        Cmd::Setup { what } => setup::run(&what),
+        Cmd::Monitor => shell::ipc("monitor", "toggle", &[]),
+        Cmd::Keyboard { cmd } => match cmd {
+            KeyboardCmd::List => keyboard::list(),
+        },
+        Cmd::Hypr { cmd } => match cmd {
+            HyprCmd::Install { copy } => hypr::install(copy),
+            HyprCmd::Uninstall => hypr::uninstall(),
+            HyprCmd::Status => hypr::status(),
+            HyprCmd::Check => hypr::check(),
+            HyprCmd::Reload => hypr::reload(),
+            HyprCmd::Binds { json } => hypr::binds(json),
+            HyprCmd::Bind { id, keys, reset } => hypr::bind(&id, &keys, reset),
+            HyprCmd::Edit => hypr::edit(),
+            HyprCmd::Backup => hypr::backup().map(|p| println!("{}", p.display())),
+            HyprCmd::Path => {
+                println!("{}", hypr::project().display());
+                Ok(())
+            }
+        },
+        Cmd::Notif { cmd } => match cmd {
+            NotifCmd::Add => store::notif_add(),
+            NotifCmd::List { limit } => store::notif_list(limit),
+            NotifCmd::Rm { id } => store::notif_rm(id),
+            NotifCmd::Read { which } => store::notif_read(&which),
+            NotifCmd::Clear { app } => store::notif_clear(app),
+        },
+        Cmd::Clip { cmd } => match cmd {
+            ClipCmd::Store { max } => store::clip_store(max),
+            ClipCmd::List { limit } => store::clip_list(limit),
+            ClipCmd::Copy { id } => store::clip_copy(id),
+            ClipCmd::Get { id } => store::clip_get(id),
+            ClipCmd::Rm { id } => store::clip_rm(id),
+            ClipCmd::Pin { id } => store::clip_pin(id),
+            ClipCmd::Clear => store::clip_clear(),
+        },
+        Cmd::Fuzzy { query, limit, json } => fuzzy::run(&query, limit, json),
+        Cmd::Ipc { target, function, args } => shell::ipc(&target, &function, &args),
+        Cmd::Shot { cmd } => match cmd.unwrap_or(ShotCmd::Open) {
+            ShotCmd::Open => shell::ipc("screenshot", "open", &[]),
+            ShotCmd::Region => shell::ipc("screenshot", "region", &[]),
+            ShotCmd::Window => shell::ipc("screenshot", "window", &[]),
+            ShotCmd::Screen => shell::ipc("screenshot", "screen", &[]),
+            ShotCmd::Now => shell::ipc("screenshot", "now", &[]),
+            ShotCmd::Freeze { output, cursor } => capture::freeze(&output, cursor),
+            ShotCmd::Crop { x, y, w, h, scale, flags } => capture::crop(x, y, w, h, scale, &shot_opts(&flags)),
+            ShotCmd::Full { output, cursor, flags } => capture::full(&output, cursor, &shot_opts(&flags)),
+        },
+        Cmd::Rec { cmd } => match cmd {
+            RecCmd::Path { dir, container } => capture::rec_path(&dir, &container),
+            RecCmd::Done { path, copy } => capture::rec_done(&path, copy),
+        },
+        Cmd::Record { action } => {
+            let a = action.unwrap_or_else(|| "toggle".into());
+            let f = match a.as_str() {
+                "quick" | "screen" => "screen",
+                "region" | "window" | "open" => "open",
+                other => other,
+            };
+            shell::ipc("record", f, &[])
+        }
+        Cmd::Shell { action, daemon: _ } => match action.as_deref().unwrap_or("start") {
+            "start" => shell::start(),
+            "restart" => shell::restart(),
+            "kill" | "stop" => shell::kill(),
+            "status" => shell::status(),
+            other => anyhow::bail!("unknown: najm shell {other} (start, restart, kill, status)"),
+        },
+        Cmd::Volume { action, value } => match action.as_str() {
+            "set" => shell::ipc("volume", "set", &[value.unwrap_or(50).to_string()]),
+            a => shell::ipc("volume", a, &[]),
+        },
+        Cmd::Media { action } => shell::ipc(
+            "media",
+            match action.as_str() {
+                "toggle" | "play" | "pause" => "playPause",
+                "prev" | "previous" => "previous",
+                a => a,
+            },
+            &[],
+        ),
+        Cmd::Player { action } => shell::ipc("media", if action.as_deref() == Some("lyrics") { "lyrics" } else { "toggle" }, &[]),
+        Cmd::Launcher { text } => {
+            if text.is_empty() {
+                shell::ipc("launcher", "toggle", &[])
+            } else {
+                shell::ipc("launcher", "search", &[text.join(" ")])
+            }
+        }
+        Cmd::Settings { page } => match page {
+            Some(p) => shell::ipc("settings", "open", &[p]),
+            None => shell::ipc("settings", "toggle", &[]),
+        },
+        Cmd::Lock { preview } => shell::ipc("lock", if preview { "preview" } else { "lock" }, &[]),
+        Cmd::Caffeine { action } => shell::ipc("caffeine", action.as_deref().unwrap_or("toggle"), &[]),
+        Cmd::Game { action } => shell::ipc("game", action.as_deref().unwrap_or("toggle"), &[]),
+        Cmd::Wallpaper { action, file } => match file {
+            Some(f) => shell::ipc("wallpaper", &action, &[f]),
+            None => shell::ipc("wallpaper", &action, &[]),
+        },
+        Cmd::Install => shell::install(),
+        Cmd::Run => shell::start(),
+        Cmd::Kill => shell::kill(),
+    }
+}

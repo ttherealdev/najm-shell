@@ -1,0 +1,44 @@
+add_newline = true
+format = """
+[](blue)$os$username[](bg:cyan fg:blue)$directory[](fg:cyan bg:green)$git_branch$git_status[](fg:green) $nix_shell$cmd_duration
+$character"""
+
+[os]
+disabled = false
+style = "bg:blue fg:black"
+format = "[ $symbol]($style)"
+[os.symbols]
+NixOS = " "
+
+[username]
+show_always = true
+style_user = "bg:blue fg:black bold"
+format = "[$user ]($style)"
+
+[directory]
+style = "bg:cyan fg:black bold"
+format = "[ $path ]($style)"
+truncation_length = 3
+truncation_symbol = "…/"
+
+[git_branch]
+symbol = ""
+style = "bg:green fg:black"
+format = "[ $symbol $branch ]($style)"
+
+[git_status]
+style = "bg:green fg:black"
+format = "[$all_status$ahead_behind ]($style)"
+
+[nix_shell]
+format = "[ $state]($style) "
+style = "blue"
+
+[cmd_duration]
+min_time = 1500
+format = "[ $duration](yellow)"
+
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol = "[❯](bold red)"
+vimcmd_symbol = "[❮](bold blue)"

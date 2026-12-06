@@ -1,0 +1,12 @@
+local map = vim.keymap.set
+map("n", "<Esc>", "<cmd>nohlsearch<cr>")
+map("n", "<C-s>", "<cmd>w<cr>", { desc = "Save" })
+map("i", "<C-s>", "<Esc><cmd>w<cr>", { desc = "Save" })
+map("n", "<C-h>", "<C-w>h"); map("n", "<C-j>", "<C-w>j"); map("n", "<C-k>", "<C-w>k"); map("n", "<C-l>", "<C-w>l")
+map("v", "J", ":m '>+1<cr>gv=gv", { desc = "Move down" })
+map("v", "K", ":m '<-2<cr>gv=gv", { desc = "Move up" })
+map("n", "<S-l>", "<cmd>bnext<cr>", { desc = "Next buffer" })
+map("n", "<S-h>", "<cmd>bprevious<cr>", { desc = "Previous buffer" })
+map("n", "<leader>q", "<cmd>q<cr>", { desc = "Quit" })
+map("n", "<leader>bd", "<cmd>bdelete<cr>", { desc = "Close buffer" })
+map("n", "-", "<cmd>Oil<cr>", { desc = "Files (this folder)" })

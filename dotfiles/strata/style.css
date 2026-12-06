@@ -1,0 +1,224 @@
+window,
+window.csd {
+  background: alpha(shade(@strata_bg, 0.94), 0.62);
+  font-family: "Inter", sans-serif;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+label,
+entry,
+.file-row label,
+.sidebar-row label,
+.column-header label,
+.breadcrumb label {
+  font-family: "Inter", sans-serif;
+}
+
+.sidebar {
+  background: alpha(@strata_surface, 0.70);
+  margin: 10px 0 10px 0;
+  padding: 8px;
+  border-radius: 26px;
+  border: 1px solid alpha(@strata_border, 0.3);
+  box-shadow: 0 8px 26px alpha(black, 0.20);
+}
+
+.sidebar-shell,
+.sidebar-shell > *,
+.sidebar-shell scrolledwindow,
+.sidebar-shell viewport,
+.sidebar-shell box:not(.sidebar) {
+  background: transparent;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+}
+.sidebar-row,
+.sidebar-device {
+  border-radius: 14px;
+  margin: 1px 0;
+  transition: background-color 180ms ease-out, padding 180ms ease-out;
+}
+.sidebar-row:hover,
+.sidebar-device:hover {
+  background: alpha(@strata_text, 0.07);
+}
+.sidebar-row.active,
+.sidebar-row.active:hover,
+.sidebar-device.active,
+.sidebar-device.active:hover {
+  background: alpha(@strata_accent, 0.20);
+  box-shadow: none;
+  outline: none;
+}
+.sidebar-row.active label,
+.sidebar-device.active label {
+  font-weight: 700;
+  color: @strata_text;
+}
+.sidebar-row.active image,
+.sidebar-device.active image {
+  color: @strata_accent;
+}
+.sidebar-section-separator {
+  background: alpha(@strata_border, 0.3);
+  margin: 6px 10px;
+}
+
+.sidebar-split > separator,
+.sidebar-split > separator.wide,
+paned > separator {
+  min-width: 0;
+  background: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+}
+.sidebar-shell,
+.sidebar-split {
+  border-right: none;
+  background: transparent;
+}
+
+.sidebar-split {
+  padding-left: 10px;
+}
+.sidebar-split > :not(.sidebar-shell):not(separator) {
+  background: alpha(@strata_surface, 0.70);
+  margin: 10px 10px 10px 8px;
+  border-radius: 26px;
+  border: 1px solid alpha(@strata_border, 0.3);
+  box-shadow: 0 8px 26px alpha(black, 0.20);
+}
+.browser-header {
+  background: transparent;
+  border: none;
+  padding: 6px 10px 0 10px;
+}
+
+.sidebar-split > :not(.sidebar-shell):not(separator) scrolledwindow,
+.sidebar-split > :not(.sidebar-shell):not(separator) viewport,
+.sidebar-split > :not(.sidebar-shell):not(separator) columnview,
+.sidebar-split > :not(.sidebar-shell):not(separator) listview,
+.sidebar-split > :not(.sidebar-shell):not(separator) gridview,
+.sidebar-split > :not(.sidebar-shell):not(separator) box,
+.sidebar-split > :not(.sidebar-shell):not(separator) .column-header,
+.browser-listing-scroll,
+.browser-listing-scroll > viewport,
+.file-list {
+  background: transparent;
+  background-color: transparent;
+}
+
+.browser-listing-scroll {
+  margin-bottom: 12px;
+}
+
+headerbar {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  min-height: 46px;
+}
+.breadcrumb button,
+.breadcrumb label {
+  border-radius: 12px;
+}
+.breadcrumb button:hover {
+  background: alpha(@strata_text, 0.08);
+}
+.active-path {
+  color: @strata_accent;
+  font-weight: 700;
+}
+button.header-action {
+  border-radius: 12px;
+  transition: background-color 160ms ease-out;
+}
+button.header-action:hover {
+  background: alpha(@strata_text, 0.08);
+}
+
+.tab-strip {
+  background: transparent;
+}
+.browser-tab {
+  border-radius: 14px;
+  margin: 4px 2px;
+}
+.browser-tab.active {
+  background: alpha(@strata_accent, 0.2);
+}
+
+.column-header {
+  border-bottom: 1px solid alpha(@strata_border, 0.25);
+  color: alpha(@strata_text, 0.55);
+  font-weight: 600;
+}
+listview,
+columnview,
+gridview,
+.file-list {
+  background: transparent;
+}
+listview > row,
+columnview > listview > row {
+  border-radius: 12px;
+  margin: 1px 8px;
+  transition: background-color 140ms ease-out;
+}
+listview > row:hover,
+columnview > listview > row:hover {
+  background: alpha(@strata_text, 0.06);
+}
+listview > row:selected,
+columnview > listview > row:selected {
+  background: alpha(@strata_accent, 0.24);
+  color: @strata_text;
+}
+.icons-card {
+  border-radius: 18px;
+}
+.icons-card:hover {
+  background: alpha(@strata_text, 0.06);
+}
+
+.shortcut-footer {
+  background: transparent;
+  border-top: none;
+  color: alpha(@strata_text, 0.55);
+}
+
+popover > contents,
+.menu {
+  border-radius: 18px;
+}
+entry,
+.location-entry {
+  border-radius: 14px;
+}
+scrollbar slider {
+  border-radius: 99px;
+  min-width: 6px;
+}
+
+.sidebar-rail .sidebar {
+  padding: 6px 4px;
+  margin: 10px 0;
+}
+.sidebar-rail .sidebar-row,
+.sidebar-rail .sidebar-device {
+  border-radius: 12px;
+  margin: 2px 0;
+  padding: 0;
+}
+.sidebar-rail .sidebar-row.active,
+.sidebar-rail .sidebar-device.active {
+  background: alpha(@strata_accent, 0.24);
+}
+.sidebar-rail .sidebar-section-separator,
+.sidebar-rail .sidebar-separator,
+.sidebar-rail .sidebar-drive-separator {
+  margin: 6px 4px;
+}

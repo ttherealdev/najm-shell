@@ -1,0 +1,450 @@
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(name = "najm", version, about = "Command line for the najm bar shell: colours, wallpapers, fuzzy search, IPC")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+pub enum Cmd {
+    #[command(about = "Make Material 3 colour schemes from a wallpaper (image or video) and print JSON")]
+    Scheme(SchemeArgs),
+    #[command(about = "Wallpapers")]
+    Wall {
+        #[command(subcommand)]
+        cmd: WallCmd,
+    },
+    #[command(about = "The shell's database (~/.local/state/najm/najm.db): recent apps, small values")]
+    Db {
+        #[command(subcommand)]
+        cmd: DbCmd,
+    },
+    #[command(about = "Notification history (the shell is the notification server)")]
+    Notif {
+        #[command(subcommand)]
+        cmd: NotifCmd,
+    },
+    #[command(about = "The system monitor's data: CPU, memory, GPU, network, disks, processes")]
+    Sys {
+        #[command(subcommand)]
+        cmd: SysCmd,
+    },
+    #[command(about = "Your apps follow the wallpaper: kitty, Zed, Neovim, GTK, Zen")]
+    Theme {
+        #[command(subcommand)]
+        cmd: ThemeCmd,
+    },
+    #[command(about = "Default apps: list every role (JSON), or set one: najm apps set browser zen-beta.desktop")]
+    Apps {
+        #[command(subcommand)]
+        cmd: AppsCmd,
+    },
+    #[command(about = "Put najm's app configs in ~/.config: terminal (kitty, fish, starship, fastfetch), nvim, all")]
+    Setup { what: String },
+    #[command(about = "The system monitor window (again = close)")]
+    Monitor,
+    #[command(about = "Keyboard layouts xkeyboard-config knows (for Settings → Input)")]
+    Keyboard {
+        #[command(subcommand)]
+        cmd: KeyboardCmd,
+    },
+    #[command(about = "Clipboard history")]
+    Clip {
+        #[command(subcommand)]
+        cmd: ClipCmd,
+    },
+    #[command(about = "Rank candidate lines from stdin against a query; prints [{i, score}] best first")]
+    Fuzzy {
+        query: String,
+        #[arg(help = "At most this many results (0 = all that match)")]
+        #[arg(long, default_value_t = 0)]
+        limit: usize,
+        #[arg(help = "stdin is a JSON array of strings instead of one candidate per line")]
+        #[arg(long)]
+        json: bool,
+    },
+    #[command(about = "Call a function of the running shell: bar ipc media toggle")]
+    Ipc { target: String, function: String, args: Vec<String> },
+    #[command(about = "Screenshots: freeze the screen, crop, save, copy, edit")]
+    Shot {
+        #[command(subcommand)]
+        cmd: Option<ShotCmd>,
+    },
+    #[command(about = "Screen recording: toggle (default), quick (whole screen now), region, window, screen, stop, pause, replay, status")]
+    Record { action: Option<String> },
+    #[command(about = "The shell itself: start (default), restart, kill, status")]
+    Shell {
+        action: Option<String>,
+        #[arg(help = "Accepted for the old najm CLI (starting is always detached)")]
+        #[arg(long)]
+        daemon: bool,
+    },
+    #[command(about = "Volume: up, down, mute, mic, set PERCENT, get")]
+    Volume { action: String, value: Option<u32> },
+    #[command(about = "Media keys: toggle, next, prev")]
+    Media { action: String },
+    #[command(about = "The player drawer: toggle (default), lyrics")]
+    Player { action: Option<String> },
+    #[command(about = "The launcher (again = close); `najm launcher TEXT` opens it searching TEXT")]
+    Launcher { text: Vec<String> },
+    #[command(about = "The settings window, optionally on a page (bar, wallpaper, sound, power, capture, ...)")]
+    Settings { page: Option<String> },
+    #[command(about = "Lock the screen (`--preview` shows it without locking)")]
+    Lock {
+        #[arg(long)]
+        preview: bool,
+    },
+    #[command(about = "Caffeine: toggle (default), on, off, status")]
+    Caffeine { action: Option<String> },
+    #[command(about = "Game mode: toggle (default), on, off, status")]
+    Game { action: Option<String> },
+    #[command(about = "Wallpaper: random, set FILE, get")]
+    Wallpaper { action: String, file: Option<String> },
+    #[command(about = "najm's Hyprland config: install, check, reload, shortcuts, ...")]
+    Hypr {
+        #[command(subcommand)]
+        cmd: HyprCmd,
+    },
+    #[command(about = "Put this binary in ~/.local/bin as `najm`")]
+    Install,
+    #[command(about = "Screen recordings: file names, and finishing a saved one")]
+    Rec {
+        #[command(subcommand)]
+        cmd: RecCmd,
+    },
+    #[command(about = "Start the shell (detached)")]
+    Run,
+    #[command(about = "Stop the shell")]
+    Kill,
+}
+
+#[derive(Subcommand)]
+pub enum WallCmd {
+    #[command(about = "List the wallpapers (images and videos) in folders, with thumbnails, as JSON")]
+    List {
+        dirs: Vec<PathBuf>,
+        #[arg(help = "Thumbnail width in px")]
+        #[arg(long, default_value_t = 360)]
+        size: u32,
+    },
+}
+
+#[derive(Args, Clone)]
+pub struct ShotFlags {
+    #[arg(help = "Don't copy it to the clipboard")]
+    #[arg(long)]
+    pub no_copy: bool,
+    #[arg(help = "Don't save a file (clipboard only)")]
+    #[arg(long)]
+    pub no_save: bool,
+    #[arg(help = "Open it in swappy afterwards")]
+    #[arg(long)]
+    pub edit: bool,
+    #[arg(help = "Folder to save in (default: Pictures/Screenshots)")]
+    #[arg(long)]
+    pub dir: Option<PathBuf>,
+    #[arg(help = "png or jpg")]
+    #[arg(long, default_value = "png")]
+    pub format: String,
+    #[arg(help = "jpg quality")]
+    #[arg(long, default_value_t = 92)]
+    pub quality: u8,
+}
+
+#[derive(Subcommand)]
+pub enum ShotCmd {
+    #[command(about = "The overlay (the default)")]
+    Open,
+    #[command(about = "The overlay, in region mode")]
+    Region,
+    #[command(about = "The overlay, in window mode")]
+    Window,
+    #[command(about = "The overlay, in screen mode")]
+    Screen,
+    #[command(about = "The whole screen, no overlay")]
+    Now,
+    #[command(about = "Grab the whole monitor into the freeze file the overlay shows")]
+    Freeze {
+        output: String,
+        #[arg(long)]
+        cursor: bool,
+    },
+    #[command(about = "Crop the freeze file: logical X Y W H times SCALE")]
+    Crop {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        scale: f64,
+        #[command(flatten)]
+        flags: ShotFlags,
+    },
+    #[command(about = "The whole monitor, straight away")]
+    Full {
+        output: String,
+        #[arg(long)]
+        cursor: bool,
+        #[command(flatten)]
+        flags: ShotFlags,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum RecCmd {
+    #[command(about = "Print a fresh file name for a recording")]
+    Path {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        #[arg(long, default_value = "mp4")]
+        container: String,
+    },
+    #[command(about = "A recording was saved: thumbnail, notification, JSON")]
+    Done {
+        path: PathBuf,
+        #[arg(long)]
+        copy: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum AppsCmd {
+    #[command(about = "Every role, its default now and the apps that can fill it")]
+    List,
+    #[command(about = "Make an app the default for a role (browser, terminal, files, editor, images, video, music, pdf, mail)")]
+    Set { role: String, id: String },
+}
+
+#[derive(Subcommand)]
+pub enum ThemeCmd {
+    #[command(about = "Write the scheme out for every app (or --only kitty,zed,nvim,gtk,zen)")]
+    Apply {
+        #[arg(long)]
+        only: Option<String>,
+    },
+    #[command(about = "Which apps are themed (JSON)")]
+    Status,
+}
+
+#[derive(Subcommand)]
+pub enum SysCmd {
+    #[command(about = "One JSON line per tick until killed")]
+    Stream {
+        #[arg(long, default_value_t = 1000)]
+        interval: u64,
+        #[arg(help = "How many processes (busiest first)")]
+        #[arg(long, default_value_t = 400)]
+        procs: usize,
+    },
+    #[command(about = "Stop a process (SIGTERM, or SIGKILL with --force)")]
+    Kill {
+        pid: u32,
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum KeyboardCmd {
+    #[command(about = "Layouts, their variants, and the keys that switch them, as JSON")]
+    List,
+}
+
+#[derive(Subcommand)]
+pub enum HyprCmd {
+    #[command(about = "Link the project into ~/.config/hypr (your config is backed up first)")]
+    Install {
+        #[arg(help = "Copy the files instead of linking them")]
+        #[arg(long)]
+        copy: bool,
+    },
+    #[command(about = "Put the last backup back")]
+    Uninstall,
+    #[command(about = "Installed? Errors? Shortcuts? (JSON)")]
+    Status,
+    #[command(about = "Hyprland's config errors, clashing shortcuts, missing apps")]
+    Check,
+    #[command(about = "Reload Hyprland and show any errors")]
+    Reload,
+    #[command(about = "Every shortcut, yours applied")]
+    Binds {
+        #[arg(long)]
+        json: bool,
+    },
+    #[command(about = "Change a shortcut: najm hypr bind terminal \"SUPER + Return\"  (no keys = off)")]
+    Bind {
+        id: String,
+        keys: Vec<String>,
+        #[arg(help = "Back to the default")]
+        #[arg(long)]
+        reset: bool,
+    },
+    #[command(about = "Your overrides (~/.config/najm/hypr.lua) in $EDITOR")]
+    Edit,
+    #[command(about = "Back up ~/.config/hypr now")]
+    Backup,
+    #[command(about = "Where the project is")]
+    Path,
+}
+
+#[derive(Subcommand)]
+pub enum NotifCmd {
+    #[command(about = "Store one (JSON on stdin); prints its id")]
+    Add,
+    #[command(about = "Newest first, as JSON")]
+    List {
+        #[arg(long, default_value_t = 200)]
+        limit: usize,
+    },
+    #[command(about = "Forget one")]
+    Rm { id: i64 },
+    #[command(about = "Mark one (or \"all\") read")]
+    Read { which: String },
+    #[command(about = "Forget all, or one app's")]
+    Clear {
+        #[arg(long)]
+        app: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ClipCmd {
+    #[command(about = "Store what was copied (stdin); for `wl-paste --watch najm clip store`")]
+    Store {
+        #[arg(long, default_value_t = 300)]
+        max: usize,
+    },
+    #[command(about = "Newest first, pinned on top, as JSON")]
+    List {
+        #[arg(long, default_value_t = 300)]
+        limit: usize,
+    },
+    #[command(about = "Put one back on the clipboard")]
+    Copy { id: i64 },
+    #[command(about = "Print one's whole text")]
+    Get { id: i64 },
+    #[command(about = "Forget one")]
+    Rm { id: i64 },
+    #[command(about = "Pin or unpin one (pinned ones are never forgotten)")]
+    Pin { id: i64 },
+    #[command(about = "Forget everything not pinned")]
+    Clear,
+}
+
+#[derive(Subcommand)]
+pub enum DbCmd {
+    #[command(about = "Remember that an app was launched")]
+    RecentAdd { id: String },
+    #[command(about = "Recent apps, best first (often and lately), as JSON")]
+    RecentList {
+        #[arg(long, default_value_t = 24)]
+        limit: usize,
+    },
+    #[command(about = "Forget an app in the recents")]
+    RecentForget { id: String },
+    #[command(about = "Read a value (JSON string or null)")]
+    Get { key: String },
+    #[command(about = "Store a value")]
+    Set { key: String, value: String },
+}
+
+#[derive(Args)]
+pub struct SchemeArgs {
+    #[arg(help = "Wallpaper: an image, a video (a frame is taken), or a file:// URL")]
+    pub image: Option<String>,
+    #[arg(help = "dark, light, or auto (from how bright the wallpaper is)")]
+    #[arg(long, value_enum, default_value_t = Mode::Auto)]
+    pub mode: Mode,
+    #[arg(long, value_enum, default_value_t = Variant::TonalSpot)]
+    pub variant: Variant,
+    #[arg(help = "-1 (less) … 0 (standard) … 1 (more contrast)")]
+    #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
+    pub contrast: f64,
+    #[arg(help = "Use this colour (#rrggbb) instead of the wallpaper's best one")]
+    #[arg(long)]
+    pub source: Option<String>,
+    #[arg(
+        help = "How the wallpaper's colour is chosen: auto (neutral base with the vivid colour as accent when the picture is mostly black / white / grey), vivid (Material: the most colourful), dominant (what covers the most of the picture)"
+    )]
+    #[arg(long, value_enum, default_value_t = Strategy::Auto)]
+    pub strategy: Strategy,
+    #[arg(help = "A ready-made scheme instead of the wallpaper: catppuccin-mocha, gruvbox-dark, nord, … (`najm scheme --list-presets`)")]
+    #[arg(long)]
+    pub preset: Option<String>,
+    #[arg(
+        help = "The preset's accent: catppuccin has rosewater, flamingo, pink, mauve, red, maroon, peach, yellow, green, teal, sky, sapphire, blue, lavender"
+    )]
+    #[arg(long)]
+    pub accent: Option<String>,
+    #[arg(help = "Print the presets (and their accents) as JSON and exit")]
+    #[arg(long)]
+    pub list_presets: bool,
+    #[arg(help = "Use the wallpaper's n-th candidate colour (0 = best) instead of the best one")]
+    #[arg(long)]
+    pub pick: Option<usize>,
+    #[arg(help = "How many candidate colours to offer (each with a preview per variant)")]
+    #[arg(long, default_value_t = 5)]
+    pub candidates: usize,
+    #[arg(help = "Write the JSON here (atomically) instead of printing it")]
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+    #[arg(help = "Echoed back in the JSON, so the shell knows which request a file answers")]
+    #[arg(long, default_value = "")]
+    pub tag: String,
+}
+
+#[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
+pub enum Strategy {
+    Auto,
+    Vivid,
+    Dominant,
+}
+
+#[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
+pub enum Mode {
+    Auto,
+    Dark,
+    Light,
+}
+
+#[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
+pub enum Variant {
+    TonalSpot,
+    Vibrant,
+    Expressive,
+    Content,
+    Fidelity,
+    Neutral,
+    Monochrome,
+    Rainbow,
+    FruitSalad,
+}
+
+impl Variant {
+    pub const ALL: [Variant; 9] = [
+        Variant::TonalSpot,
+        Variant::Vibrant,
+        Variant::Expressive,
+        Variant::Content,
+        Variant::Fidelity,
+        Variant::Neutral,
+        Variant::Monochrome,
+        Variant::Rainbow,
+        Variant::FruitSalad,
+    ];
+    pub fn key(self) -> &'static str {
+        match self {
+            Variant::TonalSpot => "tonal-spot",
+            Variant::Vibrant => "vibrant",
+            Variant::Expressive => "expressive",
+            Variant::Content => "content",
+            Variant::Fidelity => "fidelity",
+            Variant::Neutral => "neutral",
+            Variant::Monochrome => "monochrome",
+            Variant::Rainbow => "rainbow",
+            Variant::FruitSalad => "fruit-salad",
+        }
+    }
+}

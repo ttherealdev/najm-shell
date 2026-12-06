@@ -1,0 +1,1137 @@
+{
+  "groups": [
+    "Shell",
+    "Apps",
+    "Windows",
+    "Focus & move",
+    "Workspaces",
+    "Capture",
+    "Media",
+    "Fn keys",
+    "System"
+  ],
+  "binds": [
+    {
+      "id": "launcher",
+      "group": "Shell",
+      "desc": "Launcher (again closes it)",
+      "keys": [
+        "SUPER + Space"
+      ],
+      "do": "najm launcher"
+    },
+    {
+      "id": "settings",
+      "group": "Shell",
+      "desc": "Settings",
+      "keys": [
+        "SUPER + I"
+      ],
+      "do": "najm settings"
+    },
+    {
+      "id": "shortcuts",
+      "group": "Shell",
+      "desc": "This list of shortcuts",
+      "keys": [
+        "SUPER + Slash"
+      ],
+      "do": "najm settings shortcuts"
+    },
+    {
+      "id": "notifications",
+      "group": "Shell",
+      "desc": "Notification centre",
+      "keys": [
+        "SUPER + N"
+      ],
+      "do": "najm ipc notifs toggle"
+    },
+    {
+      "id": "dnd",
+      "group": "Shell",
+      "desc": "Do not disturb",
+      "keys": [
+        "SUPER + SHIFT + N"
+      ],
+      "do": "najm ipc notifs dnd"
+    },
+    {
+      "id": "clipboard",
+      "group": "Shell",
+      "desc": "Clipboard history",
+      "keys": [
+        "SUPER + V"
+      ],
+      "do": "najm ipc clip open"
+    },
+    {
+      "id": "quick",
+      "group": "Shell",
+      "desc": "Quick settings",
+      "keys": [
+        "SUPER + A"
+      ],
+      "do": "najm ipc quick toggle"
+    },
+    {
+      "id": "power-menu",
+      "group": "Shell",
+      "desc": "Power menu",
+      "keys": [
+        "SUPER + Escape",
+        "CTRL + ALT + Delete"
+      ],
+      "do": "najm ipc quick power"
+    },
+    {
+      "id": "window-menu",
+      "group": "Shell",
+      "desc": "Window menu (float, pin, move…)",
+      "keys": [
+        "SUPER + O"
+      ],
+      "do": "najm ipc quick windowMenu"
+    },
+    {
+      "id": "player",
+      "group": "Shell",
+      "desc": "Music player",
+      "keys": [
+        "SUPER + M"
+      ],
+      "do": "najm player"
+    },
+    {
+      "id": "lyrics",
+      "group": "Shell",
+      "desc": "Lyrics",
+      "keys": [
+        "SUPER + CTRL + M"
+      ],
+      "do": "najm player lyrics"
+    },
+    {
+      "id": "wallpapers",
+      "group": "Shell",
+      "desc": "Wallpaper gallery",
+      "keys": [
+        "SUPER + W"
+      ],
+      "do": "najm ipc wallpaper gallery"
+    },
+    {
+      "id": "wall-random",
+      "group": "Shell",
+      "desc": "Random wallpaper",
+      "keys": [
+        "SUPER + SHIFT + W"
+      ],
+      "do": "najm wallpaper random"
+    },
+    {
+      "id": "caffeine",
+      "group": "Shell",
+      "desc": "Caffeine (stay awake)",
+      "keys": [
+        "SUPER + SHIFT + A"
+      ],
+      "do": "najm caffeine"
+    },
+    {
+      "id": "game-mode",
+      "group": "Shell",
+      "desc": "Game mode",
+      "keys": [
+        "SUPER + SHIFT + G"
+      ],
+      "do": "najm game"
+    },
+    {
+      "id": "shell-restart",
+      "group": "Shell",
+      "desc": "Restart the shell",
+      "keys": [
+        "CTRL + SUPER + ALT + R"
+      ],
+      "do": "najm shell restart",
+      "flags": [
+        "release"
+      ]
+    },
+    {
+      "id": "hypr-reload",
+      "group": "Shell",
+      "desc": "Reload Hyprland",
+      "keys": [
+        "SUPER + SHIFT + R"
+      ],
+      "do": "najm hypr reload"
+    },
+    {
+      "id": "terminal",
+      "group": "Apps",
+      "desc": "Terminal",
+      "keys": [
+        "SUPER + Return"
+      ],
+      "do": "exec ${terminal}"
+    },
+    {
+      "id": "terminal-float",
+      "group": "Apps",
+      "desc": "Floating terminal",
+      "keys": [
+        "SUPER + SHIFT + Return"
+      ],
+      "do": "float-exec ${terminal}"
+    },
+    {
+      "id": "browser",
+      "group": "Apps",
+      "desc": "Browser",
+      "keys": [
+        "SUPER + B"
+      ],
+      "do": "exec ${browser}"
+    },
+    {
+      "id": "editor",
+      "group": "Apps",
+      "desc": "Code editor",
+      "keys": [
+        "SUPER + C"
+      ],
+      "do": "exec ${editor}"
+    },
+    {
+      "id": "files",
+      "group": "Apps",
+      "desc": "Files",
+      "keys": [
+        "SUPER + E"
+      ],
+      "do": "exec ${fileExplorer}"
+    },
+    {
+      "id": "files-tui",
+      "group": "Apps",
+      "desc": "Files in the terminal",
+      "keys": [
+        "SUPER + G"
+      ],
+      "do": "exec ${tuiFileExplorer}"
+    },
+    {
+      "id": "audio",
+      "group": "Apps",
+      "desc": "Audio mixer",
+      "keys": [
+        "CTRL + ALT + V"
+      ],
+      "do": "exec ${audioSettings}"
+    },
+    {
+      "id": "sysmon",
+      "group": "Apps",
+      "desc": "System monitor",
+      "keys": [
+        "CTRL + SHIFT + Escape",
+        "SUPER + Grave"
+      ],
+      "do": "najm monitor"
+    },
+    {
+      "id": "music-ws",
+      "group": "Apps",
+      "desc": "Music apps (special workspace)",
+      "keys": [
+        "SUPER + ALT + M"
+      ],
+      "do": "special:music"
+    },
+    {
+      "id": "chat-ws",
+      "group": "Apps",
+      "desc": "Chat apps (special workspace)",
+      "keys": [
+        "SUPER + D"
+      ],
+      "do": "special:communication"
+    },
+    {
+      "id": "todo-ws",
+      "group": "Apps",
+      "desc": "To-do (special workspace)",
+      "keys": [
+        "SUPER + R"
+      ],
+      "do": "special:todo"
+    },
+    {
+      "id": "hide",
+      "group": "Windows",
+      "desc": "Hide the window (keeps running)",
+      "keys": [
+        "SUPER + H"
+      ],
+      "do": "hide"
+    },
+    {
+      "id": "hidden",
+      "group": "Windows",
+      "desc": "Show / put back the hidden windows",
+      "keys": [
+        "SUPER + SHIFT + H"
+      ],
+      "do": "unhide"
+    },
+    {
+      "id": "close",
+      "group": "Windows",
+      "desc": "Close the window",
+      "keys": [
+        "SUPER + Q"
+      ],
+      "do": "close"
+    },
+    {
+      "id": "kill",
+      "group": "Windows",
+      "desc": "Force quit the window",
+      "keys": [
+        "SUPER + SHIFT + Q"
+      ],
+      "do": "kill"
+    },
+    {
+      "id": "float",
+      "group": "Windows",
+      "desc": "Float / tile",
+      "keys": [
+        "SUPER + T",
+        "SUPER + ALT + Space"
+      ],
+      "do": "float"
+    },
+    {
+      "id": "fullscreen",
+      "group": "Windows",
+      "desc": "Fullscreen",
+      "keys": [
+        "SUPER + F"
+      ],
+      "do": "fullscreen"
+    },
+    {
+      "id": "maximize",
+      "group": "Windows",
+      "desc": "Maximise (keeps the bar)",
+      "keys": [
+        "SUPER + ALT + F"
+      ],
+      "do": "maximize"
+    },
+    {
+      "id": "pin",
+      "group": "Windows",
+      "desc": "Pin on every workspace",
+      "keys": [
+        "SUPER + P"
+      ],
+      "do": "pin"
+    },
+    {
+      "id": "center",
+      "group": "Windows",
+      "desc": "Centre the window",
+      "keys": [
+        "SUPER + Backslash"
+      ],
+      "do": "center"
+    },
+    {
+      "id": "normalize",
+      "group": "Windows",
+      "desc": "Float, a comfortable size, centred",
+      "keys": [
+        "CTRL + SUPER + Backslash"
+      ],
+      "do": "normalize"
+    },
+    {
+      "id": "pip",
+      "group": "Windows",
+      "desc": "Picture in picture (corner, pinned)",
+      "keys": [
+        "SUPER + ALT + Backslash"
+      ],
+      "do": "pip"
+    },
+    {
+      "id": "split",
+      "group": "Windows",
+      "desc": "Swap the split direction",
+      "keys": [
+        "SUPER + J"
+      ],
+      "do": "split"
+    },
+    {
+      "id": "group",
+      "group": "Windows",
+      "desc": "Group windows into tabs",
+      "keys": [
+        "SUPER + Comma"
+      ],
+      "do": "group.toggle"
+    },
+    {
+      "id": "ungroup",
+      "group": "Windows",
+      "desc": "Take the window out of its group",
+      "keys": [
+        "SUPER + U"
+      ],
+      "do": "group.out"
+    },
+    {
+      "id": "group-lock",
+      "group": "Windows",
+      "desc": "Lock the group",
+      "keys": [
+        "SUPER + SHIFT + Comma"
+      ],
+      "do": "group.lock"
+    },
+    {
+      "id": "group-next",
+      "group": "Windows",
+      "desc": "Next tab in the group",
+      "keys": [
+        "CTRL + ALT + TAB"
+      ],
+      "do": "group.next",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "group-prev",
+      "group": "Windows",
+      "desc": "Previous tab in the group",
+      "keys": [
+        "CTRL + SHIFT + ALT + TAB"
+      ],
+      "do": "group.prev",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "grow-w",
+      "group": "Windows",
+      "desc": "Wider",
+      "keys": [
+        "SUPER + Equal",
+        "SUPER + ALT + Right"
+      ],
+      "do": "resize:10,0",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "shrink-w",
+      "group": "Windows",
+      "desc": "Narrower",
+      "keys": [
+        "SUPER + Minus",
+        "SUPER + ALT + Left"
+      ],
+      "do": "resize:-10,0",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "grow-h",
+      "group": "Windows",
+      "desc": "Taller",
+      "keys": [
+        "SUPER + SHIFT + Equal",
+        "SUPER + ALT + Down"
+      ],
+      "do": "resize:0,10",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "shrink-h",
+      "group": "Windows",
+      "desc": "Shorter",
+      "keys": [
+        "SUPER + SHIFT + Minus",
+        "SUPER + ALT + Up"
+      ],
+      "do": "resize:0,-10",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "drag",
+      "group": "Windows",
+      "desc": "Move with the mouse (hold, drag)",
+      "keys": [
+        "SUPER + mouse:272",
+        "SUPER + Z"
+      ],
+      "do": "drag",
+      "flags": [
+        "mouse"
+      ]
+    },
+    {
+      "id": "drag-resize",
+      "group": "Windows",
+      "desc": "Resize with the mouse (hold, drag)",
+      "keys": [
+        "SUPER + mouse:273",
+        "SUPER + X"
+      ],
+      "do": "drag-resize",
+      "flags": [
+        "mouse"
+      ]
+    },
+    {
+      "id": "focus-left",
+      "group": "Focus & move",
+      "desc": "Focus left",
+      "keys": [
+        "SUPER + Left"
+      ],
+      "do": "focus:left"
+    },
+    {
+      "id": "focus-right",
+      "group": "Focus & move",
+      "desc": "Focus right",
+      "keys": [
+        "SUPER + Right"
+      ],
+      "do": "focus:right"
+    },
+    {
+      "id": "focus-up",
+      "group": "Focus & move",
+      "desc": "Focus up",
+      "keys": [
+        "SUPER + Up"
+      ],
+      "do": "focus:up"
+    },
+    {
+      "id": "focus-down",
+      "group": "Focus & move",
+      "desc": "Focus down",
+      "keys": [
+        "SUPER + Down"
+      ],
+      "do": "focus:down"
+    },
+    {
+      "id": "move-left",
+      "group": "Focus & move",
+      "desc": "Move the window left",
+      "keys": [
+        "SUPER + SHIFT + Left"
+      ],
+      "do": "move:left"
+    },
+    {
+      "id": "move-right",
+      "group": "Focus & move",
+      "desc": "Move the window right",
+      "keys": [
+        "SUPER + SHIFT + Right"
+      ],
+      "do": "move:right"
+    },
+    {
+      "id": "move-up",
+      "group": "Focus & move",
+      "desc": "Move the window up",
+      "keys": [
+        "SUPER + SHIFT + Up"
+      ],
+      "do": "move:up"
+    },
+    {
+      "id": "move-down",
+      "group": "Focus & move",
+      "desc": "Move the window down",
+      "keys": [
+        "SUPER + SHIFT + Down"
+      ],
+      "do": "move:down"
+    },
+    {
+      "id": "cycle-next",
+      "group": "Focus & move",
+      "desc": "Next window",
+      "keys": [
+        "ALT + TAB"
+      ],
+      "do": "cycle:next",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "cycle-prev",
+      "group": "Focus & move",
+      "desc": "Previous window",
+      "keys": [
+        "SHIFT + ALT + TAB"
+      ],
+      "do": "cycle:prev",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "ws-go",
+      "group": "Workspaces",
+      "desc": "Go to workspace 1–10",
+      "keys": [
+        "SUPER + {ws}"
+      ],
+      "do": "ws.go:{ws}"
+    },
+    {
+      "id": "ws-move",
+      "group": "Workspaces",
+      "desc": "Move the window there and follow",
+      "keys": [
+        "SUPER + SHIFT + {ws}"
+      ],
+      "do": "ws.move:{ws}"
+    },
+    {
+      "id": "ws-send",
+      "group": "Workspaces",
+      "desc": "Send the window there, stay here",
+      "keys": [
+        "SUPER + ALT + {ws}"
+      ],
+      "do": "ws.send:{ws}"
+    },
+    {
+      "id": "ws-next",
+      "group": "Workspaces",
+      "desc": "Next workspace",
+      "keys": [
+        "SUPER + mouse_down",
+        "CTRL + SUPER + Right",
+        "SUPER + Page_Down"
+      ],
+      "do": "ws.step:+1",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "ws-prev",
+      "group": "Workspaces",
+      "desc": "Previous workspace",
+      "keys": [
+        "SUPER + mouse_up",
+        "CTRL + SUPER + Left",
+        "SUPER + Page_Up"
+      ],
+      "do": "ws.step:-1",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "ws-empty",
+      "group": "Workspaces",
+      "desc": "First empty workspace",
+      "keys": [
+        "SUPER + CTRL + Down"
+      ],
+      "do": "ws.empty"
+    },
+    {
+      "id": "ws-last",
+      "group": "Workspaces",
+      "desc": "Back to the last workspace",
+      "keys": [
+        "SUPER + TAB"
+      ],
+      "do": "ws.last"
+    },
+    {
+      "id": "win-next-ws",
+      "group": "Workspaces",
+      "desc": "Window to the next workspace",
+      "keys": [
+        "SUPER + ALT + Page_Down",
+        "CTRL + SUPER + SHIFT + Right"
+      ],
+      "do": "ws.carry:+1",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "win-prev-ws",
+      "group": "Workspaces",
+      "desc": "Window to the previous workspace",
+      "keys": [
+        "SUPER + ALT + Page_Up",
+        "CTRL + SUPER + SHIFT + Left"
+      ],
+      "do": "ws.carry:-1",
+      "flags": [
+        "repeat"
+      ]
+    },
+    {
+      "id": "scratch",
+      "group": "Workspaces",
+      "desc": "Scratchpad (show / hide)",
+      "keys": [
+        "SUPER + S"
+      ],
+      "do": "special:specialws"
+    },
+    {
+      "id": "to-scratch",
+      "group": "Workspaces",
+      "desc": "Window into the scratchpad",
+      "keys": [
+        "SUPER + ALT + S"
+      ],
+      "do": "ws.scratch"
+    },
+    {
+      "id": "from-scratch",
+      "group": "Workspaces",
+      "desc": "Window out of the scratchpad",
+      "keys": [
+        "CTRL + SUPER + SHIFT + Down"
+      ],
+      "do": "ws.unscratch"
+    },
+    {
+      "id": "shot",
+      "group": "Capture",
+      "desc": "Screenshot (pick a region, window or screen)",
+      "keys": [
+        "Print",
+        "SUPER + SHIFT + S"
+      ],
+      "do": "najm shot"
+    },
+    {
+      "id": "shot-now",
+      "group": "Capture",
+      "desc": "Screenshot the whole screen now",
+      "keys": [
+        "SHIFT + Print"
+      ],
+      "do": "najm shot now"
+    },
+    {
+      "id": "shot-window",
+      "group": "Capture",
+      "desc": "Screenshot a window",
+      "keys": [
+        "ALT + Print"
+      ],
+      "do": "najm shot window"
+    },
+    {
+      "id": "record",
+      "group": "Capture",
+      "desc": "Record (again stops and saves)",
+      "keys": [
+        "CTRL + ALT + R"
+      ],
+      "do": "najm record"
+    },
+    {
+      "id": "record-quick",
+      "group": "Capture",
+      "desc": "Record the screen at once",
+      "keys": [
+        "SUPER + ALT + R"
+      ],
+      "do": "najm record quick"
+    },
+    {
+      "id": "record-pause",
+      "group": "Capture",
+      "desc": "Pause / resume the recording",
+      "keys": [
+        "CTRL + ALT + P"
+      ],
+      "do": "najm record pause"
+    },
+    {
+      "id": "replay",
+      "group": "Capture",
+      "desc": "Save the instant replay",
+      "keys": [
+        "CTRL + ALT + S"
+      ],
+      "do": "najm record replay"
+    },
+    {
+      "id": "picker",
+      "group": "Capture",
+      "desc": "Pick a colour on screen",
+      "keys": [
+        "SUPER + SHIFT + C"
+      ],
+      "do": "exec hyprpicker -a"
+    },
+    {
+      "id": "vol-up",
+      "group": "Media",
+      "desc": "Volume up",
+      "keys": [
+        "XF86AudioRaiseVolume",
+        "SUPER + bracketright"
+      ],
+      "do": "najm volume up",
+      "flags": [
+        "locked",
+        "repeat"
+      ]
+    },
+    {
+      "id": "vol-down",
+      "group": "Media",
+      "desc": "Volume down",
+      "keys": [
+        "XF86AudioLowerVolume",
+        "SUPER + bracketleft"
+      ],
+      "do": "najm volume down",
+      "flags": [
+        "locked",
+        "repeat"
+      ]
+    },
+    {
+      "id": "mute",
+      "group": "Media",
+      "desc": "Mute",
+      "keys": [
+        "XF86AudioMute",
+        "SUPER + SHIFT + M"
+      ],
+      "do": "najm volume mute",
+      "flags": [
+        "locked"
+      ]
+    },
+    {
+      "id": "mic",
+      "group": "Media",
+      "desc": "Mute the microphone",
+      "keys": [
+        "XF86AudioMicMute",
+        "SUPER + SHIFT + X"
+      ],
+      "do": "najm volume mic",
+      "flags": [
+        "locked"
+      ]
+    },
+    {
+      "id": "play",
+      "group": "Media",
+      "desc": "Play / pause",
+      "keys": [
+        "XF86AudioPlay",
+        "XF86AudioPause",
+        "CTRL + SUPER + Space"
+      ],
+      "do": "najm media toggle",
+      "flags": [
+        "locked"
+      ]
+    },
+    {
+      "id": "next",
+      "group": "Media",
+      "desc": "Next track",
+      "keys": [
+        "XF86AudioNext",
+        "CTRL + SUPER + Equal"
+      ],
+      "do": "najm media next",
+      "flags": [
+        "locked"
+      ]
+    },
+    {
+      "id": "prev",
+      "group": "Media",
+      "desc": "Previous track",
+      "keys": [
+        "XF86AudioPrev",
+        "CTRL + SUPER + Minus"
+      ],
+      "do": "najm media prev",
+      "flags": [
+        "locked"
+      ]
+    },
+    {
+      "id": "bright-up",
+      "group": "Media",
+      "desc": "Brighter",
+      "keys": [
+        "XF86MonBrightnessUp"
+      ],
+      "do": "exec brightnessctl s 5%+",
+      "flags": [
+        "locked",
+        "repeat"
+      ]
+    },
+    {
+      "id": "bright-down",
+      "group": "Media",
+      "desc": "Dimmer",
+      "keys": [
+        "XF86MonBrightnessDown"
+      ],
+      "do": "exec brightnessctl s 5%-",
+      "flags": [
+        "locked",
+        "repeat"
+      ]
+    },
+    {
+      "id": "fn-stop",
+      "group": "Fn keys",
+      "desc": "Stop the music",
+      "keys": [
+        "XF86AudioStop"
+      ],
+      "do": "exec playerctl stop",
+      "flags": [
+        "locked"
+      ]
+    },
+    {
+      "id": "fn-media",
+      "group": "Fn keys",
+      "desc": "Music player",
+      "keys": [
+        "XF86AudioMedia",
+        "XF86Music"
+      ],
+      "do": "najm player"
+    },
+    {
+      "id": "fn-search",
+      "group": "Fn keys",
+      "desc": "Search (launcher)",
+      "keys": [
+        "XF86Search"
+      ],
+      "do": "najm launcher"
+    },
+    {
+      "id": "fn-calc",
+      "group": "Fn keys",
+      "desc": "Calculator",
+      "keys": [
+        "XF86Calculator"
+      ],
+      "do": "exec gnome-calculator || qalculate-gtk || kitty -e qalc"
+    },
+    {
+      "id": "fn-mail",
+      "group": "Fn keys",
+      "desc": "Mail",
+      "keys": [
+        "XF86Mail"
+      ],
+      "do": "exec xdg-open mailto:"
+    },
+    {
+      "id": "fn-browser",
+      "group": "Fn keys",
+      "desc": "Browser",
+      "keys": [
+        "XF86HomePage",
+        "XF86WWW"
+      ],
+      "do": "exec ${browser}"
+    },
+    {
+      "id": "fn-files",
+      "group": "Fn keys",
+      "desc": "Files",
+      "keys": [
+        "XF86Explorer",
+        "XF86MyComputer"
+      ],
+      "do": "exec ${fileExplorer}"
+    },
+    {
+      "id": "fn-settings",
+      "group": "Fn keys",
+      "desc": "Settings",
+      "keys": [
+        "XF86Tools"
+      ],
+      "do": "najm settings"
+    },
+    {
+      "id": "fn-lock",
+      "group": "Fn keys",
+      "desc": "Lock",
+      "keys": [
+        "XF86ScreenSaver"
+      ],
+      "do": "najm lock"
+    },
+    {
+      "id": "fn-sleep",
+      "group": "Fn keys",
+      "desc": "Sleep",
+      "keys": [
+        "XF86Sleep"
+      ],
+      "do": "exec systemctl suspend",
+      "flags": [
+        "locked"
+      ]
+    },
+    {
+      "id": "fn-power",
+      "group": "Fn keys",
+      "desc": "Power menu",
+      "keys": [
+        "XF86PowerOff"
+      ],
+      "do": "najm ipc quick power"
+    },
+    {
+      "id": "fn-display",
+      "group": "Fn keys",
+      "desc": "Screen off",
+      "keys": [
+        "XF86Display"
+      ],
+      "do": "screen-off"
+    },
+    {
+      "id": "fn-touchpad",
+      "group": "Fn keys",
+      "desc": "Touchpad on / off",
+      "keys": [
+        "XF86TouchpadToggle"
+      ],
+      "do": "touchpad"
+    },
+    {
+      "id": "fn-kbd-up",
+      "group": "Fn keys",
+      "desc": "Keyboard light brighter",
+      "keys": [
+        "XF86KbdBrightnessUp"
+      ],
+      "do": "exec brightnessctl -d '*::kbd_backlight' s 10%+",
+      "flags": [
+        "locked",
+        "repeat"
+      ]
+    },
+    {
+      "id": "fn-kbd-down",
+      "group": "Fn keys",
+      "desc": "Keyboard light dimmer",
+      "keys": [
+        "XF86KbdBrightnessDown"
+      ],
+      "do": "exec brightnessctl -d '*::kbd_backlight' s 10%-",
+      "flags": [
+        "locked",
+        "repeat"
+      ]
+    },
+    {
+      "id": "fn-airplane",
+      "group": "Fn keys",
+      "desc": "Airplane mode",
+      "keys": [
+        "XF86RFKill"
+      ],
+      "do": "exec rfkill toggle all",
+      "flags": [
+        "locked"
+      ]
+    },
+    {
+      "id": "lock",
+      "group": "System",
+      "desc": "Lock",
+      "keys": [
+        "SUPER + L"
+      ],
+      "do": "najm lock"
+    },
+    {
+      "id": "sleep",
+      "group": "System",
+      "desc": "Sleep",
+      "keys": [
+        "SUPER + SHIFT + L"
+      ],
+      "do": "exec systemctl suspend",
+      "flags": [
+        "locked"
+      ]
+    },
+    {
+      "id": "screen-off",
+      "group": "System",
+      "desc": "Screen off (any key wakes it)",
+      "keys": [
+        "SUPER + CTRL + L"
+      ],
+      "do": "screen-off"
+    },
+    {
+      "id": "layout",
+      "group": "System",
+      "desc": "Next keyboard layout",
+      "keys": [
+        "SUPER + K"
+      ],
+      "do": "exec hyprctl switchxkblayout all next"
+    },
+    {
+      "id": "exit",
+      "group": "System",
+      "desc": "Log out of Hyprland",
+      "keys": [
+        "CTRL + SUPER + ALT + Delete"
+      ],
+      "do": "exit"
+    }
+  ]
+}

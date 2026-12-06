@@ -1,0 +1,158 @@
+import QtQuick
+import "../components"
+import "../services"
+import "../theme"
+import "quick"
+
+Item {
+    id: root
+
+    property Item island
+    property Item center
+    readonly property bool byHover: Config.bar.popouts !== "press"
+
+    PanelMachine {
+        id: machine
+        hoverOpens: root.byHover
+        hoverDelay: Config.bar.popoutDelay
+        leaveDelay: 300
+    }
+    readonly property bool shown: machine.shown
+    readonly property bool pinned: machine.pinned
+    function toggle() {
+        machine.send("toggle");
+    }
+
+    function openWall() {
+        page = "wall";
+        machine.send("pin");
+    }
+    function close() {
+        machine.send("close");
+    }
+
+    property string page: "quick"
+    function islandHover(h, which) {
+        if (page === "wall" && machine.shown)
+            return;
+        if (h && which && (machine.shown || root.byHover))
+            page = which;
+        machine.pointer(h || panelHover.hovered);
+    }
+    function islandPressed(which) {
+        if (machine.shown && which && which !== page) {
+            page = which;
+            machine.send("pin");
+            return;
+        }
+        if (which)
+            page = which;
+        machine.send(root.byHover && machine.state === "peek" ? "pin" : "toggle");
+    }
+
+    readonly property Item panelItem: panel
+    property int w: page === "power" ? 320 : page === "wall" ? Math.min(root.width - 120, 980) : 400
+    readonly property int h: Math.max(page === "power" ? 120 : page === "wall" ? 160 : 200, panelLoader.item?.implicitHeight ?? 420)
+    Behavior on w {
+        enabled: root.shown
+        Anim {
+            type: "island"
+        }
+    }
+
+    readonly property real gap: 0
+
+    property real offsetScale: shown ? 0 : 1
+    Behavior on offsetScale {
+        NumberAnimation {
+            duration: 500 * Theme.anim.k
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.anim.expressiveSpatial
+        }
+    }
+
+    readonly property bool band: Theme.bar.style === "band"
+
+    readonly property var shape: !panel.visible ? null : {
+                                                      x: panel.x,
+                                                      y: panel.y,
+                                                      w: w,
+                                                      h: h,
+                                                      radius: 26,
+                                                      m: jelly.m,
+                                                      melt: band ? "full" : Theme.bar.style === "islands"
+                                                  }
+
+    JellyBody {
+        id: jelly
+        amount: 0.12
+        running: panel.visible
+        px: panel.x + panel.width / 2
+        py: panel.y + panel.height / 2
+    }
+
+    Item {
+        id: panel
+        readonly property bool fromClock: root.page === "wall"
+        readonly property Item anchorItem: fromClock ? root.center : root.island
+        x: !anchorItem ? 0 : fromClock ? Math.max(Theme.frame.size, Math.min(root.width - Theme.frame.size - root.w, anchorItem.x
+                                                                             + anchorItem.width / 2 - root.w / 2)) : Theme.hangX(anchorItem.x,
+                                                                                                                                 anchorItem.width,
+                                                                                                                                 root.w, false,
+                                                                                                                                 Theme.frame.size,
+                                                                                                                                 root.width
+                                                                                                                                 - Theme.frame.size)
+
+        y: (anchorItem ? anchorItem.y + anchorItem.height + root.gap : 0) - (root.h + 8) * root.offsetScale
+        width: root.w
+        height: root.h
+        visible: root.offsetScale < 1
+
+        HoverHandler {
+            id: panelHover
+            onHoveredChanged: machine.pointer(hovered)
+        }
+
+        Loader {
+            id: panelLoader
+            anchors.fill: parent
+            active: panel.visible || linger.running
+            opacity: 1 - root.offsetScale
+            transform: Matrix4x4 {
+                matrix: jelly.matrixAround(root.w / 2, root.h / 2)
+            }
+            sourceComponent: root.page === "power" ? powerPanel : root.page === "wall" ? wallPanel : quickPanel
+        }
+        Component {
+            id: quickPanel
+            QuickPanel {
+                onOpenSettings: page => {
+                    root.close();
+                    Bus.openSettings(page);
+                }
+                onDone: root.close()
+            }
+        }
+        Component {
+            id: wallPanel
+            WallPanel {
+                onDone: root.close()
+            }
+        }
+        Component {
+            id: powerPanel
+            PowerPanel {
+                onOpenSettings: page => {
+                    root.close();
+                    Bus.openSettings(page);
+                }
+                onDone: root.close()
+            }
+        }
+        Timer {
+            id: linger
+            interval: 5000
+            running: !panel.visible
+        }
+    }
+}
