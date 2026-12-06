@@ -18,6 +18,7 @@ Item {
     property bool hasBattery: true
     property bool wired: false
     property bool quickOpen: false
+    property string openPage: ""
     signal statusHovered(bool on)
     signal statusClicked
     property int wifiLevel: 3
@@ -148,6 +149,7 @@ Item {
         hasBattery: root.hasBattery
         wired: root.wired
         quickOpen: root.quickOpen
+        openPage: root.openPage
         onStatusHovered: on => root.statusHovered(on)
         onStatusClicked: root.statusClicked()
         onPowerClicked: root.powerClicked()

@@ -217,14 +217,17 @@ Item {
                 else if (bottom > view + height)
                     scrollTo(bottom - height, true);
             }
+            function wheelBy(angle, pixels) {
+                if (pixels !== 0) {
+                    scroller.stop();
+                    contentY = Math.max(0, Math.min(contentHeight - height, contentY - pixels));
+                } else
+                    scrollTo((scroller.running ? scroller.to : contentY) - angle / 120 * cellHeight, true);
+            }
             WheelHandler {
                 target: null
                 onWheel: e => {
-                    if (e.pixelDelta.y !== 0) {
-                        scroller.stop();
-                        grid.contentY = Math.max(0, Math.min(grid.contentHeight - grid.height, grid.contentY - e.pixelDelta.y));
-                    } else
-                        grid.scrollTo((scroller.running ? scroller.to : grid.contentY) - e.angleDelta.y / 120 * grid.cellHeight, true);
+                    grid.wheelBy(e.angleDelta.y, e.pixelDelta.y);
                     e.accepted = true;
                 }
             }
@@ -350,6 +353,7 @@ Item {
                         animate: Config.launcher.popIn
                         onHovered: (gx, gy) => root.pointed(cell.index, gx, gy)
                         onActivated: root.launch(cell.index)
+                        onWheeled: (a, p) => grid.wheelBy(a, p)
                     }
                 }
                 Component {
@@ -461,6 +465,7 @@ Item {
                                 root.pointed(cell.index, p.x, p.y);
                             }
                             onClicked: root.launch(cell.index)
+                            onWheel: w => grid.wheelBy(w.angleDelta.y, w.pixelDelta.y)
                         }
                     }
                 }
@@ -525,10 +530,45 @@ Item {
             }
 
             Flickable {
+                id: chipFlick
                 anchors.fill: parent
                 contentWidth: chips.implicitWidth
                 interactive: contentWidth > width
                 flickableDirection: Flickable.HorizontalFlick
+                clip: true
+                readonly property real maxX: Math.max(0, contentWidth - width)
+                function glide(x) {
+                    chipGlide.stop();
+                    chipGlide.to = Math.max(0, Math.min(maxX, x));
+                    chipGlide.start();
+                }
+                NumberAnimation {
+                    id: chipGlide
+                    target: chipFlick
+                    property: "contentX"
+                    duration: 260
+                    easing.type: Easing.OutCubic
+                }
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: e => {
+                        const d = e.angleDelta.x !== 0 ? e.angleDelta.x : e.angleDelta.y;
+                        chipFlick.glide((chipGlide.running ? chipGlide.to : chipFlick.contentX) - d * 0.9);
+                    }
+                }
+                Connections {
+                    target: Launcher
+                    function onCategoryChanged() {
+                        const i = Launcher.categories.findIndex(c => c.key === Launcher.category);
+                        const it = chips.children[i];
+                        if (!it)
+                            return;
+                        if (it.x < chipFlick.contentX + 8)
+                            chipFlick.glide(it.x - 24);
+                        else if (it.x + it.width > chipFlick.contentX + chipFlick.width - 8)
+                            chipFlick.glide(it.x + it.width - chipFlick.width + 24);
+                    }
+                }
                 Row {
                     id: chips
                     spacing: 6

@@ -16,12 +16,20 @@ Island {
     property bool hasBattery: true
     property bool wired: false
     property bool quickOpen: false
+    property string openPage: ""
     signal powerClicked
     signal powerHovered(bool on)
     property bool powerOpen: false
     signal settingsClicked
     signal statusHovered(bool on)
     signal statusClicked
+    readonly property string hoverPage: netBtn.hovered ? "net" : btBtn.hovered ? "bt" : soundBtn.hovered ? "sound" : keysBtn.hovered
+                                                                                                           ? "keys" : (gearBtn.hovered
+                                                                                                                       || batBtn.hovered
+                                                                                                                       || cafBtn.hovered
+                                                                                                                       || gameBtn.hovered
+                                                                                                                       || trayHover.hovered)
+                                                                                                             ? "quick" : ""
 
     readonly property bool low: battery <= 15 && !charging
 
@@ -98,12 +106,16 @@ Island {
 
     Tray {
         anchors.verticalCenter: parent.verticalCenter
+        HoverHandler {
+            id: trayHover
+        }
     }
 
     Row {
         visible: Config.bar.indicators && (Idle.caffeine || GameMode.enabled)
         anchors.verticalCenter: parent.verticalCenter
         BarButton {
+            id: cafBtn
             anchors.verticalCenter: parent.verticalCenter
             visible: Idle.caffeine
             icon: "coffee"
@@ -112,6 +124,7 @@ Island {
             onClicked: Idle.toggleCaffeine()
         }
         BarButton {
+            id: gameBtn
             anchors.verticalCenter: parent.verticalCenter
             visible: GameMode.enabled
             icon: "sports_esports"
@@ -122,6 +135,7 @@ Island {
     }
 
     BarButton {
+        id: keysBtn
         anchors.verticalCenter: parent.verticalCenter
         visible: Config.keyboard.showLayout && Keyboard.layouts.length > 1
         label: Keyboard.short
@@ -132,22 +146,25 @@ Island {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Config.bar.rightGap
         BarButton {
+            id: netBtn
             anchors.verticalCenter: parent.verticalCenter
-            active: root.quickOpen
+            active: root.openPage === "net"
             icon: root.wifiIcon
             tint: root.wired || root.wifiLevel > 0 ? Colors.textOnSurface : Colors.textOnSurfaceVariant
             onClicked: root.statusClicked()
         }
         BarButton {
+            id: btBtn
             anchors.verticalCenter: parent.verticalCenter
-            active: root.quickOpen
+            active: root.openPage === "bt"
             visible: root.bluetooth
             icon: root.btConnected ? "bluetooth_connected" : "bluetooth"
             onClicked: root.statusClicked()
         }
         BarButton {
+            id: soundBtn
             anchors.verticalCenter: parent.verticalCenter
-            active: root.quickOpen
+            active: root.openPage === "sound"
             icon: root.volIcon
             label: root.muted || !Config.bar.showLabels ? "" : root.volume + "%"
             tint: root.muted ? Colors.error : Colors.textOnSurface
@@ -155,9 +172,10 @@ Island {
             onScrolled: s => Audio.step(s * Config.sound.scrollStep / 100)
         }
         BarButton {
+            id: batBtn
             anchors.verticalCenter: parent.verticalCenter
             visible: root.hasBattery
-            active: root.quickOpen
+            active: root.openPage === "quick"
             icon: root.batIcon
             label: Config.bar.showLabels ? root.battery + "%" : ""
             tint: root.low ? Colors.error : root.charging ? Colors.primary : Colors.textOnSurface
@@ -165,6 +183,7 @@ Island {
         }
     }
     BarButton {
+        id: gearBtn
         anchors.verticalCenter: parent.verticalCenter
         icon: "settings"
         fill: hovered ? 1 : 0
@@ -185,6 +204,8 @@ Island {
     HoverHandler {
         id: islandHover
     }
-    readonly property bool quickZone: islandHover.hovered && !powerHover.hovered
-    onQuickZoneChanged: root.statusHovered(quickZone)
+    readonly property bool quickZone: islandHover.hovered && !powerHover.hovered && !trayHover.hovered
+    onQuickZoneChanged: {
+        root.statusHovered(quickZone);
+    }
 }

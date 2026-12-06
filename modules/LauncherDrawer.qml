@@ -17,7 +17,7 @@ Item {
         hold: Launcher.query !== ""
         onMoved: (from, to) => {
             if (from === "hidden")
-                Qt.callLater(() => root.content?.opened());
+            Qt.callLater(() => root.content?.opened());
         }
     }
     readonly property bool shown: machine.shown
@@ -56,137 +56,137 @@ Item {
     }
 
     readonly property var shape: panel.visible ? {
-                                                     x: panel.x,
-                                                     y: panel.y,
-                                                     w: w,
-                                                     h: h,
-                                                     radius: Theme.launcher.radius,
-                                                     m: jelly.m
-                                                 } : null
+        x: panel.x,
+        y: panel.y,
+        w: w,
+        h: h,
+        radius: Theme.launcher.radius,
+        m: jelly.m
+    } : null
 
     function open() {
         machine.send("hoverHeld");
     }
-        function openPinned() {
-            machine.send("pin");
+    function openPinned() {
+        machine.send("pin");
+    }
+    function close() {
+        machine.send("close");
+    }
+    function toggle() {
+        machine.send("toggle");
+    }
+
+    Connections {
+        target: Launcher
+        function onLaunched() {
+            root.close();
         }
-            function close() {
-                machine.send("close");
+    }
+    Timer {
+        running: root.demo
+        interval: 1600
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.shown ? root.close() : root.openPinned()
+    }
+    onDemoChanged: if (!demo)
+    close()
+
+    JellyBody {
+        id: jelly
+        amount: 0.1
+        running: panel.visible
+        px: panel.x + panel.width / 2
+        py: panel.y + panel.height / 2
+    }
+
+    onHoveringChanged: if (!demo)
+    machine.pointer(hovering)
+
+    Item {
+        id: edge
+        x: (root.width - root.w) / 2 - Theme.frame.radius
+        y: root.height - root.inset - 6
+        width: root.w + Theme.frame.radius * 2
+        height: root.inset + 6
+
+        HoverHandler {
+            id: edgeHover
+            cursorShape: Qt.PointingHandCursor
+        }
+        TapHandler {
+            onTapped: root.openPinned()
+        }
+        DragHandler {
+            target: null
+            xAxis.enabled: false
+            onActiveTranslationChanged: if (activeTranslation.y < -root.dragThreshold)
+            root.openPinned()
+        }
+
+        Rectangle {
+            anchors {
+                horizontalCenter: parent.horizontalCenter
+                bottom: parent.bottom
+                bottomMargin: root.inset + 1
             }
-                function toggle() {
-                    machine.send("toggle");
+            width: edgeHover.hovered ? 96 : 56
+            height: edgeHover.hovered ? 5 : 3
+            radius: height / 2
+            color: Colors.primary
+            opacity: root.offsetScale * (edgeHover.hovered ? 0.9 : 0.35)
+            Behavior on width {
+                Anim {
+                    type: "island"
                 }
-
-                    Connections {
-                        target: Launcher
-                        function onLaunched() {
-                            root.close();
-                        }
-                    }
-                    Timer {
-                        running: root.demo
-                        interval: 1600
-                        repeat: true
-                        triggeredOnStart: true
-                        onTriggered: root.shown ? root.close() : root.openPinned()
-                    }
-                    onDemoChanged: if (!demo)
-                                       close()
-
-                    JellyBody {
-                        id: jelly
-                        amount: 0.1
-                        running: panel.visible
-                        px: panel.x + panel.width / 2
-                        py: panel.y + panel.height / 2
-                    }
-
-                    onHoveringChanged: if (!demo)
-                                           machine.pointer(hovering)
-
-                    Item {
-                        id: edge
-                        x: (root.width - root.w) / 2 - Theme.frame.radius
-                        y: root.height - root.inset - 6
-                        width: root.w + Theme.frame.radius * 2
-                        height: root.inset + 6
-
-                        HoverHandler {
-                            id: edgeHover
-                            cursorShape: Qt.PointingHandCursor
-                        }
-                        TapHandler {
-                            onTapped: root.openPinned()
-                        }
-                        DragHandler {
-                            target: null
-                            xAxis.enabled: false
-                            onActiveTranslationChanged: if (activeTranslation.y < -root.dragThreshold)
-                                                            root.openPinned()
-                        }
-
-                        Rectangle {
-                            anchors {
-                                horizontalCenter: parent.horizontalCenter
-                                bottom: parent.bottom
-                                bottomMargin: root.inset + 1
-                            }
-                            width: edgeHover.hovered ? 96 : 56
-                            height: edgeHover.hovered ? 5 : 3
-                            radius: height / 2
-                            color: Colors.primary
-                            opacity: root.offsetScale * (edgeHover.hovered ? 0.9 : 0.35)
-                            Behavior on width {
-                                Anim {
-                                    type: "island"
-                                }
-                            }
-                            Behavior on height {
-                                Anim {
-                                    type: "island"
-                                }
-                            }
-                        }
-                    }
-
-                    Item {
-                        id: panel
-                        x: (root.width - root.w) / 2
-                        y: root.height - root.inset - root.h + (root.h + 5) * root.offsetScale
-                        width: root.w
-                        height: root.h
-                        visible: root.offsetScale < 1
-
-                        HoverHandler {
-                            id: panelHover
-                        }
-                        DragHandler {
-                            target: null
-                            xAxis.enabled: false
-                            onActiveTranslationChanged: if (activeTranslation.y > root.dragThreshold)
-                                                            root.close()
-                        }
-
-                        Loader {
-                            id: panelLoader
-                            anchors.fill: parent
-                            active: panel.visible || linger.running
-                            opacity: 1 - root.offsetScale
-                            transform: Matrix4x4 {
-                                matrix: jelly.matrixAround(root.w / 2, root.h / 2)
-                            }
-                            sourceComponent: LauncherPanel {
-                                active: root.shown
-                                onCloseRequested: root.close()
-                            }
-                            onLoaded: if (root.shown)
-                                          item.opened()
-                        }
-
-                        Timer {
-                            id: linger
-                            interval: 8000
-                            running: !panel.visible
-                        }
-                    }
+            }
+            Behavior on height {
+                Anim {
+                    type: "island"
                 }
+            }
+        }
+    }
+
+    Item {
+        id: panel
+        x: (root.width - root.w) / 2
+        y: root.height - root.inset - root.h + (root.h + 5) * root.offsetScale
+        width: root.w
+        height: root.h
+        visible: root.offsetScale < 1
+
+        HoverHandler {
+            id: panelHover
+        }
+        DragHandler {
+            target: null
+            xAxis.enabled: false
+            onActiveTranslationChanged: if (activeTranslation.y > root.dragThreshold)
+            root.close()
+        }
+
+        Loader {
+            id: panelLoader
+            anchors.fill: parent
+            active: panel.visible || linger.running
+            opacity: 1 - root.offsetScale
+            transform: Matrix4x4 {
+                matrix: jelly.matrixAround(root.w / 2, root.h / 2)
+            }
+            sourceComponent: LauncherPanel {
+                active: root.shown
+                onCloseRequested: root.close()
+            }
+            onLoaded: if (root.shown)
+            item.opened()
+        }
+
+        Timer {
+            id: linger
+            interval: 8000
+            running: !panel.visible
+        }
+    }
+}

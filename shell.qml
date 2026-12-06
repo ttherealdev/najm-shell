@@ -1,3 +1,4 @@
+//@ pragma UseQApplication
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
@@ -49,7 +50,10 @@ ShellRoot {
             Config.launcher.wallStyle === "gallery" ? Bus.openGallery() : Bus.openLauncher(">wall ");
         }
         function gallery(): void {
-            Bus.openGallery();
+            Bus.toggleGallery();
+        }
+        function galleryClose(): void {
+            Bus.closeGallery();
         }
     }
 
@@ -226,6 +230,9 @@ ShellRoot {
         function power(): void {
             Bus.togglePower();
         }
+        function page(name: string): void {
+            Bus.quickPage(name);
+        }
         function hypr(): string {
             return JSON.stringify({
                                       ws: Hypr.focusedId,
@@ -309,19 +316,19 @@ ShellRoot {
                         item: surface.launcher.panelItem
                     }
                     Region {
-                        item: surface.quick.panelItem
+                        item: surface.quick.panelItem.visible ? surface.quick.panelItem : null
                     }
                     Region {
-                        item: surface.toasts.panelItem
+                        item: surface.toasts.panelItem.visible ? surface.toasts.panelItem : null
                     }
                     Region {
-                        item: surface.winMenu.panelItem
+                        item: surface.winMenu.panelItem.visible ? surface.winMenu.panelItem : null
                     }
                     Region {
-                        item: surface.sheet.panelItem
+                        item: surface.sheet.panelItem.visible ? surface.sheet.panelItem : null
                     }
                     Region {
-                        item: surface.clipBoard.panelItem
+                        item: surface.clipBoard.panelItem.visible ? surface.clipBoard.panelItem : null
                     }
                 }
 
@@ -344,7 +351,21 @@ ShellRoot {
                     bar.bluetooth: Bt.available && Bt.enabled
                     bar.btConnected: Bt.connected
                     bar.quickOpen: surface.quick.shown && surface.quick.page === "quick"
+                    bar.openPage: surface.quick.shown ? surface.quick.page : ""
                     bar.powerOpen: surface.quick.shown && surface.quick.page === "power"
+                }
+                Timer {
+                    id: pageSettle
+                    interval: surface.quick.shown ? 110 : 0
+                    onTriggered: if (surface.bar.rightItem.quickZone && surface.bar.rightItem.hoverPage)
+                                     surface.quick.islandHover(true, surface.bar.rightItem.hoverPage)
+                }
+                Connections {
+                    target: surface.bar.rightItem
+                    function onHoverPageChanged() {
+                        if (surface.bar.rightItem.quickZone && surface.bar.rightItem.hoverPage)
+                            pageSettle.restart();
+                    }
                 }
                 Connections {
                     target: surface.bar
@@ -358,10 +379,10 @@ ShellRoot {
                         Hypr.step(d);
                     }
                     function onStatusHovered(on) {
-                        surface.quick.islandHover(on, "quick");
+                        surface.quick.islandHover(on, surface.bar.rightItem.hoverPage || "quick");
                     }
                     function onStatusClicked() {
-                        surface.quick.islandPressed("quick");
+                        surface.quick.islandPressed(surface.bar.rightItem.hoverPage || "quick");
                     }
                     function onPowerHovered(on) {
                         surface.quick.islandHover(on, "power");
@@ -409,6 +430,9 @@ ShellRoot {
                     }
                     function onTogglePower() {
                         surface.quick.islandPressed("power");
+                    }
+                    function onQuickPage(name) {
+                        surface.quick.islandPressed(name);
                     }
                     function onWindowMenu() {
                         surface.winMenu.toggle(surface.bar.leftItem.width - 200);

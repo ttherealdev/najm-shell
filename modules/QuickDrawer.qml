@@ -3,6 +3,7 @@ import "../components"
 import "../services"
 import "../theme"
 import "quick"
+import "settings"
 
 Item {
     id: root
@@ -51,8 +52,44 @@ Item {
     }
 
     readonly property Item panelItem: panel
-    property int w: page === "power" ? 320 : page === "wall" ? Math.min(root.width - 120, 980) : 400
-    readonly property int h: Math.max(page === "power" ? 120 : page === "wall" ? 160 : 200, panelLoader.item?.implicitHeight ?? 420)
+    readonly property var widths: ({
+                                       power: 320,
+                                       net: 360,
+                                       bt: 360,
+                                       sound: 400,
+                                       keys: 320
+                                   })
+    readonly property int baseW: page === "wall" ? Math.min(root.width - 120, 980) : widths[page] ?? 400
+    readonly property var minW: ({
+                                     quick: 380,
+                                     power: 300,
+                                     net: 320,
+                                     bt: 320,
+                                     sound: 340,
+                                     keys: 300
+                                 })
+    property int w: cut && island && page !== "wall" ? Math.max(minW[page] ?? 340, Math.round(island.width)) : baseW
+    readonly property int fullH: Math.max(page === "power" ? 120 : page === "wall" ? 160 : page === "quick" ? 200 : 90, panelLoader.item?.implicitHeight
+                                          ?? 420)
+    property real h: fullH
+    Behavior on h {
+        enabled: root.shown
+        Anim {
+            type: "island"
+        }
+    }
+    property real swap: 1
+    onPageChanged: if (shown)
+                       swapIn.restart()
+    NumberAnimation {
+        id: swapIn
+        target: root
+        property: "swap"
+        from: 0
+        to: 1
+        duration: 220 * Theme.anim.k
+        easing.type: Easing.OutCubic
+    }
     Behavior on w {
         enabled: root.shown
         Anim {
@@ -73,9 +110,10 @@ Item {
 
     readonly property bool band: Theme.bar.style === "band"
 
+    readonly property bool cut: Config.bar.panels === "morph" && Theme.bar.style !== "band"
     readonly property var shape: !panel.visible ? null : {
                                                       x: panel.x,
-                                                      y: panel.y,
+                                                      y: panel.y + slide.y,
                                                       w: w,
                                                       h: h,
                                                       radius: 26,
@@ -88,71 +126,126 @@ Item {
         amount: 0.12
         running: panel.visible
         px: panel.x + panel.width / 2
-        py: panel.y + panel.height / 2
+        py: panel.y + slide.y + panel.height / 2
     }
 
     Item {
         id: panel
         readonly property bool fromClock: root.page === "wall"
         readonly property Item anchorItem: fromClock ? root.center : root.island
-        x: !anchorItem ? 0 : fromClock ? Math.max(Theme.frame.size, Math.min(root.width - Theme.frame.size - root.w, anchorItem.x
-                                                                             + anchorItem.width / 2 - root.w / 2)) : Theme.hangX(anchorItem.x,
-                                                                                                                                 anchorItem.width,
-                                                                                                                                 root.w, false,
-                                                                                                                                 Theme.frame.size,
-                                                                                                                                 root.width
-                                                                                                                                 - Theme.frame.size)
+        x: !anchorItem ? 0 : root.cut && !fromClock ? Math.max(Theme.frame.size, Math.min(root.width - Theme.frame.size - root.w,
+                                                                                          anchorItem.x + anchorItem.width - root.w)) :
+                                                      fromClock ? Math.max(Theme.frame.size, Math.min(root.width - Theme.frame.size - root.w,
+                                                                                                      anchorItem.x + anchorItem.width / 2
+                                                                                                      - root.w / 2)) : Theme.hangX(
+                                                                      anchorItem.x, anchorItem.width, root.w, false, Theme.frame.size,
+                                                                      root.width - Theme.frame.size)
 
-        y: (anchorItem ? anchorItem.y + anchorItem.height + root.gap : 0) - (root.h + 8) * root.offsetScale
+        y: (anchorItem ? anchorItem.y + anchorItem.height + root.gap : 0) - (root.cut ? 0 : (root.h + 8) * root.offsetScale)
         width: root.w
         height: root.h
         visible: root.offsetScale < 1
+        clip: root.cut
 
-        HoverHandler {
-            id: panelHover
-            onHoveredChanged: machine.pointer(hovered)
-        }
+        Item {
+            id: slide
+            width: parent.width
+            height: parent.height
+            y: root.cut ? -(root.h + 8) * root.offsetScale : 0
 
-        Loader {
-            id: panelLoader
-            anchors.fill: parent
-            active: panel.visible || linger.running
-            opacity: 1 - root.offsetScale
-            transform: Matrix4x4 {
-                matrix: jelly.matrixAround(root.w / 2, root.h / 2)
+            HoverHandler {
+                id: panelHover
+                onHoveredChanged: machine.pointer(hovered)
             }
-            sourceComponent: root.page === "power" ? powerPanel : root.page === "wall" ? wallPanel : quickPanel
-        }
-        Component {
-            id: quickPanel
-            QuickPanel {
-                onOpenSettings: page => {
-                    root.close();
-                    Bus.openSettings(page);
+
+            Loader {
+                id: panelLoader
+                anchors.fill: parent
+                active: panel.visible || linger.running
+                opacity: (1 - root.offsetScale) * root.swap
+                transform: Matrix4x4 {
+                    matrix: jelly.matrixAround(root.w / 2, root.h / 2)
                 }
-                onDone: root.close()
+                sourceComponent: ({
+                                      power: powerPanel,
+                                      wall: wallPanel,
+                                      net: netPanel,
+                                      bt: btPanel,
+                                      sound: soundPanel,
+                                      keys: keysPanel
+                                  })[root.page] ?? quickPanel
             }
-        }
-        Component {
-            id: wallPanel
-            WallPanel {
-                onDone: root.close()
-            }
-        }
-        Component {
-            id: powerPanel
-            PowerPanel {
-                onOpenSettings: page => {
-                    root.close();
-                    Bus.openSettings(page);
+            Component {
+                id: quickPanel
+                QuickPanel {
+                    onOpenSettings: page => {
+                        root.close();
+                        Bus.openSettings(page);
+                    }
+                    onDone: root.close()
                 }
-                onDone: root.close()
             }
-        }
-        Timer {
-            id: linger
-            interval: 5000
-            running: !panel.visible
+            Component {
+                id: netPanel
+                NetPanel {
+                    onOpenSettings: page => {
+                        root.close();
+                        Bus.openSettings(page);
+                    }
+                    onDone: root.close()
+                }
+            }
+            Component {
+                id: btPanel
+                BtPanel {
+                    onOpenSettings: page => {
+                        root.close();
+                        Bus.openSettings(page);
+                    }
+                    onDone: root.close()
+                }
+            }
+            Component {
+                id: soundPanel
+                SoundPanel {
+                    onOpenSettings: page => {
+                        root.close();
+                        Bus.openSettings(page);
+                    }
+                    onDone: root.close()
+                }
+            }
+            Component {
+                id: keysPanel
+                KeysPanel {
+                    onOpenSettings: page => {
+                        root.close();
+                        Bus.openSettings(page);
+                    }
+                    onDone: root.close()
+                }
+            }
+            Component {
+                id: wallPanel
+                WallPanel {
+                    onDone: root.close()
+                }
+            }
+            Component {
+                id: powerPanel
+                PowerPanel {
+                    onOpenSettings: page => {
+                        root.close();
+                        Bus.openSettings(page);
+                    }
+                    onDone: root.close()
+                }
+            }
+            Timer {
+                id: linger
+                interval: 5000
+                running: !panel.visible
+            }
         }
     }
 }

@@ -74,6 +74,34 @@ Item {
         return p;
     }
 
+    readonly property bool morph: Config.bar.panels === "morph"
+
+    function grow(sec, pan) {
+        const base = sec.y + sec.h;
+        const shown = Math.max(0, Math.min(pan.h, pan.y + pan.h - base));
+        if (shown <= 0.5)
+            return null;
+        const t = shown / pan.h;
+        const e = 1 - Math.pow(1 - Math.min(1, t * 1.25), 3);
+        const lerp = (a, b) => a + (b - a) * e;
+        const x0 = lerp(sec.x, Math.min(sec.x, pan.x));
+        const x1 = lerp(sec.x + sec.w, Math.max(sec.x + sec.w, pan.x + pan.w));
+        const h = sec.h + shown;
+        const R = Math.min(lerp(sec.radius, pan.radius ?? 26), (x1 - x0) / 2, h / 2);
+        const o = Object.assign({}, sec, {
+                                    x: x0,
+                                    w: x1 - x0,
+                                    h: h,
+                                    radius: R,
+                                    m: t > 0.5 ? pan.m : sec.m
+                                });
+        o.tl = x0 < sec.x - 0.5 || sec.tl > 0 ? Math.min(R, Math.max(sec.tl, lerp(sec.tl, R))) : 0;
+        o.tr = x1 > sec.x + sec.w + 0.5 || sec.tr > 0 ? Math.min(R, Math.max(sec.tr, lerp(sec.tr, R))) : 0;
+        o.bl = R;
+        o.br = R;
+        return o;
+    }
+
     function islandOf(panel) {
         if (panel === quick)
             return quick.page === "wall" ? 1 : 2;
@@ -121,7 +149,14 @@ Item {
         for (const slot of [5, 6, 7]) {
             const [item, shape] = pans[slot];
             const i = root.islandOf(item);
-            if (i >= 0 && shape && out[i]) {
+            if (i >= 0 && shape && out[i] && root.morph) {
+                const g = root.grow(secs[i], shape);
+                if (g && (!out[i].grown || g.h > out[i].h))
+                    out[i] = Object.assign(g, {
+                                               grown: true
+                                           });
+                out[slot] = null;
+            } else if (i >= 0 && shape && out[i]) {
                 out[slot] = root.hang(out, i, shape);
                 hung[slot - 5] = 1;
             } else
@@ -168,7 +203,10 @@ Item {
         centerIsland: bar.centerItem
         rightIsland: bar.rightItem
 
-        blocked: sheet.panelItem.visible || (quick.shown && quick.page === "wall" && Config.notifs.popupAt === "clock")
+        blocked: sheet.panelItem.visible || (quick.shown && quick.page === "wall" && Config.notifs.popupAt === "clock") || (winMenu.shown
+                                                                                                                            && Config.notifs.popupAt
+                                                                                                                            === "left") || (
+                     quick.shown && quick.page !== "wall" && Config.notifs.popupAt === "right")
     }
 
     NotifSheet {

@@ -6,6 +6,7 @@ Row {
     id: root
     property var options: []
     property string value: ""
+    property bool stretch: false
     signal picked(string key)
     spacing: 3
 
@@ -18,7 +19,8 @@ Row {
             readonly property bool on: root.value === modelData.key
             readonly property bool first: index === 0
             readonly property bool last: index === root.options.length - 1
-            width: segRow.implicitWidth + 28
+            width: root.stretch && root.width > 0 ? (root.width - root.spacing * (root.options.length - 1)) / root.options.length :
+                                                    segRow.implicitWidth + 28
             height: 38
             topLeftRadius: first || on ? 19 : 6
             bottomLeftRadius: topLeftRadius

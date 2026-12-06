@@ -27,10 +27,18 @@ Singleton {
 
     signal toggleQuick
     signal togglePower
+    signal quickPage(string name)
 
     property bool galleryOpen: false
+    signal closeGallery
     function openGallery() {
         galleryOpen = true;
+    }
+    function toggleGallery() {
+        if (galleryOpen)
+            closeGallery();
+        else
+            galleryOpen = true;
     }
 
     signal windowMenu

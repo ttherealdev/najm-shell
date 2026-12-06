@@ -29,7 +29,7 @@ Item {
     }
     function hide() {
         if (!open)
-            return;
+        return;
         open = false;
         shrink.restart();
         root.closed();
@@ -65,15 +65,15 @@ Item {
                 let m;
                 while ((m = re.exec(src))) {
                     if (seen[m[1]])
-                        continue;
+                    continue;
                     seen[m[1]] = true;
                     const before = src.slice(Math.max(0, m.index - 260), m.index);
                     const icons = before.match(/icon:\s*"([a-z0-9_]+)"/g);
                     out.push({
-                                 title: m[1],
-                                 sub: m[2] ?? "",
-                                 icon: icons ? icons[icons.length - 1].replace(/icon:\s*"|"/g, "") : "tune"
-                             });
+                            title: m[1],
+                            sub: m[2] ?? "",
+                            icon: icons ? icons[icons.length - 1].replace(/icon:\s*"|"/g, "") : "tune"
+                    });
                 }
                 const ix = Object.assign({}, root.index);
                 ix[modelData.key] = out;
@@ -86,60 +86,60 @@ Item {
     function score(text, loose) {
         const t = (text ?? "").toLowerCase();
         if (!t || !q)
-            return 0;
+        return 0;
         if (t.startsWith(q))
-            return 4;
+        return 4;
         if (t.split(/[\s\-_&·,/]+/).some(w => w.startsWith(q)))
-            return 3;
+        return 3;
         if (t.includes(q))
-            return 2;
+        return 2;
         let i = 0;
         for (const ch of t)
-            if (ch === q[i])
-                i++;
+        if (ch === q[i])
+        i++;
         return loose && i === q.length && q.length > 2 ? 1 : 0;
     }
 
     readonly property var results: {
         if (!q)
-            return [];
+        return [];
         const groups = [];
         for (const p of pages) {
             const rows = [];
             const ps = Math.max(score(p.title, true) * 2, score(p.subtitle));
             if (ps > 0)
-                rows.push({
-                              s: ps + 9,
-                              uid: "p:" + p.key,
-                              kind: "page",
-                              key: p.key,
-                              title: p.title,
-                              sub: p.subtitle,
-                              icon: p.icon,
-                              page: p.title
-                          });
+            rows.push({
+                    s: ps + 9,
+                    uid: "p:" + p.key,
+                    kind: "page",
+                    key: p.key,
+                    title: p.title,
+                    sub: p.subtitle,
+                    icon: p.icon,
+                    page: p.title
+            });
             for (const r of index[p.key] ?? []) {
                 if (r.title === p.title)
-                    continue;
+                continue;
                 const rs = Math.max(score(r.title, true) * 2, score(r.sub));
                 if (rs > 0)
-                    rows.push({
-                                  s: rs,
-                                  uid: "s:" + p.key + ":" + r.title,
-                                  kind: "setting",
-                                  key: p.key,
-                                  title: r.title,
-                                  sub: r.sub,
-                                  icon: r.icon,
-                                  page: p.title
-                              });
+                rows.push({
+                        s: rs,
+                        uid: "s:" + p.key + ":" + r.title,
+                        kind: "setting",
+                        key: p.key,
+                        title: r.title,
+                        sub: r.sub,
+                        icon: r.icon,
+                        page: p.title
+                });
             }
             if (rows.length) {
                 rows.sort((a, b) => b.s - a.s);
                 groups.push({
-                                best: rows[0].s,
-                                rows: rows.slice(0, 8)
-                            });
+                        best: rows[0].s,
+                        rows: rows.slice(0, 8)
+                });
             }
         }
         groups.sort((a, b) => b.best - a.best);
@@ -149,10 +149,10 @@ Item {
     onResultsChanged: {
         const keep = {};
         for (const r of results)
-            keep[r.uid] = true;
+        keep[r.uid] = true;
         for (let i = found.count - 1; i >= 0; i--)
-            if (!keep[found.get(i).uid])
-                found.remove(i);
+        if (!keep[found.get(i).uid])
+        found.remove(i);
         for (let i = 0; i < results.length; i++) {
             const r = results[i], row = {
                 uid: r.uid,
@@ -165,15 +165,15 @@ Item {
             };
             let j = -1;
             for (let k = i; k < found.count; k++)
-                if (found.get(k).uid === r.uid) {
-                    j = k;
-                    break;
-                }
+            if (found.get(k).uid === r.uid) {
+                j = k;
+                break;
+            }
             if (j < 0)
-                found.insert(i, row);
+            found.insert(i, row);
             else {
                 if (j !== i)
-                    found.move(j, i, 1);
+                found.move(j, i, 1);
                 found.set(i, row);
             }
         }
@@ -186,7 +186,7 @@ Item {
 
     function pick(i) {
         if (i < 0 || i >= found.count)
-            return;
+        return;
         const r = found.get(i);
         hide();
         root.jump(r.key, r.kind === "setting" ? r.title : "");
@@ -195,10 +195,10 @@ Item {
         const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
         const i = text.toLowerCase().indexOf(q);
         if (!q || i < 0)
-            return esc(text);
+        return esc(text);
         return esc(text.slice(0, i)) + "<b><font color='" + (on ? Colors.textOnSecondaryContainer : Colors.primary) + "'>" + esc(text.slice(
-                                                                                                                                     i, i + q.length))
-                + "</font></b>" + esc(text.slice(i + q.length));
+                i, i + q.length))
+        + "</font></b>" + esc(text.slice(i + q.length));
     }
 
     MouseArea {
@@ -298,21 +298,21 @@ Item {
                     const n = found.count;
                     if (e.key === Qt.Key_Escape) {
                         if (text)
-                            text = "";
+                        text = "";
                         else
-                            root.hide();
+                        root.hide();
                     } else if (e.key === Qt.Key_Down || e.key === Qt.Key_Tab) {
                         if (n)
-                            list.currentIndex = (list.currentIndex + 1) % n;
+                        list.currentIndex = (list.currentIndex + 1) % n;
                     } else if (e.key === Qt.Key_Up || e.key === Qt.Key_Backtab) {
                         if (n)
-                            list.currentIndex = (list.currentIndex - 1 + n) % n;
+                        list.currentIndex = (list.currentIndex - 1 + n) % n;
                     } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
-                        root.pick(list.currentIndex);
+                    root.pick(list.currentIndex);
                     else if (e.key === Qt.Key_Backspace && !text)
-                        root.hide();
+                    root.hide();
                     else
-                        return;
+                    return;
                     e.accepted = true;
                 }
             }

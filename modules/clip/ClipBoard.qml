@@ -18,13 +18,13 @@ Item {
     readonly property int w: Math.min(width - 160, 1040)
     readonly property int h: Math.min(height - 160, 560)
     readonly property var shape: !panel.visible ? null : {
-                                                      x: panel.x,
-                                                      y: panel.y,
-                                                      w: w,
-                                                      h: h,
-                                                      radius: 30,
-                                                      m: jelly.m
-                                                  }
+        x: panel.x,
+        y: panel.y,
+        w: w,
+        h: h,
+        radius: 30,
+        m: jelly.m
+    }
 
     property real offsetScale: shown ? 0 : 1
     Behavior on offsetScale {
@@ -44,7 +44,7 @@ Item {
 
     function look(e) {
         switch (e?.type) {
-        case "image":
+            case "image":
             return {
                 icon: "image",
                 shape: MaterialShape.Square,
@@ -52,7 +52,7 @@ Item {
                 tone: Colors.tertiaryContainer,
                 ink: Colors.textOnTertiaryContainer
             };
-        case "link":
+            case "link":
             return {
                 icon: "link",
                 shape: MaterialShape.Clover4Leaf,
@@ -60,7 +60,7 @@ Item {
                 tone: Colors.primary,
                 ink: Colors.textOnPrimary
             };
-        case "color":
+            case "color":
             return {
                 icon: "palette",
                 shape: MaterialShape.Sunny,
@@ -68,7 +68,7 @@ Item {
                 tone: Colors.secondaryContainer,
                 ink: Colors.textOnSecondaryContainer
             };
-        case "code":
+            case "code":
             return {
                 icon: "code",
                 shape: MaterialShape.Cookie6Sided,
@@ -76,7 +76,7 @@ Item {
                 tone: Colors.tertiaryContainer,
                 ink: Colors.textOnTertiaryContainer
             };
-        case "path":
+            case "path":
             return {
                 icon: "folder",
                 shape: MaterialShape.Arch,
@@ -84,7 +84,7 @@ Item {
                 tone: Colors.secondaryContainer,
                 ink: Colors.textOnSecondaryContainer
             };
-        default:
+            default:
             return {
                 icon: "notes",
                 shape: MaterialShape.Circle,
@@ -98,7 +98,7 @@ Item {
         const s = (text ?? "").trim();
         const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
         if (m)
-            return Qt.rgba(m[1] / 255, m[2] / 255, m[3] / 255, 1);
+        return Qt.rgba(m[1] / 255, m[2] / 255, m[3] / 255, 1);
         return Qt.color(s.startsWith("#") ? s : "#" + s);
     }
     function hostOf(url) {
@@ -110,13 +110,13 @@ Item {
     }
     function meta(e) {
         if (!e)
-            return "";
+        return "";
         if (e.type === "image")
-            return e.w + " × " + e.h + "  ·  " + size(e.bytes);
+        return e.w + " × " + e.h + "  ·  " + size(e.bytes);
         if (e.type === "link")
-            return hostOf(e.text.trim());
+        return hostOf(e.text.trim());
         if (e.type === "color")
-            return colorOf(e.text).toString().toUpperCase();
+        return colorOf(e.text).toString().toUpperCase();
         return e.chars + " characters" + (e.lines > 1 ? "  ·  " + e.lines + " lines" : "");
     }
     property real spin: 0
@@ -188,7 +188,7 @@ Item {
                                 text: Clip.query
                                 onTextChanged: Clip.query = text
                                 onVisibleChanged: if (visible)
-                                                      forceActiveFocus()
+                                forceActiveFocus()
                                 Connections {
                                     target: Clip
                                     function onOpenChanged() {
@@ -206,31 +206,31 @@ Item {
                                 Keys.onPressed: e => {
                                     if (e.key === Qt.Key_Escape) {
                                         if (text)
-                                            text = "";
+                                        text = "";
                                         else
-                                            root.close();
+                                        root.close();
                                     } else if (e.key === Qt.Key_Down)
-                                        Clip.move(1);
+                                    Clip.move(1);
                                     else if (e.key === Qt.Key_Up)
-                                        Clip.move(-1);
+                                    Clip.move(-1);
                                     else if (e.key === Qt.Key_PageDown)
-                                        Clip.move(8);
+                                    Clip.move(8);
                                     else if (e.key === Qt.Key_PageUp)
-                                        Clip.move(-8);
+                                    Clip.move(-8);
                                     else if (e.key === Qt.Key_Tab)
-                                        Clip.cycle(1);
+                                    Clip.cycle(1);
                                     else if (e.key === Qt.Key_Backtab)
-                                        Clip.cycle(-1);
+                                    Clip.cycle(-1);
                                     else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
-                                        Clip.pick(Clip.entry);
+                                    Clip.pick(Clip.entry);
                                     else if (e.key === Qt.Key_Delete)
-                                        Clip.remove(Clip.entry);
+                                    Clip.remove(Clip.entry);
                                     else if (e.key === Qt.Key_P && (e.modifiers & Qt.ControlModifier))
-                                        Clip.pin(Clip.entry);
+                                    Clip.pin(Clip.entry);
                                     else if (e.key === Qt.Key_O && (e.modifiers & Qt.ControlModifier))
-                                        Clip.openIt(Clip.entry);
+                                    Clip.openIt(Clip.entry);
                                     else
-                                        return;
+                                    return;
                                     e.accepted = true;
                                 }
                             }
@@ -255,7 +255,7 @@ Item {
                                 height: 32
                                 radius: on ? 10 : 16
                                 color: on ? Colors.secondaryContainer : fm.containsMouse ? Colors.surfaceContainerHighest :
-                                                                                           Colors.surfaceContainerHigh
+                                    Colors.surfaceContainerHigh
                                 Behavior on radius {
                                     Anim {
                                         type: "island"
@@ -371,7 +371,7 @@ Item {
                                     Txt {
                                         Layout.fillWidth: true
                                         text: item.modelData.type === "image" ? "Image  " + item.modelData.w + " × " + item.modelData.h :
-                                                                                item.modelData.text.trim().replace(/\s+/g, " ")
+                                            item.modelData.text.trim().replace(/\s+/g, " ")
                                         font.family: item.modelData.type === "code" ? "monospace" : Theme.font.family
                                         font.weight: item.on ? Font.DemiBold : Font.Normal
                                         color: item.on ? Colors.textOnSecondaryContainer : Colors.textOnSurface
@@ -401,9 +401,9 @@ Item {
 
                                 onClicked: m => {
                                     if (m.button === Qt.MiddleButton)
-                                        Clip.remove(item.modelData);
+                                    Clip.remove(item.modelData);
                                     else
-                                        Clip.current = item.index;
+                                    Clip.current = item.index;
                                 }
                                 onDoubleClicked: Clip.pick(item.modelData)
                             }
@@ -454,7 +454,7 @@ Item {
                             anchors.horizontalCenter: parent.horizontalCenter
                             color: Colors.textOnSurfaceVariant
                             text: !Config.clip.enabled ? "Clipboard history is off (Settings → Notifications)" : Clip.query
-                                                         ? "Nothing matches" : "Copy something and it lands here"
+                            ? "Nothing matches" : "Copy something and it lands here"
                         }
                     }
 
@@ -526,7 +526,7 @@ Item {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     readonly property color c: parent.visible ? root.colorOf(Clip.entry.text) : "black"
                                     text: c.toString().toUpperCase() + "   ·   rgb(" + Math.round(c.r * 255) + ", " + Math.round(c.g * 255)
-                                          + ", " + Math.round(c.b * 255) + ")"
+                                    + ", " + Math.round(c.b * 255) + ")"
                                     font.family: "monospace"
                                     color: Colors.textOnSurfaceVariant
                                 }
@@ -578,9 +578,9 @@ Item {
                                     textFormat: Text.PlainText
                                     wrapMode: Clip.entry?.type === "code" ? Text.WrapAnywhere : Text.Wrap
                                     font.family: Clip.entry?.type === "code" || Clip.entry?.type === "path" ? "monospace" :
-                                                                                                              Theme.font.family
+                                        Theme.font.family
                                     font.pixelSize: Clip.entry?.type === "code" ? Theme.font.small : (Clip.entry?.chars ?? 0) < 80 ? 22 :
-                                                                                                                                     Theme.font.normal
+                                        Theme.font.normal
                                     lineHeight: 1.15
                                 }
                             }
