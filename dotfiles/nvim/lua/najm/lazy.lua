@@ -24,7 +24,7 @@ require("lazy").setup({
         },
     },
     {
-        "nvim-treesitter/nvim-treesitter", build = ":TSUpdate", event = "BufReadPost",
+        "nvim-treesitter/nvim-treesitter", branch = "master", build = ":TSUpdate", event = "BufReadPost",
         main = "nvim-treesitter.configs",
         opts = { ensure_installed = { "lua", "nix", "rust", "python", "javascript", "typescript", "tsx", "json", "bash", "markdown", "qmljs", "toml", "yaml" },
                  highlight = { enable = true }, indent = { enable = true } },

@@ -23,7 +23,10 @@ function najm_welcome
         end
         set_color normal
     end
-    command -q fastfetch; or return
+    if not set -q najm_fetch_info; or not command -q fastfetch
+        echo
+        return
+    end
     echo
     set -l out (fastfetch --pipe false 2>/dev/null)
     set -l w 0
