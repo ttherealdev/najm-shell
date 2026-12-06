@@ -109,6 +109,6 @@ Singleton {
     }
 
     PwObjectTracker {
-        objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource].concat(root.sinks).concat(root.sources)
+        objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource].filter(n => n)
     }
 }
