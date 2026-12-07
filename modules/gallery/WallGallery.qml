@@ -116,6 +116,13 @@ PanelWindow {
         }
     }
 
+    Connections {
+        target: Config.colors
+        function onModeChanged() {
+            if (win.focused)
+                Wallpaper.wantPalette(win.focused.path, win.focused.thumb);
+        }
+    }
     onFocusedChanged: {
         previewSoon.restart();
         if (focused)
@@ -714,6 +721,92 @@ PanelWindow {
                         id: actions
                         anchors.centerIn: parent
                         spacing: 4
+                        Rectangle {
+                            implicitWidth: modes.implicitWidth + 8
+                            implicitHeight: 40
+                            radius: 20
+                            color: Colors.surfaceContainerHigh
+                            Row {
+                                id: modes
+                                anchors.centerIn: parent
+                                spacing: 2
+                                Repeater {
+                                    model: [
+                                        {
+                                            key: "auto",
+                                            icon: "brightness_auto",
+                                            tip: "Auto"
+                                        },
+                                        {
+                                            key: "dark",
+                                            icon: "dark_mode",
+                                            tip: "Dark"
+                                        },
+                                        {
+                                            key: "light",
+                                            icon: "light_mode",
+                                            tip: "Light"
+                                        }
+                                    ]
+                                    delegate: Rectangle {
+                                        id: mode
+                                        required property var modelData
+                                        readonly property bool on: Config.colors.mode === modelData.key
+                                        width: on ? modeLabel.implicitWidth + 44 : 32
+                                        height: 32
+                                        radius: 16
+                                        clip: true
+                                        color: on ? win.accent : modeHover.hovered ? Colors.surfaceContainerHighest : "transparent"
+                                        Behavior on width {
+                                            Anim {
+                                                type: "island"
+                                            }
+                                        }
+                                        Behavior on color {
+                                            ColorAnimation {
+                                                duration: Theme.anim.medium
+                                            }
+                                        }
+                                        Icon {
+                                            x: mode.on ? 9 : (mode.width - width) / 2
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            name: mode.modelData.icon
+                                            fill: mode.on ? 1 : 0
+                                            font.pixelSize: 17
+                                            color: mode.on ? Colors.surface : Colors.textOnSurfaceVariant
+                                            Behavior on x {
+                                                Anim {
+                                                    type: "island"
+                                                }
+                                            }
+                                        }
+                                        Txt {
+                                            id: modeLabel
+                                            x: 32
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: mode.modelData.tip
+                                            font.pixelSize: Theme.font.small
+                                            font.weight: Font.Bold
+                                            color: Colors.surface
+                                            opacity: mode.on ? 1 : 0
+                                            Behavior on opacity {
+                                                Anim {
+                                                    type: "fast"
+                                                }
+                                            }
+                                        }
+                                        HoverHandler {
+                                            id: modeHover
+                                            cursorShape: Qt.PointingHandCursor
+                                        }
+                                        TapHandler {
+                                            gesturePolicy: TapHandler.ReleaseWithinBounds
+                                            onTapped: Config.colors.mode = mode.modelData.key
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Orb {
                             icon: "shuffle"
                             tip: "Shuffle"
