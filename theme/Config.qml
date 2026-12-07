@@ -27,6 +27,7 @@ Singleton {
     readonly property alias look: data.look
     readonly property alias apps: data.apps
     readonly property alias region: data.region
+    readonly property alias weather: data.weather
 
     readonly property var defaults: ({
                                          frame: {
@@ -208,6 +209,12 @@ Singleton {
                                              repeatRate: 35,
                                              numlock: false,
                                              showLayout: true
+                                         },
+                                         weather: {
+                                             enabled: false,
+                                             city: "",
+                                             units: "metric",
+                                             inBar: true
                                          },
                                          region: {
                                              clock24: false,
@@ -437,6 +444,12 @@ Singleton {
                 property bool seconds: false
                 property bool showDate: true
                 property string dateFormat: "ddd d MMM"
+            }
+            property JsonObject weather: JsonObject {
+                property bool enabled: false
+                property string city: ""
+                property string units: "metric"
+                property bool inBar: true
             }
             property JsonObject clip: JsonObject {
                 property bool enabled: true

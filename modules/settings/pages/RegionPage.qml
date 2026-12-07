@@ -68,6 +68,57 @@ ColumnLayout {
     }
 
     Group {
+        title: "Weather"
+        note: "From Open-Meteo: free, no account. Only the city name is sent, and only while this is on"
+        ToggleRow {
+            icon: "partly_cloudy_day"
+            title: "Weather"
+            subtitle: !Config.weather.enabled ? "Off" : Weather.ready ? Weather.temp + "  " + Weather.now.text + "  ·  " + Weather.data.place : Weather.loading ? "Reading the sky…" : (Weather.error || "Waiting…")
+            checked: Config.weather.enabled
+            onToggled: Config.weather.enabled = !Config.weather.enabled
+        }
+        TextRow {
+            enabled: Config.weather.enabled
+            icon: "location_on"
+            title: "City"
+            subtitle: Weather.auto ? "Automatic, from your time zone · type a city to change it" : "Clear it to go back to automatic"
+            placeholder: Weather.guess ? "Auto · " + Weather.guess : "Auto"
+            Component.onCompleted: Weather.wantGuess()
+            text: Config.weather.city
+            onEdited: t => Config.weather.city = t.trim()
+        }
+        SettingRow {
+            enabled: Config.weather.enabled
+            icon: "thermostat"
+            title: "Units"
+            Segmented {
+                value: Config.weather.units
+                options: [
+                    {
+                        key: "metric",
+                        name: "°C · km/h",
+                        icon: "public"
+                    },
+                    {
+                        key: "imperial",
+                        name: "°F · mph",
+                        icon: "flag"
+                    }
+                ]
+                onPicked: k => Config.weather.units = k
+            }
+        }
+        ToggleRow {
+            enabled: Config.weather.enabled
+            icon: "schedule"
+            title: "Next to the clock"
+            subtitle: "Click it for the full forecast"
+            checked: Config.weather.inBar
+            onToggled: Config.weather.inBar = !Config.weather.inBar
+        }
+    }
+
+    Group {
         title: "Clock"
         ToggleRow {
             icon: "schedule"

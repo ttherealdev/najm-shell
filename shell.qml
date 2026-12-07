@@ -282,7 +282,7 @@ ShellRoot {
                 screen: perScreen.modelData
                 WlrLayershell.namespace: "quickshell:shell"
 
-                readonly property bool typing: surface.launcher.shown || (surface.quick.shown && surface.quick.page === "wall")
+                readonly property bool typing: surface.launcher.shown || (surface.quick.shown && (surface.quick.page === "wall" || surface.quick.page === "calendar"))
                                                || surface.sheet.shown || Clip.open
                 WlrLayershell.keyboardFocus: typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
                 anchors {
@@ -352,6 +352,7 @@ ShellRoot {
                     bar.btConnected: Bt.connected
                     bar.quickOpen: surface.quick.shown && surface.quick.page === "quick"
                     bar.openPage: surface.quick.shown ? surface.quick.page : ""
+                    bar.clockPage: surface.quick.shown ? surface.quick.page : ""
                     bar.powerOpen: surface.quick.shown && surface.quick.page === "power"
                 }
                 Timer {
@@ -392,6 +393,12 @@ ShellRoot {
                     }
                     function onPowerClicked() {
                         surface.quick.islandPressed("power");
+                    }
+                    function onClockClicked() {
+                        surface.quick.islandPressed("calendar");
+                    }
+                    function onWeatherClicked() {
+                        surface.quick.islandPressed("weather");
                     }
                     function onNotificationsClicked() {
                         surface.sheet.toggle();

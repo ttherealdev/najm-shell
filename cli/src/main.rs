@@ -3,6 +3,7 @@ mod capture;
 mod cli;
 mod color;
 mod db;
+mod doctor;
 mod fuzzy;
 mod hypr;
 mod keyboard;
@@ -13,6 +14,7 @@ mod store;
 mod sys;
 mod theme;
 mod wall;
+mod weather;
 
 use anyhow::Result;
 use clap::Parser;
@@ -48,6 +50,14 @@ fn main() -> Result<()> {
         },
         Cmd::Setup { what } => setup::run(&what),
         Cmd::Monitor => shell::ipc("monitor", "toggle", &[]),
+        Cmd::Doctor => doctor::run_doctor(),
+        Cmd::Weather { refresh, guess } => {
+            if guess {
+                weather::guess()
+            } else {
+                weather::run(refresh)
+            }
+        }
         Cmd::Keyboard { cmd } => match cmd {
             KeyboardCmd::List => keyboard::list(),
         },

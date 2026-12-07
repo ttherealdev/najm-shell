@@ -104,7 +104,7 @@ Item {
 
     function islandOf(panel) {
         if (panel === quick)
-            return quick.page === "wall" ? 1 : 2;
+            return quick.clockPage ? 1 : 2;
         if (panel === winMenu)
             return 0;
         if (panel === toasts)
@@ -203,7 +203,7 @@ Item {
         centerIsland: bar.centerItem
         rightIsland: bar.rightItem
 
-        blocked: sheet.panelItem.visible || (quick.shown && quick.page === "wall" && Config.notifs.popupAt === "clock") || (winMenu.shown
+        blocked: sheet.panelItem.visible || (quick.shown && quick.clockPage && Config.notifs.popupAt === "clock") || (winMenu.shown
                                                                                                                             && Config.notifs.popupAt
                                                                                                                             === "left") || (
                      quick.shown && quick.page !== "wall" && Config.notifs.popupAt === "right")

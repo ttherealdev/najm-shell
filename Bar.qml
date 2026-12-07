@@ -32,6 +32,9 @@ Item {
 
     signal launcherClicked
     signal notificationsClicked
+    signal clockClicked
+    signal weatherClicked
+    property string clockPage: ""
     signal titleClicked(real x)
     signal hiddenClicked
     signal powerClicked
@@ -123,6 +126,10 @@ Item {
         y: root.edge
         unread: root.unread
         onNotificationsClicked: root.notificationsClicked()
+        onClockClicked: root.clockClicked()
+        onWeatherClicked: root.weatherClicked()
+        calendarOpen: root.clockPage === "calendar"
+        weatherOpen: root.clockPage === "weather"
     }
 
     RightSection {

@@ -33,14 +33,23 @@ Item {
     }
 
     property string page: "quick"
+    readonly property bool clockPage: page === "wall" || page === "calendar" || page === "weather"
+    property bool islandIn: false
+    property bool armed: true
     function islandHover(h, which) {
-        if (page === "wall" && machine.shown)
+        islandIn = h;
+        if (!h)
+            armed = true;
+        if (clockPage && machine.shown)
+            return;
+        if (h && !armed)
             return;
         if (h && which && (machine.shown || root.byHover))
             page = which;
         machine.pointer(h || panelHover.hovered);
     }
     function islandPressed(which) {
+        const fromClock = which === "wall" || which === "calendar" || which === "weather";
         if (machine.shown && which && which !== page) {
             page = which;
             machine.send("pin");
@@ -49,6 +58,11 @@ Item {
         if (which)
             page = which;
         machine.send(root.byHover && machine.state === "peek" ? "pin" : "toggle");
+        if (!machine.shown) {
+            machine.pointer(false);
+            if (!fromClock && islandIn)
+                armed = false;
+        }
     }
 
     readonly property Item panelItem: panel
@@ -57,7 +71,9 @@ Item {
                                        net: 360,
                                        bt: 360,
                                        sound: 400,
-                                       keys: 320
+                                       keys: 320,
+        calendar: 380,
+        weather: 620
                                    })
     readonly property int baseW: page === "wall" ? Math.min(root.width - 120, 980) : widths[page] ?? 400
     readonly property var minW: ({
@@ -66,9 +82,11 @@ Item {
                                      net: 320,
                                      bt: 320,
                                      sound: 340,
-                                     keys: 300
+                                     keys: 300,
+        calendar: 380,
+        weather: 620
                                  })
-    property int w: cut && island && page !== "wall" ? Math.max(minW[page] ?? 340, Math.round(island.width)) : baseW
+    property int w: page === "wall" ? baseW : clockPage ? Math.max(minW[page] ?? 360, center ? Math.round(center.width) : 0) : cut && island ? Math.max(minW[page] ?? 340, Math.round(island.width)) : baseW
     readonly property int fullH: Math.max(page === "power" ? 120 : page === "wall" ? 160 : page === "quick" ? 200 : 90, panelLoader.item?.implicitHeight
                                           ?? 420)
     property real h: fullH
@@ -131,7 +149,7 @@ Item {
 
     Item {
         id: panel
-        readonly property bool fromClock: root.page === "wall"
+        readonly property bool fromClock: root.clockPage
         readonly property Item anchorItem: fromClock ? root.center : root.island
         x: !anchorItem ? 0 : root.cut && !fromClock ? Math.max(Theme.frame.size, Math.min(root.width - Theme.frame.size - root.w,
                                                                                           anchorItem.x + anchorItem.width - root.w)) :
@@ -155,7 +173,11 @@ Item {
 
             HoverHandler {
                 id: panelHover
-                onHoveredChanged: machine.pointer(hovered)
+                onHoveredChanged: {
+                    if (!machine.shown)
+                        return;
+                    machine.pointer(hovered || (root.islandIn && root.armed));
+                }
             }
 
             Loader {
@@ -167,7 +189,9 @@ Item {
                     matrix: jelly.matrixAround(root.w / 2, root.h / 2)
                 }
                 sourceComponent: ({
-                                      power: powerPanel,
+                                      calendar: calendarPanel,
+ weather: weatherPanel,
+ power: powerPanel,
                                       wall: wallPanel,
                                       net: netPanel,
                                       bt: btPanel,
@@ -218,6 +242,22 @@ Item {
             Component {
                 id: keysPanel
                 KeysPanel {
+                    onOpenSettings: page => {
+                        root.close();
+                        Bus.openSettings(page);
+                    }
+                    onDone: root.close()
+                }
+            }
+            Component {
+                id: calendarPanel
+                CalendarPanel {
+                    onDone: root.close()
+                }
+            }
+            Component {
+                id: weatherPanel
+                WeatherPanel {
                     onOpenSettings: page => {
                         root.close();
                         Bus.openSettings(page);

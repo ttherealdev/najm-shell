@@ -30,7 +30,7 @@ fn stamp() -> String {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .unwrap_or_default()
 }
-fn hyprctl(args: &[&str]) -> Option<String> {
+pub(crate) fn hyprctl(args: &[&str]) -> Option<String> {
     Command::new("hyprctl").args(args).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 fn ok(s: &str) {
@@ -46,7 +46,7 @@ fn bad(s: &str) {
 fn linked(name: &str) -> bool {
     std::fs::read_link(hypr_dir().join(name)).map(|t| t == project().join(name)).unwrap_or(false)
 }
-fn installed() -> bool {
+pub(crate) fn installed() -> bool {
     linked("hyprland.lua") && linked("najm")
 }
 
@@ -151,7 +151,7 @@ pub fn reload() -> Result<()> {
     Ok(())
 }
 
-fn config_errors() -> Vec<String> {
+pub(crate) fn config_errors() -> Vec<String> {
     hyprctl(&["configerrors"])
         .unwrap_or_default()
         .lines()

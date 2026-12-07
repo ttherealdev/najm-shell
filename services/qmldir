@@ -21,3 +21,4 @@ singleton Regional Regional.qml
 singleton Sys Sys.qml
 singleton Look Look.qml
 singleton DefaultApps DefaultApps.qml
+singleton Weather Weather.qml

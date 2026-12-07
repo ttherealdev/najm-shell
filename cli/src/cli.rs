@@ -46,6 +46,15 @@ pub enum Cmd {
     Setup { what: String },
     #[command(about = "The system monitor window (again = close)")]
     Monitor,
+    #[command(about = "Check your setup: programs, fonts, Hyprland, config, crashes, with a fix for each problem")]
+    Doctor,
+    #[command(about = "The weather for the city in your settings (JSON, cached 15 minutes; Open-Meteo)")]
+    Weather {
+        #[arg(long, help = "Fetch now, ignoring the cache")]
+        refresh: bool,
+        #[arg(long, help = "Only print the city najm would use automatically (from the time zone)")]
+        guess: bool,
+    },
     #[command(about = "Keyboard layouts xkeyboard-config knows (for Settings → Input)")]
     Keyboard {
         #[command(subcommand)]
