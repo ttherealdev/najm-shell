@@ -36,11 +36,11 @@ const ROLES: &[Role] = &[
     Role {
         key: "images",
         mimes: &["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/svg+xml", "image/avif"],
-        categories: &[],
+       categories: &["WebBrowser"],
     },
     Role { key: "video", mimes: &["video/mp4", "video/x-matroska", "video/webm", "video/quicktime", "video/x-msvideo"], categories: &[] },
     Role { key: "music", mimes: &["audio/mpeg", "audio/flac", "audio/ogg", "audio/x-wav", "audio/mp4", "audio/aac"], categories: &[] },
-    Role { key: "pdf", mimes: &["application/pdf"], categories: &[] },
+    Role { key: "pdf", mimes: &["application/pdf"], categories: &["WebBrowser"], },
     Role { key: "mail", mimes: &["x-scheme-handler/mailto"], categories: &["Email"] },
 ];
 
