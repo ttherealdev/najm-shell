@@ -63,7 +63,7 @@
       "keys": [
         "SUPER + V"
       ],
-      "do": "najm ipc clip open"
+      "do": "najm ipc clip toggle"
     },
     {
       "id": "quick",
