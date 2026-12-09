@@ -493,6 +493,7 @@ PanelWindow {
                 font.weight: Font.DemiBold
             }
 
+            /*
             Capsule {
                 id: info
                 visible: !!win.focused
@@ -562,6 +563,7 @@ PanelWindow {
                     }
                 }
             }
+            */
 
             RowLayout {
                 anchors {
