@@ -183,7 +183,7 @@ pub fn run_doctor() -> Result<()> {
         ("kitty/kitty.conf", "terminal (kitty)", "najm setup terminal"),
         ("fish/conf.d/najm.fish", "fish setup", "najm setup terminal"),
         ("nvim/init.lua", "Neovim setup", "najm setup nvim"),
-        ("strata/style.css", "Strata style", "najm setup strata"),
+        ("strata/overrides.toml", "Strata look", "najm setup strata"),
     ] {
         if config_dir().join(path).exists() {
             t.ok(name);

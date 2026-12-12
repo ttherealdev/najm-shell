@@ -61,7 +61,7 @@ pub fn run(what: &str) -> Result<()> {
     };
     let strata = || -> Result<()> {
         println!("Strata");
-        put(&d.join("strata/style.css"), &c.join("strata/style.css"))
+        put(&d.join("strata/overrides.toml"), &c.join("strata/overrides.toml"))
     };
     let telegram = || -> Result<()> {
         println!("Telegram");
