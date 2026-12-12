@@ -63,16 +63,32 @@ pub fn run(what: &str) -> Result<()> {
         println!("Strata");
         put(&d.join("strata/style.css"), &c.join("strata/style.css"))
     };
+    let telegram = || -> Result<()> {
+        println!("Telegram");
+        let f = crate::theme::telegram_file()?;
+        println!("  ✓ {}", f.display());
+        if crate::theme::telegram_open()? {
+            println!("  Telegram is showing the najm theme now: press Apply, once.");
+        } else {
+            println!("  Telegram isn't installed. Later: open that file with Telegram and press Apply, once.");
+        }
+        println!("  From then on Telegram follows your wallpaper and dark / light by itself.");
+        Ok(())
+    };
     match what {
         "terminal" => terminal()?,
         "nvim" | "neovim" => nvim()?,
         "strata" => strata()?,
+        "telegram" => telegram()?,
         "all" => {
             terminal()?;
             nvim()?;
-            strata()?
+            strata()?;
+            if let Err(e) = telegram() {
+                println!("  ! Telegram skipped: {e:#}");
+            }
         }
-        _ => bail!("najm setup terminal | nvim | strata | all"),
+        _ => bail!("najm setup terminal | nvim | strata | telegram | all"),
     }
     crate::theme::apply(None)
 }

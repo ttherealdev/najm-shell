@@ -120,7 +120,8 @@ COMPONENTS=(
     "terminal|Terminal setup|kitty, fish, starship, fastfetch|1|"
     "nvim|Neovim setup|lazy.nvim, LSP, completion, telescope|1|"
     "strata|Strata style|floating cards and glass for the file manager|1|"
-    "theme|App colours|kitty, Zed, Neovim, GTK, Zen follow the wallpaper|1|"
+    "telegram|Telegram theme|Telegram Desktop follows your colours and dark / light mode|0|"
+    "theme|App colours|kitty, Zed, Neovim, GTK, Zen, Strata follow the wallpaper|1|"
 )
 declare -A PICK
 
@@ -225,6 +226,7 @@ install_all() {
     [[ ${PICK[terminal]} == 1 ]] && step "Terminal: kitty, fish, starship, fastfetch" najm setup terminal
     [[ ${PICK[nvim]} == 1 ]] && step "Neovim" najm setup nvim
     [[ ${PICK[strata]} == 1 ]] && step "Strata style" najm setup strata
+    [[ ${PICK[telegram]} == 1 ]] && step "Telegram theme" najm setup telegram
     step "Starting the shell" start_shell
     [[ ${PICK[theme]} == 1 ]] && step "Colouring your apps" najm theme apply
     finish

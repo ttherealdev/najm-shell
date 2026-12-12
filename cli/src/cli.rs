@@ -32,7 +32,7 @@ pub enum Cmd {
         #[command(subcommand)]
         cmd: SysCmd,
     },
-    #[command(about = "Your apps follow the wallpaper: kitty, Zed, Neovim, GTK, Zen")]
+    #[command(about = "Your apps follow the wallpaper: kitty, Zed, Neovim, GTK, Zen, Strata, Telegram")]
     Theme {
         #[command(subcommand)]
         cmd: ThemeCmd,
@@ -228,7 +228,7 @@ pub enum AppsCmd {
 
 #[derive(Subcommand)]
 pub enum ThemeCmd {
-    #[command(about = "Write the scheme out for every app (or --only kitty,zed,nvim,gtk,zen)")]
+    #[command(about = "Write the scheme out for every app (or --only kitty,zed,nvim,gtk,zen,strata,telegram)")]
     Apply {
         #[arg(long)]
         only: Option<String>,

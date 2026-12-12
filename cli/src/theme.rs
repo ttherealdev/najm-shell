@@ -442,6 +442,537 @@ fn strata(s: &Scheme) -> Result<()> {
     Ok(())
 }
 
+fn tg_rgb(h: &str) -> (f64, f64, f64) {
+    let h = h.trim_start_matches('#');
+    let p = |i: usize| h.get(i..i + 2).and_then(|x| u8::from_str_radix(x, 16).ok()).unwrap_or(128) as f64 / 255.0;
+    (p(0), p(2), p(4))
+}
+fn tg_hex(c: (f64, f64, f64)) -> String {
+    let b = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", b(c.0), b(c.1), b(c.2))
+}
+fn tg_mix(a: &str, b: &str, t: f64) -> String {
+    let (a, b) = (tg_rgb(a), tg_rgb(b));
+    tg_hex((a.0 * (1.0 - t) + b.0 * t, a.1 * (1.0 - t) + b.1 * t, a.2 * (1.0 - t) + b.2 * t))
+}
+fn tg_to_hls(c: (f64, f64, f64)) -> (f64, f64, f64) {
+    let (r, g, b) = c;
+    let (hi, lo) = (r.max(g).max(b), r.min(g).min(b));
+    let l = (hi + lo) / 2.0;
+    if hi == lo {
+        return (0.0, l, 0.0);
+    }
+    let d = hi - lo;
+    let s = if l <= 0.5 { d / (hi + lo) } else { d / (2.0 - hi - lo) };
+    let (rc, gc, bc) = ((hi - r) / d, (hi - g) / d, (hi - b) / d);
+    let h = if r == hi {
+        bc - gc
+    } else if g == hi {
+        2.0 + rc - bc
+    } else {
+        4.0 + gc - rc
+    };
+    ((h / 6.0).rem_euclid(1.0), l, s)
+}
+fn tg_from_hls(h: f64, l: f64, s: f64) -> (f64, f64, f64) {
+    if s == 0.0 {
+        return (l, l, l);
+    }
+    let m2 = if l <= 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let m1 = 2.0 * l - m2;
+    let v = |hue: f64| {
+        let hue = hue.rem_euclid(1.0);
+        if hue < 1.0 / 6.0 {
+            m1 + (m2 - m1) * hue * 6.0
+        } else if hue < 0.5 {
+            m2
+        } else if hue < 2.0 / 3.0 {
+            m1 + (m2 - m1) * (2.0 / 3.0 - hue) * 6.0
+        } else {
+            m1
+        }
+    };
+    (v(h + 1.0 / 3.0), v(h), v(h - 1.0 / 3.0))
+}
+
+fn telegram_base(dark: bool) -> Result<String> {
+    let file =
+        crate::paths::shell_dir().join("dotfiles/telegram").join(if dark { "night.tdesktop-palette" } else { "day.tdesktop-palette" });
+    let mut text = std::fs::read_to_string(&file).with_context(|| format!("missing {}", file.display()))?;
+    if let Ok(defaults) = std::fs::read_to_string(crate::paths::shell_dir().join("dotfiles/telegram/defaults.palette")) {
+        text.push('\n');
+        for line in defaults.lines() {
+            let line = line.split("//").next().unwrap_or("").trim();
+            let Some((name, value)) = line.split_once(':') else { continue };
+            let value = value.trim().trim_end_matches(';');
+            let value = value.rsplit('|').next().unwrap_or(value).trim();
+            text.push_str(&format!("{}: {};\n", name.trim(), value));
+        }
+    }
+    Ok(text)
+}
+
+fn tg_lum(h: &str) -> f64 {
+    let (r, g, b) = tg_rgb(h);
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+fn telegram_palette(s: &Scheme) -> Result<String> {
+    let g = |k: &str| s.get(k);
+    let text = telegram_base(s.dark)?;
+    let split = |line: &str| -> Option<(String, String)> {
+        let line = line.split("//").next()?.trim();
+        let (name, value) = line.split_once(':')?;
+        Some((name.trim().to_string(), value.trim().trim_end_matches(';').trim().to_string()))
+    };
+    let is_colour = |v: &str| v.starts_with('#') && (v.len() == 7 || v.len() == 9);
+
+    let mut base: BTreeMap<String, String> = BTreeMap::new();
+    for line in text.lines() {
+        if let Some((name, value)) = split(line) {
+            if is_colour(&value) {
+                base.entry(name).or_insert_with(|| value[1..7].to_lowercase());
+            }
+        }
+    }
+    let bg = base.get("windowBg").cloned().unwrap_or_else(|| if s.dark { "17212b".into() } else { "ffffff".into() });
+    let fg = base.get("windowFg").cloned().unwrap_or_else(|| if s.dark { "f5f5f5".into() } else { "000000".into() });
+    let accent = base.get("windowBgActive").cloned().unwrap_or_else(|| "40a7e3".into());
+    let (lb, lf) = (tg_lum(&bg), tg_lum(&fg));
+    let accent_hls = tg_to_hls(tg_rgb(&accent));
+    let primary_hls = tg_to_hls(tg_rgb(&g("primary")));
+
+    let neutral = |v: &str| -> String {
+        let t = (tg_lum(v) - lb) / (lf - lb);
+        if t < 0.0 {
+            tg_mix(&g("surface"), &g("surfaceContainerLowest"), (-t * 8.0).min(1.0))
+        } else if t <= 0.12 {
+            let ramp = ["surface", "surfaceContainerLow", "surfaceContainer", "surfaceContainerHigh", "surfaceContainerHighest"];
+            let f = t / 0.12 * 4.0;
+            let i = (f.floor() as usize).min(3);
+            tg_mix(&g(ramp[i]), &g(ramp[i + 1]), f - i as f64)
+        } else if t <= 0.45 {
+            tg_mix(&g("surfaceContainerHighest"), &g("outline"), (t - 0.12) / 0.33)
+        } else if t <= 0.75 {
+            tg_mix(&g("outline"), &g("textOnSurfaceVariant"), (t - 0.45) / 0.3)
+        } else {
+            tg_mix(&g("textOnSurfaceVariant"), &g("textOnSurface"), ((t - 0.75) / 0.25).min(1.0))
+        }
+    };
+    let accentish = |v: &str| -> String {
+        let (_, l, sat) = tg_to_hls(tg_rgb(v));
+        let dl = l - accent_hls.1;
+        let ns = (primary_hls.2 * (sat / accent_hls.2.max(0.05))).clamp(0.0, 1.0);
+        tg_hex(tg_from_hls(primary_hls.0, (primary_hls.1 + dl).clamp(0.04, 0.96), ns))
+    };
+    let recolour = |v: &str| -> String {
+        let (h, _, _) = tg_to_hls(tg_rgb(v));
+        let (r, gg, b) = tg_rgb(v);
+        let chroma = r.max(gg).max(b) - r.min(gg).min(b);
+        let d = (h - accent_hls.0).rem_euclid(1.0);
+        if chroma < 0.16 {
+            neutral(v)
+        } else if d.min(1.0 - d) <= 0.1 {
+            accentish(v)
+        } else {
+            format!("#{v}")
+        }
+    };
+
+    let (act_bg, act_fg) = (g("primary"), g("textOnPrimary"));
+    let direct: Vec<(&str, String)> = vec![
+        ("windowBg", g("surface")),
+        ("windowFg", g("textOnSurface")),
+        ("windowBoldFg", g("textOnSurface")),
+        ("windowSubTextFg", g("textOnSurfaceVariant")),
+        ("windowBgOver", g("surfaceContainerHigh")),
+        ("windowBgRipple", g("surfaceContainerHighest")),
+        ("windowActiveTextFg", g("primary")),
+        ("windowBgActive", g("primary")),
+        ("windowFgActive", g("textOnPrimary")),
+        ("activeButtonBg", g("primary")),
+        ("activeButtonFg", g("textOnPrimary")),
+        ("activeButtonBgOver", tg_mix(&g("primary"), &g("textOnPrimary"), 0.12)),
+        ("activeButtonFgOver", g("textOnPrimary")),
+        ("activeLineFg", g("primary")),
+        ("lightButtonFg", g("primary")),
+        ("lightButtonBgOver", g("surfaceContainerHigh")),
+        ("sideBarBg", g("surfaceContainerLowest")),
+        ("titleBg", g("surfaceContainer")),
+        ("titleFg", g("textOnSurfaceVariant")),
+        ("menuBg", g("surfaceContainer")),
+        ("boxBg", g("surfaceContainer")),
+        ("historyComposeAreaBg", g("surfaceContainer")),
+        ("msgInBg", g("surfaceContainerHigh")),
+        ("msgInBgSelected", g("surfaceContainerHighest")),
+        ("historyTextInFg", g("textOnSurface")),
+        ("msgInDateFg", g("textOnSurfaceVariant")),
+        ("historyLinkInFg", g("primary")),
+        ("msgOutBg", g("primaryContainer")),
+        ("msgOutBgSelected", tg_mix(&g("primaryContainer"), &g("primary"), 0.25)),
+        ("historyTextOutFg", g("textOnPrimaryContainer")),
+        ("msgOutDateFg", tg_mix(&g("primaryContainer"), &g("textOnPrimaryContainer"), 0.7)),
+        ("historyLinkOutFg", g("textOnPrimaryContainer")),
+        ("msgOutReplyBarColor", g("textOnPrimaryContainer")),
+        ("msgFileOutBg", g("primary")),
+        ("historyOutIconFg", g("primary")),
+        ("dialogsBg", g("surfaceContainerLow")),
+        ("dialogsBgOver", g("surfaceContainer")),
+        ("dialogsNameFg", g("textOnSurface")),
+        ("dialogsTextFg", g("textOnSurfaceVariant")),
+        ("dialogsDateFg", g("textOnSurfaceVariant")),
+        ("dialogsBgActive", g("secondaryContainer")),
+        ("dialogsNameFgActive", g("textOnSecondaryContainer")),
+        ("dialogsTextFgActive", g("textOnSecondaryContainer")),
+        ("dialogsDateFgActive", g("textOnSecondaryContainer")),
+        ("dialogsUnreadBg", act_bg.clone()),
+        ("dialogsUnreadFg", act_fg.clone()),
+        ("dialogsUnreadBgActive", g("textOnSecondaryContainer")),
+        ("dialogsUnreadFgActive", g("secondaryContainer")),
+        ("dialogsUnreadBgMuted", g("outline")),
+        ("dialogsSendingIconFgActive", g("textOnSecondaryContainer")),
+        ("dialogsDraftFgActive", g("textOnSecondaryContainer")),
+        ("filterInputActiveBg", g("surfaceContainerHigh")),
+        ("filterInputInactiveBg", g("surfaceContainerHigh")),
+        ("checkboxFg", g("outline")),
+        ("sliderBgActive", g("primary")),
+        ("sliderBgInactive", g("surfaceContainerHighest")),
+        ("scrollBg", tg_mix(&g("surface"), &g("textOnSurface"), 0.12)),
+        ("scrollBgOver", tg_mix(&g("surface"), &g("textOnSurface"), 0.22)),
+        ("scrollBarBg", tg_mix(&g("surface"), &g("textOnSurface"), 0.35)),
+        ("scrollBarBgOver", tg_mix(&g("surface"), &g("textOnSurface"), 0.5)),
+        ("mediaPlayerActiveFg", g("primary")),
+        ("sideBarBg", if s.dark { g("surfaceContainerLowest") } else { g("surfaceContainerHigh") }),
+        ("sideBarBgActive", g("secondaryContainer")),
+        ("sideBarBgRipple", g("surfaceContainerHighest")),
+        ("sideBarTextFg", g("textOnSurfaceVariant")),
+        ("sideBarTextFgActive", g("textOnSecondaryContainer")),
+        ("sideBarIconFg", g("textOnSurfaceVariant")),
+        ("sideBarIconFgActive", g("textOnSecondaryContainer")),
+        ("sideBarBadgeBg", g("primary")),
+        ("sideBarBadgeBgMuted", g("outline")),
+        ("sideBarBadgeFg", g("textOnPrimary")),
+        ("historyPeerUserpicFg", "#ffffff".into()),
+        ("msgServiceFg", "#ffffff".into()),
+        ("historySystemFg", "#ffffff".into()),
+        ("toastFg", "#ffffff".into()),
+        ("importantTooltipFg", "#ffffff".into()),
+        ("importantTooltipFgLink", tone(&g("primary"), 80.0)),
+        ("radialFg", "#ffffff".into()),
+        ("historyForwardChooseFg", "#ffffff".into()),
+        ("stickerPanDeleteFg", "#ffffff".into()),
+        ("youtubePlayIconFg", "#ffffff".into()),
+        ("titleButtonCloseFgOver", "#ffffff".into()),
+        ("titleButtonCloseFgActiveOver", "#ffffff".into()),
+        ("msgDateImgFg", "#ffffff".into()),
+        ("overviewCheckFgActive", g("textOnPrimary")),
+        ("profileVerifiedCheckFg", g("textOnPrimary")),
+        ("activeButtonSecondaryFg", tg_mix(&g("textOnPrimary"), &g("primary"), 0.3)),
+        ("activeButtonSecondaryFgOver", tg_mix(&g("textOnPrimary"), &g("primary"), 0.3)),
+        ("mainMenuCoverBg", g("primaryContainer")),
+        ("mainMenuCoverFg", g("textOnPrimaryContainer")),
+        ("emojiPanHeaderBg", g("surfaceContainer")),
+        ("menuFgDisabled", g("outline")),
+        ("mainMenuCloudBg", g("primary")),
+        ("mainMenuCloudFg", g("textOnPrimary")),
+    ];
+    let by_key: BTreeMap<&str, &String> = direct.iter().map(|(k, v)| (*k, v)).collect();
+    let mut seen: BTreeMap<String, ()> = BTreeMap::new();
+    let mut out = String::from("// najm: generated from the wallpaper on every change. Telegram re-applies it when it changes.\n");
+    for line in text.lines() {
+        let Some((name, value)) = split(line) else { continue };
+        if seen.contains_key(&name) {
+            continue;
+        }
+        let alpha = if is_colour(&value) { value[7..].to_string() } else { String::new() };
+        if let Some(c) = by_key.get(name.as_str()) {
+            out.push_str(&format!("{name}: {c}{alpha};\n"));
+        } else if is_colour(&value) {
+            out.push_str(&format!("{name}: {}{alpha};\n", recolour(&value[1..7].to_lowercase())));
+        } else if !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            out.push_str(&format!("{name}: {value};\n"));
+        } else {
+            continue;
+        }
+        seen.insert(name, ());
+    }
+    for (key, c) in &direct {
+        if !seen.contains_key(*key) {
+            out.push_str(&format!("{key}: {c};\n"));
+        }
+    }
+    Ok(out)
+}
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+fn telegram_background(s: &Scheme) -> Result<Vec<u8>> {
+    const W: usize = 1920;
+    const H: usize = 1920;
+    let c = |k: &str| {
+        let (r, g, b) = tg_rgb(&s.get(k));
+        [r, g, b]
+    };
+    let seed = s
+        .get("primary")
+        .bytes()
+        .chain(s.get("tertiary").bytes())
+        .fold(0x9e37_79b9_7f4a_7c15u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+    let mut rng = Rng(seed | 1);
+
+    let (top, bottom) =
+        if s.dark { (c("surfaceContainerLow"), c("surfaceContainerLowest")) } else { (c("surfaceContainer"), c("surfaceContainerLow")) };
+    let glow_a = if s.dark { 0.22 } else { 0.26 };
+    let glows = [
+        (0.12, 0.10, 0.62, c("primary"), glow_a),
+        (0.92, 0.38, 0.55, c("tertiary"), glow_a * 0.9),
+        (0.30, 0.95, 0.70, c("secondary"), glow_a * 0.8),
+    ];
+    let mut px = vec![[0f64; 3]; W * H];
+    for y in 0..H {
+        let fy = y as f64 / H as f64;
+        for x in 0..W {
+            let fx = x as f64 / W as f64;
+            let mut p = [0.0; 3];
+            for i in 0..3 {
+                p[i] = top[i] + (bottom[i] - top[i]) * fy;
+            }
+            for (gx, gy, r, col, a) in &glows {
+                let d = ((fx - gx).powi(2) + (fy - gy).powi(2)).sqrt() / r;
+                let k = a * (1.0 - d.min(1.0)).powi(2) * (3.0 - 2.0 * (1.0 - d.min(1.0)));
+                for i in 0..3 {
+                    p[i] += (col[i] - p[i]) * k;
+                }
+            }
+            px[y * W + x] = p;
+        }
+    }
+
+    let ink = if s.dark { c("textOnSurface") } else { c("primary") };
+    let line = if s.dark { c("primary") } else { c("textOnPrimaryContainer") };
+    let blend = |px: &mut Vec<[f64; 3]>, x: usize, y: usize, col: [f64; 3], a: f64| {
+        let p = &mut px[y * W + x];
+        for i in 0..3 {
+            p[i] += (col[i] - p[i]) * a.clamp(0.0, 1.0);
+        }
+    };
+    let dot = |px: &mut Vec<[f64; 3]>, cx: f64, cy: f64, r: f64, col: [f64; 3], a: f64, sparkle: bool| {
+        let reach = if sparkle { r * 7.0 } else { r + 1.5 };
+        let (x0, x1) = ((cx - reach).floor().max(0.0) as usize, ((cx + reach).ceil() as usize).min(W - 1));
+        let (y0, y1) = ((cy - reach).floor().max(0.0) as usize, ((cy + reach).ceil() as usize).min(H - 1));
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let (dx, dy) = (x as f64 + 0.5 - cx, y as f64 + 0.5 - cy);
+                let d = (dx * dx + dy * dy).sqrt();
+                let mut k = (r + 0.5 - d).clamp(0.0, 1.0);
+                k = k.max((1.0 - d / (r * 3.0)).max(0.0).powi(2) * 0.35);
+                if sparkle {
+                    let arm = |u: f64, v: f64| (1.0 - u.abs() / reach).max(0.0).powf(2.2) * (1.0 - v.abs() / 1.3).max(0.0);
+                    k = k.max(arm(dx, dy)).max(arm(dy, dx));
+                }
+                blend(px, x, y, col, k * a);
+            }
+        }
+    };
+    let seg = |px: &mut Vec<[f64; 3]>, a: (f64, f64), b: (f64, f64), col: [f64; 3], alpha: f64| {
+        let (x0, x1) = ((a.0.min(b.0) - 2.0).max(0.0) as usize, ((a.0.max(b.0) + 2.0) as usize).min(W - 1));
+        let (y0, y1) = ((a.1.min(b.1) - 2.0).max(0.0) as usize, ((a.1.max(b.1) + 2.0) as usize).min(H - 1));
+        let (vx, vy) = (b.0 - a.0, b.1 - a.1);
+        let len2 = (vx * vx + vy * vy).max(1e-6);
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let (wx, wy) = (x as f64 + 0.5 - a.0, y as f64 + 0.5 - a.1);
+                let t = ((wx * vx + wy * vy) / len2).clamp(0.0, 1.0);
+                let d = ((wx - vx * t).powi(2) + (wy - vy * t).powi(2)).sqrt();
+                let k = (1.1 - d).clamp(0.0, 1.0);
+                blend(px, x, y, col, k * alpha);
+            }
+        }
+    };
+
+    for _ in 0..900 {
+        let (x, y) = (rng.next() * W as f64, rng.next() * H as f64);
+        let r = 0.5 + rng.next().powi(3) * 1.6;
+        let a = 0.10 + rng.next() * if s.dark { 0.30 } else { 0.22 };
+        dot(&mut px, x, y, r, ink, a, false);
+    }
+    for _ in 0..7 {
+        let (ox, oy) = (0.08 + rng.next() * 0.84, 0.08 + rng.next() * 0.84);
+        let n = 4 + (rng.next() * 3.0) as usize;
+        let mut pts = vec![];
+        let (mut x, mut y) = (ox * W as f64, oy * H as f64);
+        for _ in 0..n {
+            pts.push((x, y));
+            let ang = rng.next() * std::f64::consts::TAU;
+            let step = 70.0 + rng.next() * 110.0;
+            x = (x + ang.cos() * step).clamp(20.0, W as f64 - 20.0);
+            y = (y + ang.sin() * step).clamp(20.0, H as f64 - 20.0);
+        }
+        for w in pts.windows(2) {
+            seg(&mut px, w[0], w[1], line, if s.dark { 0.16 } else { 0.14 });
+        }
+        for (i, p) in pts.iter().enumerate() {
+            dot(&mut px, p.0, p.1, if i == 0 { 2.4 } else { 1.7 }, ink, if s.dark { 0.55 } else { 0.40 }, i == 0);
+        }
+    }
+    for _ in 0..14 {
+        let (x, y) = (rng.next() * W as f64, rng.next() * H as f64);
+        dot(&mut px, x, y, 1.6 + rng.next() * 1.2, ink, if s.dark { 0.50 } else { 0.35 }, true);
+    }
+
+    let mut img = image::RgbImage::new(W as u32, H as u32);
+    for (i, p) in px.iter().enumerate() {
+        let n = (rng.next() - 0.5) * 0.018;
+        let b = |v: f64| ((v + n).clamp(0.0, 1.0) * 255.0).round() as u8;
+        img.put_pixel((i % W) as u32, (i / W) as u32, image::Rgb([b(p[0]), b(p[1]), b(p[2])]));
+    }
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92).encode_image(&img)?;
+    Ok(out)
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut c = !0u32;
+    for &b in data {
+        c ^= b as u32;
+        for _ in 0..8 {
+            c = if c & 1 != 0 { (c >> 1) ^ 0xedb8_8320 } else { c >> 1 };
+        }
+    }
+    !c
+}
+
+fn zip_stored(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut central = Vec::new();
+    let le16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes());
+    let le32 = |v: &mut Vec<u8>, x: u32| v.extend_from_slice(&x.to_le_bytes());
+    for (name, data) in files {
+        let (crc, len, off) = (crc32(data), data.len() as u32, out.len() as u32);
+        le32(&mut out, 0x0403_4b50);
+        for x in [20u16, 0, 0, 0, 0x21] {
+            le16(&mut out, x);
+        }
+        le32(&mut out, crc);
+        le32(&mut out, len);
+        le32(&mut out, len);
+        le16(&mut out, name.len() as u16);
+        le16(&mut out, 0);
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(data);
+
+        le32(&mut central, 0x0201_4b50);
+        for x in [20u16, 20, 0, 0, 0, 0x21] {
+            le16(&mut central, x);
+        }
+        le32(&mut central, crc);
+        le32(&mut central, len);
+        le32(&mut central, len);
+        le16(&mut central, name.len() as u16);
+        for x in [0u16, 0, 0, 0] {
+            le16(&mut central, x);
+        }
+        le32(&mut central, 0);
+        le32(&mut central, off);
+        central.extend_from_slice(name.as_bytes());
+    }
+    let (cd_off, cd_len) = (out.len() as u32, central.len() as u32);
+    out.extend_from_slice(&central);
+    le32(&mut out, 0x0605_4b50);
+    for x in [0u16, 0, files.len() as u16, files.len() as u16] {
+        le16(&mut out, x);
+    }
+    le32(&mut out, cd_len);
+    le32(&mut out, cd_off);
+    le16(&mut out, 0);
+    out
+}
+
+fn telegram_path() -> PathBuf {
+    config().join("najm/telegram.tdesktop-theme")
+}
+
+fn telegram(s: &Scheme) -> Result<()> {
+    let palette = telegram_palette(s)?;
+    let background = telegram_background(s)?;
+    let out = zip_stored(&[("colors.tdesktop-theme", palette.as_bytes()), ("background.jpg", &background)]);
+    let path = telegram_path();
+    if std::fs::read(&path).map(|old| old == out).unwrap_or(false) {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    write_in_place(&path, out)?;
+    Ok(())
+}
+
+fn write_in_place(path: &Path, mut out: Vec<u8>) -> Result<()> {
+    use std::io::{Seek, Write};
+    let old = std::fs::metadata(path).map(|m| m.len() as usize).unwrap_or(0);
+    if old > out.len() && old - out.len() <= u16::MAX as usize {
+        let pad = old - out.len();
+        let n = out.len();
+        out[n - 2..].copy_from_slice(&(pad as u16).to_le_bytes());
+        out.resize(old, b' ');
+    }
+    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(path)?;
+    f.seek(std::io::SeekFrom::Start(0))?;
+    f.write_all(&out)?;
+    if (old as u64) > out.len() as u64 {
+        f.set_len(out.len() as u64)?;
+    }
+    Ok(())
+}
+
+pub fn telegram_file() -> Result<PathBuf> {
+    telegram(&Scheme::load()?)?;
+    Ok(telegram_path())
+}
+
+pub fn telegram_open() -> Result<bool> {
+    let path = telegram_file()?;
+    let bin = ["Telegram", "telegram-desktop"]
+        .into_iter()
+        .find(|b| std::env::var_os("PATH").map(|p| std::env::split_paths(&p).any(|d| d.join(b).is_file())).unwrap_or(false));
+    let Some(bin) = bin else { return Ok(false) };
+    let running = || {
+        Command::new("pgrep")
+            .args(["-x", "-u", &std::env::var("USER").unwrap_or_default(), ".Telegram-wrapp|Telegram|telegram-deskto"])
+            .stdout(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    };
+    if running() {
+        let _ = Command::new(bin).arg("-quit").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        for _ in 0..50 {
+            if !running() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    Command::new("setsid")
+        .arg(bin)
+        .arg("--")
+        .arg(&path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("couldn't start Telegram")?;
+    Ok(true)
+}
+
 pub fn apply(only: Option<String>) -> Result<()> {
     let s = Scheme::load()?;
     let want = |k: &str| only.as_deref().map(|o| o.split(',').any(|x| x.trim() == k)).unwrap_or(true);
@@ -460,6 +991,7 @@ pub fn apply(only: Option<String>) -> Result<()> {
     run("gtk", &gtk);
     run("zen", &zen);
     run("strata", &strata);
+    run("telegram", &telegram);
     println!("{}", json!({ "applied": done, "dark": s.dark }));
     Ok(())
 }
@@ -475,6 +1007,7 @@ pub fn status() -> Result<()> {
             "nvim": c.join("nvim/lua/najm/palette.lua").exists(),
             "gtk": has(&c.join("gtk-4.0/gtk.css"), "najm-colors.css"),
             "zen": browser_profiles().iter().any(|p| p.join("chrome/najm-colors.css").exists()),
+            "telegram": c.join("najm/telegram.tdesktop-theme").exists(),
         })
     );
     Ok(())

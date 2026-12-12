@@ -61,7 +61,7 @@ local vars = {
 
     cursorTheme  = "Bibata-Modern-Classic",
     cursorSize   = 24,
-    qtPlatformTheme = "qtengine",
+    qtPlatformTheme = "xdgdesktopportal",
 
     autostart = {
         "gnome-keyring-daemon --start --components=secrets",
