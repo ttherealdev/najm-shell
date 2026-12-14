@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell.Services.Pipewire
 import "../../components"
 import "../settings"
 import "../../services"
@@ -50,13 +49,18 @@ Item {
                                                         icon: "bolt"
                                                     }
                                                 ] : [])
+                Layout.fillWidth: true
+                Layout.minimumWidth: options.length * 42 + 8
                 implicitWidth: segs.implicitWidth + 8
                 implicitHeight: 44
+                readonly property real activeW: Math.max(40, width - 8 - (options.length - 1) * 42)
                 radius: 22
                 color: Colors.surfaceContainerHigh
                 Row {
                     id: segs
-                    anchors.centerIn: parent
+                    anchors.left: parent.left
+                    anchors.leftMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     Repeater {
                         model: group.options
@@ -64,7 +68,7 @@ Item {
                             id: seg
                             required property var modelData
                             readonly property bool on: Power.profile === modelData.key
-                            width: on ? segLabel.implicitWidth + 50 : 40
+                            width: on ? group.activeW : 40
                             height: 36
                             radius: 18
                             color: on ? Colors.primary : segHover.hovered ? Colors.surfaceContainerHighest : "transparent"
@@ -96,6 +100,8 @@ Item {
                             Txt {
                                 id: segLabel
                                 x: 38
+                                width: Math.max(0, seg.width - 50)
+                                elide: Text.ElideRight
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: seg.modelData.name
                                 font.weight: Font.Bold
@@ -120,6 +126,7 @@ Item {
             }
 
             Item {
+                visible: !Power.profilesAvailable
                 Layout.fillWidth: true
             }
 
@@ -282,6 +289,17 @@ Item {
             }
             Tile {
                 Layout.fillWidth: true
+                visible: Plugins.on("night")
+                icon: "nightlight"
+                title: "Night light"
+                subtitle: Night.label + (Night.active ? " · " + Night.temperature + " K" : "")
+                active: Night.active
+                opens: true
+                onToggled: Night.toggle()
+                onOpenRequested: root.openSettings("night")
+            }
+            Tile {
+                Layout.fillWidth: true
                 icon: GameMode.icon
                 title: "Game mode"
                 subtitle: GameMode.enabled ? "No animations, blur or gaps" : "Off"
@@ -306,6 +324,17 @@ Item {
             }
             Tile {
                 Layout.fillWidth: true
+                visible: Plugins.on("tablet")
+                icon: "tablet_android"
+                title: "Tablet"
+                subtitle: Tablet.busy ? "…" : !Tablet.on ? "Second screen · off" : Tablet.sunshine ? "On · open Moonlight" : "Starting…"
+                active: Tablet.on
+                opens: true
+                onToggled: Tablet.toggle()
+                onOpenRequested: root.openSettings("tablet")
+            }
+            Tile {
+                Layout.fillWidth: true
                 icon: "lock"
                 title: "Lock"
                 subtitle: "Lock now"
@@ -316,87 +345,16 @@ Item {
             }
         }
 
+        // Sound lives in its own panel (the speaker in the bar); here: the screen
         Level {
             Layout.fillWidth: true
-            icon: Audio.icon
-            label: Audio.nameOf(Audio.sink)
-            max: Config.sound.maxVolume / 100
-            value: Audio.volume
-            muted: Audio.muted
-            onMoved: v => Audio.setVolume(v)
-            onIconClicked: Audio.toggleMute()
-        }
-        Level {
-            Layout.fillWidth: true
-            visible: Audio.hasMic
-            icon: Audio.micMuted ? "mic_off" : "mic"
-            label: Audio.nameOf(Audio.source)
-            value: Audio.micVolume
-            muted: Audio.micMuted
-            tint: Colors.tertiary
-            onMoved: v => Audio.setMicVolume(v)
-            onIconClicked: Audio.toggleMic()
-        }
-
-        property bool appsOpen: false
-        PwObjectTracker {
-            objects: col.appsOpen ? Audio.streams : []
-        }
-        Rectangle {
-            Layout.fillWidth: true
-            visible: Audio.streams.length > 0
-            implicitHeight: 34
-            radius: 12
-            color: appsMa.containsMouse ? Colors.surfaceContainerHigh : "transparent"
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.anim.fast
-                }
-            }
-            RowLayout {
-                anchors {
-                    fill: parent
-                    leftMargin: 10
-                    rightMargin: 10
-                }
-                Icon {
-                    name: "apps"
-                    font.pixelSize: 18
-                    color: Colors.textOnSurfaceVariant
-                }
-                Txt {
-                    text: Audio.apps.length === 1 ? "1 app playing" : Audio.apps.length + " apps playing"
-                    color: Colors.textOnSurfaceVariant
-                    Layout.fillWidth: true
-                }
-                Icon {
-                    name: col.appsOpen ? "expand_less" : "expand_more"
-                    font.pixelSize: 20
-                    color: Colors.textOnSurfaceVariant
-                }
-            }
-            MouseArea {
-                id: appsMa
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: col.appsOpen = !col.appsOpen
-            }
-        }
-        Repeater {
-            model: col.appsOpen ? Audio.apps : []
-            delegate: Level {
-                required property var modelData
-                Layout.fillWidth: true
-                icon: "graphic_eq"
-                image: Audio.appIcon(modelData)
-                label: modelData.name + (modelData.streams.length > 1 ? "  ·  " + modelData.streams.length + " streams" : "")
-                value: Audio.appVolume(modelData)
-                muted: Audio.appMuted(modelData)
-                tint: Colors.secondary
-                onMoved: v => Audio.setAppVolume(modelData, v)
-                onIconClicked: Audio.toggleAppMute(modelData)
-            }
+            readonly property string out: Display.focused
+            readonly property real lv: Display.level(out)
+            icon: lv < 0.34 ? "brightness_low" : lv < 0.67 ? "brightness_medium" : "brightness_high"
+            label: out + "  ·  " + Display.methodName(Display.methodOf(out))
+            value: lv
+            onMoved: v => Display.setLevel(out, Math.max(0.05, v), true)
+            onIconClicked: Display.setLevel(out, lv < 0.99 ? 1 : 0.5, true)
         }
     }
 }

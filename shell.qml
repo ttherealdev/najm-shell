@@ -16,7 +16,7 @@ import "services"
 import "theme"
 
 ShellRoot {
-    readonly property var startServices: [Look]
+    readonly property var startServices: [Look, Rgb, Night, Display]
 
     readonly property bool gameMode: GameMode.enabled
     readonly property bool capturing: Capture.recording || Capture.replayOn
@@ -258,6 +258,15 @@ ShellRoot {
         Scope {
             id: perScreen
             required property var modelData
+            // Panels and pop-ups go to one screen: the one holding a panel, else the focused one
+            readonly property string name: modelData.name
+            readonly property string target: {
+                const names = Quickshell.screens.map(x => x.name);
+                // a held screen that's gone (tablet switched off) no longer counts
+                const held = names.includes(Bus.screen) ? Bus.screen : "";
+                return held || (names.includes(Hypr.focusedOutput) ? Hypr.focusedOutput : (names[0] ?? ""));
+            }
+            readonly property bool here: name === target
 
             PanelWindow {
                 screen: perScreen.modelData
@@ -283,7 +292,16 @@ ShellRoot {
                 WlrLayershell.namespace: "quickshell:shell"
 
                 readonly property bool typing: surface.launcher.shown || (surface.quick.shown && (surface.quick.page === "wall" || surface.quick.page === "calendar"))
-                                               || surface.sheet.shown || Clip.open
+                                               || surface.sheet.shown || surface.clipBoard.shown || surface.emoji.shown
+                // While a panel is open here, this screen keeps shortcuts and pop-ups
+                readonly property bool holding: surface.launcher.shown || surface.quick.shown || surface.sheet.shown || surface.winMenu.shown
+                                                || surface.clipBoard.shown || surface.emoji.shown
+                onHoldingChanged: {
+                    if (holding)
+                        Bus.screen = perScreen.name;
+                    else if (Bus.screen === perScreen.name)
+                        Bus.screen = "";
+                }
                 WlrLayershell.keyboardFocus: typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
                 anchors {
                     top: true
@@ -330,13 +348,18 @@ ShellRoot {
                     Region {
                         item: surface.clipBoard.panelItem.visible ? surface.clipBoard.panelItem : null
                     }
+                    Region {
+                        item: surface.emoji.panelItem.visible ? surface.emoji.panelItem : null
+                    }
                 }
 
                 ShellSurface {
                     id: surface
                     anchors.fill: parent
 
-                    bar.workspace: Hypr.focusedId
+                    here: perScreen.here
+                    // Each bar shows its own screen's workspace
+                    bar.workspace: Hyprland.monitors.values.find(m => m.name === perScreen.name)?.activeWorkspace?.id ?? Hypr.focusedId
                     bar.occupied: Hypr.occupied
                     bar.appName: Hypr.appName
                     bar.windowTitle: Hypr.title
@@ -422,6 +445,7 @@ ShellRoot {
                 }
                 Connections {
                     target: Bus
+                    enabled: perScreen.here
                     function onToggleDrawer() {
                         surface.drawer.toggle();
                     }
@@ -479,7 +503,7 @@ ShellRoot {
                     }
 
                     function onClipModeChanged() {
-                        if (!Launcher.clipMode)
+                        if (!Launcher.clipMode || !surface.launcher.shown)
                             return;
                         Qt.callLater(() => {
                             Launcher.query = "";
@@ -499,6 +523,7 @@ ShellRoot {
                 }
                 Connections {
                     target: Notifs
+                    enabled: perScreen.here
                     function onCentreRequested() {
                         surface.sheet.toggle();
                     }
@@ -508,6 +533,18 @@ ShellRoot {
                     target: Clip
                     function onOpenChanged() {
                         if (Clip.open) {
+                            Emoji.open = false;
+                            surface.launcher.close();
+                            surface.sheet.close();
+                            surface.quick.close();
+                        }
+                    }
+                }
+                Connections {
+                    target: Emoji
+                    function onOpenChanged() {
+                        if (Emoji.open) {
+                            Clip.open = false;
                             surface.launcher.close();
                             surface.sheet.close();
                             surface.quick.close();
@@ -519,6 +556,7 @@ ShellRoot {
                     function onOpenChanged() {
                         if (surface.sheet.open) {
                             Clip.open = false;
+                            Emoji.open = false;
                             surface.launcher.close();
                             surface.quick.close();
                         }
@@ -529,6 +567,7 @@ ShellRoot {
                     function onShownChanged() {
                         if (surface.launcher.shown) {
                             Clip.open = false;
+                            Emoji.open = false;
                             surface.sheet.close();
                         }
                     }
@@ -539,6 +578,7 @@ ShellRoot {
                     function onShownChanged() {
                         if (surface.quick.shown) {
                             Clip.open = false;
+                            Emoji.open = false;
                             surface.sheet.close();
                         }
                     }
@@ -550,9 +590,14 @@ ShellRoot {
                     onCleared: surface.sheet.close()
                 }
                 HyprlandFocusGrab {
-                    active: Clip.open
+                    active: surface.clipBoard.shown
                     windows: [shellWindow]
                     onCleared: Clip.open = false
+                }
+                HyprlandFocusGrab {
+                    active: surface.emoji.shown
+                    windows: [shellWindow]
+                    onCleared: Emoji.open = false
                 }
 
                 HyprlandFocusGrab {

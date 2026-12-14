@@ -1,5 +1,6 @@
 import QtQuick
 import "../theme"
+import "Wheel.js" as W
 
 Flickable {
     id: root
@@ -51,7 +52,7 @@ Flickable {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: e => {
             recently.restart();
-            if (e.pixelDelta.y !== 0) {
+            if (W.touch(e) && e.pixelDelta.y !== 0) {
                 glide.stop();
                 root.contentY = root.clamp(root.contentY - e.pixelDelta.y);
             } else if (e.angleDelta.y !== 0) {

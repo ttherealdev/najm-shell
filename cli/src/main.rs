@@ -5,9 +5,11 @@ mod color;
 mod db;
 mod doctor;
 mod fuzzy;
+mod gif;
 mod hypr;
 mod keyboard;
 mod paths;
+mod rgb;
 mod setup;
 mod shell;
 mod store;
@@ -18,7 +20,7 @@ mod weather;
 
 use anyhow::Result;
 use clap::Parser;
-use cli::{AppsCmd, ClipCmd, HyprCmd, KeyboardCmd, NotifCmd, SysCmd, ThemeCmd};
+use cli::{AppsCmd, ClipCmd, HyprCmd, KeyboardCmd, NotifCmd, RgbCmd, SysCmd, ThemeCmd};
 use cli::{Cli, Cmd, DbCmd, RecCmd, ShotCmd, ShotFlags, WallCmd};
 
 fn shot_opts(f: &ShotFlags) -> capture::ShotOpts {
@@ -38,10 +40,17 @@ fn main() -> Result<()> {
         },
         Cmd::Sys { cmd } => match cmd {
             SysCmd::Stream { interval, procs } => sys::stream(interval, procs),
-            SysCmd::Kill { pid, force } => sys::kill(pid, force),
+            SysCmd::Kill { pid, force, signal } => sys::kill(pid, force, signal),
+        },
+        Cmd::Rgb { cmd } => match cmd {
+            RgbCmd::Devices => rgb::devices(),
+            RgbCmd::Apply { dry, settings } => rgb::apply(dry, settings),
+            RgbCmd::Serve => rgb::serve(),
+            RgbCmd::Off => rgb::off(),
         },
         Cmd::Theme { cmd } => match cmd {
-            ThemeCmd::Apply { only } => theme::apply(only),
+            ThemeCmd::Apply { only, skip } => theme::apply(only, skip),
+            ThemeCmd::Remove { app } => theme::remove(&app),
             ThemeCmd::Status => theme::status(),
         },
         Cmd::Apps { cmd } => match cmd {
@@ -51,6 +60,7 @@ fn main() -> Result<()> {
         Cmd::Setup { what } => setup::run(&what),
         Cmd::Monitor => shell::ipc("monitor", "toggle", &[]),
         Cmd::Doctor => doctor::run_doctor(),
+        Cmd::Gif { how, url, id, mp4, title } => gif::run(&how, &url, id, mp4, title),
         Cmd::Weather { refresh, guess } => {
             if guess {
                 weather::guess()

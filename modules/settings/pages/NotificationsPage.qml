@@ -101,6 +101,77 @@ ColumnLayout {
     }
 
     Group {
+        title: "Volume & brightness pop-up"
+        note: "A small level that melts out of the frame when you change them"
+        ToggleRow {
+            icon: "tune"
+            title: "Show it"
+            checked: Config.osd.enabled
+            onToggled: Config.osd.enabled = !Config.osd.enabled
+        }
+        SettingRow {
+            visible: Config.osd.enabled
+            icon: "place_item"
+            title: "Where"
+            subtitle: Config.osd.position === "right" ? "A tall bar on the right edge" : "A wide bar at the bottom edge"
+            Segmented {
+                value: Config.osd.position
+                options: [
+                    {
+                        key: "bottom",
+                        name: "Bottom",
+                        icon: "call_to_action"
+                    },
+                    {
+                        key: "right",
+                        name: "Right",
+                        icon: "view_sidebar"
+                    }
+                ]
+                onPicked: k => Config.osd.position = k
+            }
+        }
+        ToggleRow {
+            visible: Config.osd.enabled
+            icon: "volume_up"
+            title: "Volume and microphone"
+            checked: Config.osd.volume
+            onToggled: Config.osd.volume = !Config.osd.volume
+        }
+        ToggleRow {
+            visible: Config.osd.enabled
+            icon: "brightness_6"
+            title: "Brightness"
+            checked: Config.osd.brightness
+            onToggled: Config.osd.brightness = !Config.osd.brightness
+        }
+        ToggleRow {
+            visible: Config.osd.enabled
+            icon: "keyboard"
+            title: "Keyboard layout"
+            subtitle: "When you switch between your layouts"
+            checked: Config.osd.keyboard
+            onToggled: Config.osd.keyboard = !Config.osd.keyboard
+        }
+        SliderSetting {
+            visible: Config.osd.enabled
+            icon: "timer"
+            title: "Stays for"
+            from: 600
+            to: 4000
+            step: 100
+            shownScale: 0.001
+            decimals: 1
+            unit: " s"
+            resetTo: 1400
+            value: Config.osd.timeout
+            onMoved: v => Config.osd.timeout = v
+            onDraggingChanged: if (page.host)
+                                   page.host.dragging = dragging
+        }
+    }
+
+    Group {
         title: "Muted apps"
         note: (Config.notifs.muted ?? []).length ? "They never pop up, but stay in the centre" :
                                                    "Right-click an app in the centre's filters to mute it"

@@ -14,7 +14,7 @@ SettingRow {
         color: Colors.surfaceContainerHighest
         border.width: field.activeFocus ? 2 : 0
         border.color: Colors.primary
-        TextInput {
+        Input {
             id: field
             anchors {
                 fill: parent
@@ -29,6 +29,12 @@ SettingRow {
             selectByMouse: true
             onEditingFinished: if (text !== row.text)
                                    row.edited(text)
+            // Esc puts the saved value back
+            Keys.onEscapePressed: e => {
+                text = Qt.binding(() => row.text);
+                focus = false;
+                e.accepted = true;
+            }
             Txt {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !field.text && !field.activeFocus

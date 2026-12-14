@@ -5,6 +5,10 @@ import Quickshell
 Singleton {
     id: root
 
+    // With more than one screen: the screen that has a panel open. Shortcuts and pop-ups go there;
+    // empty when nothing is open, and then the focused screen gets them.
+    property string screen: ""
+
     property bool settingsOpen: false
     property string settingsPage: ""
     property string lastSettingsPage: ""

@@ -77,19 +77,5 @@ ColumnLayout {
             onDraggingChanged: if (host)
                                    host.dragging = dragging
         }
-        SliderSetting {
-            icon: "opacity"
-            title: "Opacity"
-            subtitle: "Frame and bar; below 100% the wallpaper shows through"
-            from: 0.4
-            to: 1
-            step: 0.01
-            shownScale: 100
-            unit: "%"
-            value: Config.frame.opacity
-            onMoved: v => Config.frame.opacity = v
-            onDraggingChanged: if (host)
-                                   host.dragging = dragging
-        }
     }
 }

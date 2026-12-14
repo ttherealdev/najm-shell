@@ -29,8 +29,14 @@ Singleton {
         const a = arr.concat([v ?? 0]);
         return a.length > keep ? a.slice(a.length - keep) : a;
     }
+    property real cpuTempMax: 0
+    property real gpuTempMax: 0
+    property real diskTempMax: 0
     function take(d) {
         now = d;
+        cpuTempMax = Math.max(cpuTempMax, d.cpu.temp ?? 0);
+        gpuTempMax = Math.max(gpuTempMax, d.gpu?.temp ?? 0);
+        diskTempMax = Math.max(diskTempMax, d.diskTemp ?? 0);
         cpuHist = push(cpuHist, d.cpu.total);
         coreHist = d.cpu.cores.map((v, i) => push(coreHist[i] ?? [], v));
         memHist = push(memHist, d.mem.total ? 100 * d.mem.used / d.mem.total : 0);
@@ -57,6 +63,9 @@ Singleton {
 
     function kill(pid, force) {
         Quickshell.execDetached([cli, "sys", "kill", String(pid)].concat(force ? ["--force"] : []));
+    }
+    function signal(pid, sig) {
+        Quickshell.execDetached([cli, "sys", "kill", String(pid), "--signal", sig]);
     }
 
     function bytes(b, digits) {

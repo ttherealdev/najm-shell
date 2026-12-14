@@ -20,6 +20,7 @@ Rectangle {
     readonly property bool live: !!e.n
     readonly property bool hidden: popup && Config.notifs.privacy
     readonly property bool hovered: hover.hovered
+    readonly property bool urlBody: /^https?:\/\/\S+$/.test((e.body ?? "").trim())
     readonly property string picture: {
         const i = e.image ?? "";
         if (!Config.notifs.showImages || !i || i.startsWith("image://icon/"))
@@ -264,22 +265,22 @@ Rectangle {
             left: parent.left
             right: parent.right
             top: parent.top
-            margins: card.compact ? 10 : 14
+            leftMargin: card.compact ? 12 : 16
+            rightMargin: card.compact ? 10 : 12
+            topMargin: card.compact ? 10 : 14
         }
-        spacing: 10
+        spacing: card.compact ? 6 : 8
         opacity: card.fold
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 12
+            spacing: 8
 
             MaterialShape {
-                visible: !card.compact
-                Layout.alignment: Qt.AlignTop
-                implicitSize: 44
+                Layout.alignment: Qt.AlignVCenter
+                implicitSize: card.compact ? 24 : 28
                 shape: card.critical ? MaterialShape.Burst : card.e.urgency === 0 ? MaterialShape.Circle : MaterialShape.Cookie9Sided
-                color: card.tone
-
+                color: ic.visible ? Qt.alpha(card.tone, 0.18) : card.tone
                 rotation: card.hovered ? 40 : 0
                 Behavior on rotation {
                     Anim {
@@ -290,80 +291,116 @@ Rectangle {
                     id: ic
                     anchors.centerIn: parent
                     rotation: -parent.rotation
-                    implicitSize: 24
+                    implicitSize: card.compact ? 15 : 17
                     source: card.appIcon
                     visible: status === Image.Ready
                 }
                 Icon {
                     anchors.centerIn: parent
+                    rotation: -parent.rotation
                     visible: !ic.visible
                     name: card.critical ? "priority_high" : "notifications"
                     fill: 1
-                    font.pixelSize: 20
+                    font.pixelSize: card.compact ? 14 : 16
                     color: card.toneInk
                 }
             }
+            Txt {
+                text: card.e.app || "Notification"
+                font.pixelSize: Theme.font.small
+                font.weight: Font.DemiBold
+                color: card.critical ? Colors.error : Colors.textOnSurface
+                elide: Text.ElideRight
+                Layout.maximumWidth: 180
+            }
+            Rectangle {
+                visible: !card.e.read && !card.popup
+                implicitWidth: 6
+                implicitHeight: 6
+                radius: 3
+                color: Colors.primary
+            }
+            Txt {
+                text: "· " + (Notifs.tick, Notifs.ago(card.e.time))
+                font.pixelSize: Theme.font.small
+                color: Colors.textOnSurfaceVariant
+            }
+            Item {
+                Layout.fillWidth: true
+            }
+            Row {
+                spacing: 2
+                opacity: card.hovered ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity {
+                    Anim {
+                        type: "fast"
+                    }
+                }
+                Small {
+                    icon: "snooze"
+                    on: card.snoozing
+                    onClicked: card.snoozing = !card.snoozing
+                }
+                Small {
+                    icon: "close"
+                    onClicked: {
+                        const k = card.e.key;
+                        card.leave(() => Notifs.dismiss(k));
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.rightMargin: 4
+            spacing: 14
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 2
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    visible: !card.compact
-                    Txt {
-                        text: card.e.app
-                        font.pixelSize: Theme.font.small
-                        font.weight: Font.DemiBold
-                        color: card.critical ? Colors.error : Colors.primary
-                        elide: Text.ElideRight
-                        Layout.maximumWidth: 170
-                    }
-
-                    Rectangle {
-                        visible: !card.e.read && !card.popup
-                        width: 7
-                        height: 7
-                        radius: 4
-                        color: Colors.primary
-                        SequentialAnimation on opacity {
-                            running: parent.visible && card.visible
-                            loops: Animation.Infinite
-                            NumberAnimation {
-                                to: 0.35
-                                duration: 900
-                                easing.type: Easing.InOutSine
-                            }
-                            NumberAnimation {
-                                to: 1
-                                duration: 900
-                                easing.type: Easing.InOutSine
-                            }
-                        }
-                    }
-                    Txt {
-                        text: (Notifs.tick, Notifs.ago(card.e.time))
-                        font.pixelSize: Theme.font.small
-                        color: Colors.textOnSurfaceVariant
-                    }
-                    Item {
-                        Layout.fillWidth: true
-                    }
-                }
+                Layout.alignment: Qt.AlignTop
+                spacing: 3
                 Txt {
                     Layout.fillWidth: true
                     text: card.hidden ? "New notification" : card.e.summary
+                    font.pixelSize: card.compact ? Theme.font.normal : Theme.font.normal + 1
                     font.weight: Font.Bold
                     elide: Text.ElideRight
                 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: card.urlBody && !card.hidden
+                    spacing: 5
+                    Icon {
+                        name: "link"
+                        font.pixelSize: 15
+                        color: Colors.primary
+                    }
+                    Txt {
+                        Layout.fillWidth: true
+                        text: card.urlBody ? card.e.body.trim().replace(/^https?:\/\/(www\.)?/, "") : ""
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.pixelSize: Theme.font.small + 0.5
+                        color: Colors.primary
+                        HoverHandler {
+                            cursorShape: Qt.PointingHandCursor
+                        }
+                        TapHandler {
+                            onTapped: Qt.openUrlExternally(card.e.body.trim())
+                        }
+                    }
+                }
                 Txt {
                     Layout.fillWidth: true
-                    visible: text !== "" && !card.hidden
+                    visible: text !== "" && !card.hidden && !card.urlBody
                     text: card.e.body
                     textFormat: Text.StyledText
                     color: Colors.textOnSurfaceVariant
-                    font.pixelSize: Theme.font.small
-                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.font.small + 0.5
+                    lineHeight: 1.12
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                     maximumLineCount: card.hovered && !card.popup ? 12 : card.compact ? 1 : 3
                     elide: Text.ElideRight
                     linkColor: Colors.primary
@@ -374,9 +411,9 @@ Rectangle {
             ClippingRectangle {
                 visible: card.picture !== "" && pic.status === Image.Ready && !card.hidden
                 Layout.alignment: Qt.AlignTop
-                implicitWidth: card.compact ? 40 : 58
+                implicitWidth: card.compact ? 44 : 64
                 implicitHeight: implicitWidth
-                radius: 14
+                radius: card.compact ? 12 : 16
                 color: Colors.surfaceContainerHighest
                 Image {
                     id: pic
@@ -384,31 +421,7 @@ Rectangle {
                     fillMode: Image.PreserveAspectCrop
                     source: card.picture
                     asynchronous: true
-                    sourceSize: Qt.size(116, 116)
-                }
-            }
-
-            Column {
-                Layout.alignment: Qt.AlignTop
-                spacing: 2
-                opacity: card.hovered ? 1 : 0
-                visible: opacity > 0
-                Behavior on opacity {
-                    Anim {
-                        type: "fast"
-                    }
-                }
-                Small {
-                    icon: "close"
-                    onClicked: {
-                        const k = card.e.key;
-                        card.leave(() => Notifs.dismiss(k));
-                    }
-                }
-                Small {
-                    icon: "snooze"
-                    on: card.snoozing
-                    onClicked: card.snoozing = !card.snoozing
+                    sourceSize: Qt.size(128, 128)
                 }
             }
         }
@@ -434,6 +447,7 @@ Rectangle {
 
         Flow {
             Layout.fillWidth: true
+            Layout.topMargin: 2
             visible: card.buttons.length > 0 && !card.replying && !card.snoozing && !card.hidden
             spacing: 6
             Repeater {
@@ -474,7 +488,7 @@ Rectangle {
                     leftMargin: 14
                     rightMargin: 5
                 }
-                TextInput {
+                Input {
                     id: field
                     Layout.fillWidth: true
                     color: Colors.textOnSurface
@@ -514,6 +528,8 @@ Rectangle {
         Rectangle {
             visible: card.popup && card.life > 0
             Layout.fillWidth: true
+            Layout.rightMargin: 4
+            Layout.topMargin: 2
             implicitHeight: 3
             radius: 2
             color: Colors.surfaceContainerHighest

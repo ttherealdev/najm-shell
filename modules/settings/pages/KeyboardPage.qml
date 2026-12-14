@@ -72,7 +72,7 @@ ColumnLayout {
                 implicitHeight: 40
                 radius: 14
                 color: Colors.surfaceContainerHighest
-                TextInput {
+                Input {
                     anchors {
                         fill: parent
                         leftMargin: 14
@@ -270,7 +270,7 @@ ColumnLayout {
                 implicitHeight: 40
                 radius: 14
                 color: Colors.surfaceContainerHighest
-                TextInput {
+                Input {
                     anchors {
                         fill: parent
                         leftMargin: 14

@@ -10,7 +10,8 @@ import "../../theme"
 Item {
     id: root
 
-    readonly property bool shown: Clip.open
+    property bool here: true
+    readonly property bool shown: Clip.open && here
     function close() {
         Clip.open = false;
     }
@@ -177,7 +178,7 @@ Item {
                                 font.pixelSize: 20
                                 color: Colors.primary
                             }
-                            TextInput {
+                            Input {
                                 id: search
                                 Layout.fillWidth: true
                                 focus: root.shown
@@ -299,6 +300,7 @@ Item {
                     }
 
                     ListView {
+                        SmoothWheel {}
                         id: listView
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -558,6 +560,7 @@ Item {
                             }
 
                             Flickable {
+                                SmoothWheel {}
                                 anchors.fill: parent
                                 visible: ["text", "code", "path"].includes(Clip.entry?.type)
                                 clip: true

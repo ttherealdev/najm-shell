@@ -8,9 +8,80 @@ use crate::paths::{from_url, write_atomic};
 use analyze::Analysis;
 use anyhow::{Context, Result, bail};
 use material_colors::color::Rgb;
+use material_colors::hct::Hct;
 use serde_json::{Map, Value, json};
 
-pub const ENGINE: u32 = 1;
+pub const ENGINE: u32 = 2;
+
+#[derive(Clone, Copy)]
+pub struct Tune {
+    pub hue: f64,
+    pub chroma: f64,
+    pub tint: f64,
+    pub depth: f64,
+}
+
+impl Tune {
+    fn of(a: &SchemeArgs) -> Self {
+        Tune {
+            hue: a.hue.clamp(-180.0, 180.0),
+            chroma: a.chroma.clamp(0.0, 2.0),
+            tint: a.tint.clamp(0.0, 3.0),
+            depth: a.depth.clamp(-1.0, 1.0),
+        }
+    }
+    fn plain(&self) -> bool {
+        self.hue == 0.0 && self.chroma == 1.0 && self.tint == 1.0 && self.depth == 0.0
+    }
+}
+
+fn shift_hue(c: Rgb, deg: f64) -> Rgb {
+    if deg == 0.0 {
+        return c;
+    }
+    let mut h = Hct::new(c);
+    h.set_hue((h.get_hue() + deg).rem_euclid(360.0));
+    Rgb::from(h)
+}
+
+fn retune(colors: &mut Value, dark: bool, t: Tune) {
+    if t.chroma == 1.0 && t.tint == 1.0 && t.depth == 0.0 {
+        return;
+    }
+    let Value::Object(map) = colors else { return };
+    let neutral = |k: &str| {
+        let k = k.to_lowercase();
+        (k.contains("surface") || k.contains("background") || k.contains("outline")) && !k.contains("tint") || k == "shadow" || k == "scrim"
+    };
+    let ground = |k: &str| {
+        let k = k.to_lowercase();
+        (k.starts_with("surface") || k == "background") && !k.contains("tint") && !k.contains("inverse")
+    };
+    for (k, v) in map.iter_mut() {
+        let Some(hex_) = v.as_str() else { continue };
+        let Ok(c) = parse_hex(hex_) else { continue };
+        let mut h = Hct::new(c);
+        if neutral(k) {
+            if t.tint != 1.0 {
+                h.set_chroma((h.get_chroma() * t.tint).min(48.0));
+            }
+        } else if t.chroma != 1.0 {
+            h.set_chroma(h.get_chroma() * t.chroma);
+        }
+        if t.depth != 0.0 && ground(k) {
+            let tone = h.get_tone();
+            let moved = if dark {
+                if t.depth < 0.0 { tone * (1.0 + t.depth * 0.85) } else { tone + t.depth * 10.0 }
+            } else if t.depth < 0.0 {
+                tone + t.depth * 10.0
+            } else {
+                tone + (100.0 - tone) * t.depth * 0.9
+            };
+            h.set_tone(moved.clamp(0.0, 100.0));
+        }
+        *v = Value::String(hex(Rgb::from(h)));
+    }
+}
 
 pub fn run(args: SchemeArgs) -> Result<()> {
     if args.list_presets {
@@ -25,6 +96,7 @@ pub fn run(args: SchemeArgs) -> Result<()> {
         None => None,
     };
 
+    let tune = Tune::of(&args);
     let source = match (&args.source, args.pick, &analysis) {
         (Some(hex), _, _) => parse_hex(hex)?,
         (None, Some(i), Some(a)) => a.candidates.get(i).or(a.candidates.first()).context("no colours found")?.color,
@@ -32,6 +104,7 @@ pub fn run(args: SchemeArgs) -> Result<()> {
         (None, None, Some(a)) => a.candidates.first().context("no colours found")?.color,
         _ => bail!("give a wallpaper or --source #rrggbb"),
     };
+    let source = shift_hue(source, tune.hue);
 
     let dark = match args.mode {
         Mode::Dark => true,
@@ -47,10 +120,10 @@ pub fn run(args: SchemeArgs) -> Result<()> {
     let neutral_base =
         args.source.is_none() && !grey && args.strategy == Strategy::Auto && analysis.as_ref().is_some_and(|a| a.mostly_grey);
 
-    let colors = final_roles(variant, source, dark, args.contrast, neutral_base);
+    let colors = final_roles(variant, source, dark, args.contrast, neutral_base, tune);
     let candidates: Vec<Value> = analysis
         .as_ref()
-        .map(|a| a.candidates.iter().map(|c| candidate_json(c, dark, args.contrast, neutral_base)).collect())
+        .map(|a| a.candidates.iter().map(|c| candidate_json(c, dark, args.contrast, neutral_base, tune)).collect())
         .unwrap_or_default();
 
     let doc = json!({
@@ -60,6 +133,7 @@ pub fn run(args: SchemeArgs) -> Result<()> {
         "mode": mode_key(args.mode),
         "variant": variant.key(),
         "contrast": args.contrast,
+        "tune": { "hue": tune.hue, "chroma": tune.chroma, "tint": tune.tint, "depth": tune.depth, "plain": tune.plain() },
         "source": hex(source),
         "grey": grey,
         "neutralBase": neutral_base,
@@ -80,10 +154,10 @@ pub fn run(args: SchemeArgs) -> Result<()> {
     Ok(())
 }
 
-fn candidate_json(c: &analyze::Candidate, dark: bool, contrast: f64, neutral_base: bool) -> Value {
+fn candidate_json(c: &analyze::Candidate, dark: bool, contrast: f64, neutral_base: bool, tune: Tune) -> Value {
     let mut previews = Map::new();
     for v in Variant::ALL {
-        let r = final_roles(v, c.color, dark, contrast, neutral_base);
+        let r = final_roles(v, shift_hue(c.color, tune.hue), dark, contrast, neutral_base, tune);
         let g = |k: &str| r.get(k).cloned().unwrap_or(Value::Null);
         previews.insert(v.key().into(), json!([g("primary"), g("secondaryContainer"), g("tertiary"), g("surfaceContainerHigh")]));
     }
@@ -117,7 +191,8 @@ fn parse_hex(s: &str) -> Result<Rgb> {
 
 fn run_preset(args: &SchemeArgs, key: &str) -> Result<()> {
     let p = presets::find(key).with_context(|| format!("no preset {key} (bar scheme --list-presets)"))?;
-    let (primary, colors) = p.roles(args.accent.as_deref());
+    let (primary, mut colors) = p.roles(args.accent.as_deref());
+    retune(&mut colors, p.dark, Tune { hue: 0.0, ..Tune::of(args) });
     let doc = json!({
         "engine": ENGINE, "tag": args.tag, "dark": p.dark, "mode": if p.dark { "dark" } else { "light" },
         "variant": "preset", "contrast": 0.0, "source": hex(primary), "grey": false, "neutralBase": false,
@@ -132,7 +207,13 @@ fn run_preset(args: &SchemeArgs, key: &str) -> Result<()> {
     Ok(())
 }
 
-fn final_roles(variant: Variant, source: Rgb, dark: bool, contrast: f64, neutral_base: bool) -> Value {
+fn final_roles(variant: Variant, source: Rgb, dark: bool, contrast: f64, neutral_base: bool, tune: Tune) -> Value {
+    let mut colors = base_roles(variant, source, dark, contrast, neutral_base);
+    retune(&mut colors, dark, tune);
+    colors
+}
+
+fn base_roles(variant: Variant, source: Rgb, dark: bool, contrast: f64, neutral_base: bool) -> Value {
     let mut colors = roles::to_json(&scheme::build(variant, source, dark, contrast));
     let mono = roles::to_json(&scheme::build(Variant::Monochrome, source, dark, contrast));
     let Value::Object(c) = &mut colors else { return colors };

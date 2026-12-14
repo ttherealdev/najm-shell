@@ -90,5 +90,5 @@ pub fn run(what: &str) -> Result<()> {
         }
         _ => bail!("najm setup terminal | nvim | strata | telegram | all"),
     }
-    crate::theme::apply(None)
+    crate::theme::apply(None, None)
 }

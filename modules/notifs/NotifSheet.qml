@@ -380,7 +380,7 @@ Item {
                             font.pixelSize: 18
                             color: Colors.primary
                         }
-                        TextInput {
+                        Input {
                             id: searchField
                             Layout.fillWidth: true
                             color: Colors.textOnSurface
@@ -612,6 +612,10 @@ Item {
                 }
 
                 ListView {
+                    SmoothWheel {
+                        horizontal: true
+                        takeOver: false
+                    }
                     Layout.fillWidth: true
                     Layout.preferredHeight: 36
                     visible: root.apps.length > 1
@@ -700,6 +704,7 @@ Item {
                 }
 
                 ListView {
+                    SmoothWheel {}
                     id: feed
                     Layout.fillWidth: true
                     Layout.fillHeight: true

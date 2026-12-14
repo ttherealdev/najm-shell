@@ -7,6 +7,7 @@ Singleton {
     id: root
 
     readonly property string dir: Quickshell.env("HOME") + "/.config/najm"
+    property bool ready: false
     readonly property string path: dir + "/config.json"
 
     readonly property alias frame: data.frame
@@ -16,6 +17,7 @@ Singleton {
     readonly property alias launcher: data.launcher
     readonly property alias wallpaper: data.wallpaper
     readonly property alias colors: data.colors
+    readonly property alias rgb: data.rgb
     readonly property alias idle: data.idle
     readonly property alias lock: data.lock
     readonly property alias shot: data.shot
@@ -28,6 +30,12 @@ Singleton {
     readonly property alias apps: data.apps
     readonly property alias region: data.region
     readonly property alias weather: data.weather
+    readonly property alias display: data.display
+    readonly property alias night: data.night
+    readonly property alias osd: data.osd
+    readonly property alias emoji: data.emoji
+    readonly property alias tablet: data.tablet
+    readonly property alias plugins: data.plugins
 
     readonly property var defaults: ({
                                          frame: {
@@ -83,7 +91,12 @@ Singleton {
                                              path: "",
                                              animated: true,
                                              pauseOnBattery: true,
-                                             fit: "fill"
+                                             fit: "fill",
+                                             rotate: 0,
+                                             shuffle: true,
+                                             transition: "random",
+                                             transitionMs: 1600,
+                                             pickerLayout: "slices"
                                          },
                                          idle: {
                                              caffeine: false,
@@ -232,7 +245,14 @@ Singleton {
                                              source: "",
                                              strategy: "auto",
                                              preset: "",
-                                             accent: ""
+                                             accent: "",
+                                             hue: 0,
+                                             chroma: 1,
+                                             tint: 1,
+                                             depth: 0,
+                                             perWall: true,
+                                             nightFrom: "19:00",
+                                             nightTo: "07:00"
                                          }
                                      })
 
@@ -245,7 +265,10 @@ Singleton {
     Process {
         id: mkdir
         command: ["mkdir", "-p", root.dir]
-        onExited: file.writeAdapter()
+        onExited: {
+            file.writeAdapter();
+            root.ready = true;
+        }
     }
 
     FileView {
@@ -255,6 +278,7 @@ Singleton {
         onFileChanged: reload()
         onAdapterUpdated: saveSoon.restart()
         onLoadFailed: error => mkdir.running = true
+        onLoaded: root.ready = true
 
         JsonAdapter {
             id: data
@@ -303,6 +327,9 @@ Singleton {
                 property bool popIn: true
                 property string wallStyle: "gallery"
                 property bool wallPreview: true
+                property bool calc: true
+                property bool emoji: true
+                property bool files: true
             }
             property JsonObject wallpaper: JsonObject {
                 property string path: ""
@@ -310,6 +337,11 @@ Singleton {
                 property bool animated: true
                 property bool pauseOnBattery: true
                 property string fit: "fill"
+                property int rotate: 0
+                property bool shuffle: true
+                property string transition: "random"
+                property int transitionMs: 1600
+                property string pickerLayout: "slices"
             }
             property JsonObject colors: JsonObject {
                 property bool apps: true
@@ -322,6 +354,28 @@ Singleton {
                 property string strategy: "auto"
                 property string preset: ""
                 property string accent: ""
+                property real hue: 0
+                property real chroma: 1
+                property real tint: 1
+                property real depth: 0
+                property bool perWall: true
+                property string nightFrom: "19:00"
+                property string nightTo: "07:00"
+                property var appsOff: []
+                property var saved: []
+            }
+            property JsonObject rgb: JsonObject {
+                property bool enabled: false
+                property string style: "gradient"
+                property string source: "wallpaper"
+                property var custom: ["#ff5f6d", "#ffc371", "#47e5bc"]
+                property real brightness: 1
+                property real vivid: 0.75
+                property real hue: 0
+                property bool reverse: false
+                property bool sortHue: true
+                property var targets: []
+                property string address: ""
             }
             property JsonObject idle: JsonObject {
                 property bool caffeine: false
@@ -418,6 +472,8 @@ Singleton {
                 property int shadowRange: 15
                 property int shadowPower: 4
                 property bool shellBlur: true
+                property bool shellXray: false
+                property real shellIgnoreAlpha: 0.2
                 property string cursor: "auto"
                 property int cursorSize: 24
             }
@@ -463,6 +519,54 @@ Singleton {
             property JsonObject motion: JsonObject {
                 property real speed: 1.0
                 property real deform: 1.0
+            }
+            property JsonObject display: JsonObject {
+                // output name -> 0..1, and how it's applied: "auto" (hardware when it can), "ddc", "backlight", "gamma"
+                property var brightness: ({})
+                property string brightnessMode: "auto"
+                property int step: 5
+            }
+            property JsonObject night: JsonObject {
+                property bool enabled: false
+                property string schedule: "sun"
+                property string from: "20:00"
+                property string to: "07:00"
+                property int temperature: 4000
+                property int fade: 30
+            }
+            property JsonObject osd: JsonObject {
+                property bool enabled: true
+                property bool volume: true
+                property bool brightness: true
+                property bool keyboard: false
+                property string position: "bottom"
+                property int timeout: 1400
+            }
+            // Optional parts (Settings › Plugins)
+            property JsonObject plugins: JsonObject {
+                property bool emoji: true
+                property bool night: true
+                property bool tablet: false
+                property bool rgb: false
+            }
+            property JsonObject tablet: JsonObject {
+                // Samsung Galaxy Tab A9+: 1920×1200, 90 Hz
+                property int width: 1920
+                property int height: 1200
+                property int refresh: 60
+                property real scale: 1.25
+                property string side: "right"
+            }
+            property JsonObject emoji: JsonObject {
+                property string font: ""
+                property int skin: 0
+                property var recent: []
+                property string gifProvider: "klipy"
+                property string klipyKey: ""
+                property string giphyKey: ""
+                property string gifCopy: "gif"
+                property string rating: "pg-13"
+                property bool paste: false
             }
         }
     }

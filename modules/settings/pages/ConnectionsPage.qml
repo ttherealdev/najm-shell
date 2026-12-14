@@ -239,7 +239,7 @@ ColumnLayout {
                     height: visible ? 44 : 0
                     radius: 22
                     color: Colors.surfaceContainerHighest
-                    TextInput {
+                    Input {
                         id: pass
                         anchors {
                             left: parent.left
@@ -468,7 +468,7 @@ ColumnLayout {
                 implicitHeight: 40
                 radius: 14
                 color: Colors.surfaceContainerHighest
-                TextInput {
+                Input {
                     id: nameField
                     anchors {
                         fill: parent

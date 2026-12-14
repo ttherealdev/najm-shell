@@ -573,7 +573,7 @@ Item {
                         font.pixelSize: 18
                         color: Colors.textOnSurfaceVariant
                     }
-                    TextInput {
+                    Input {
                         id: input
                         anchors {
                             left: plus.right

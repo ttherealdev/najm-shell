@@ -241,6 +241,12 @@ pub fn stream(interval: u64, limit: usize) -> Result<()> {
     let mut tick: u64 = 0;
     let stdout = std::io::stdout();
 
+    let host = read("/proc/sys/kernel/hostname").trim().to_string();
+    let kernel = read("/proc/sys/kernel/osrelease").trim().to_string();
+    let os = read("/etc/os-release")
+        .lines()
+        .find_map(|l| l.strip_prefix("PRETTY_NAME=").map(|v| v.trim_matches('"').to_string()))
+        .unwrap_or_default();
     loop {
         std::thread::sleep(Duration::from_millis(interval.max(250)));
         let dt = last_t.elapsed().as_secs_f64().max(0.001);
@@ -318,6 +324,7 @@ pub fn stream(interval: u64, limit: usize) -> Result<()> {
             "disks": disk_list,
             "diskTemp": temp("nvme", None),
             "load": load, "uptime": uptime.round(), "tasks": tasks, "threads": threads,
+            "host": host, "kernel": kernel, "os": os,
             "procs": list,
         });
         let mut out = stdout.lock();
@@ -327,8 +334,15 @@ pub fn stream(interval: u64, limit: usize) -> Result<()> {
     }
 }
 
-pub fn kill(pid: u32, force: bool) -> Result<()> {
-    let st = Command::new("kill").arg(if force { "-KILL" } else { "-TERM" }).arg(pid.to_string()).status()?;
+pub fn kill(pid: u32, force: bool, signal: Option<String>) -> Result<()> {
+    let sig = match signal.as_deref() {
+        Some("stop") => "-STOP",
+        Some("cont") => "-CONT",
+        Some("hup") => "-HUP",
+        _ if force => "-KILL",
+        _ => "-TERM",
+    };
+    let st = Command::new("kill").arg(sig).arg(pid.to_string()).status()?;
     if !st.success() {
         bail!("couldn't stop {pid}");
     }

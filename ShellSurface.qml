@@ -3,6 +3,7 @@ import "components"
 import "modules"
 import "modules/notifs"
 import "modules/clip"
+import "modules/emoji"
 import "theme"
 
 Item {
@@ -16,6 +17,10 @@ Item {
     property alias winMenu: winMenu
     property alias sheet: sheet
     property alias clipBoard: clipBoard
+    property alias emoji: emoji
+    property alias osd: osd
+    // This screen is the one panels and pop-ups go to (see Bus.screen)
+    property bool here: true
 
     readonly property int t: Theme.frame.size
     readonly property string style: Theme.bar.style
@@ -138,13 +143,13 @@ Item {
                                                                                                                                bar.rightItem.x,
                                                                                                                                bar.rightItem.y)];
 
-        const p6item = sheet.shape ? sheet : toasts, p7item = clipBoard.shape ? clipBoard : winMenu;
+        const p6item = sheet.shape ? sheet : toasts, p7item = clipBoard.shape ? clipBoard : emoji.shape ? emoji : winMenu;
         const pans = {
             5: [quick, root.moved(quick.shape, quick)],
             6: [p6item, root.moved(sheet.shape ?? toasts.shape, p6item)],
-            7: [p7item, root.moved(clipBoard.shape ?? winMenu.shape, p7item)]
+            7: [p7item, root.moved(clipBoard.shape ?? emoji.shape ?? winMenu.shape, p7item)]
         };
-        const out = [secs[0], secs[1], secs[2], root.moved(drawer.shape, drawer), root.moved(launcher.shape, launcher), null, null, null];
+        const out = [secs[0], secs[1], secs[2], root.moved(drawer.shape, drawer), launcher.shape ? root.moved(launcher.shape, launcher) : root.moved(osd.shape, osd), null, null, null];
         const hung = [0, 0, 0];
         for (const slot of [5, 6, 7]) {
             const [item, shape] = pans[slot];
@@ -203,7 +208,7 @@ Item {
         centerIsland: bar.centerItem
         rightIsland: bar.rightItem
 
-        blocked: sheet.panelItem.visible || (quick.shown && quick.clockPage && Config.notifs.popupAt === "clock") || (winMenu.shown
+        blocked: !root.here || sheet.panelItem.visible || (quick.shown && quick.clockPage && Config.notifs.popupAt === "clock") || (winMenu.shown
                                                                                                                             && Config.notifs.popupAt
                                                                                                                             === "left") || (
                      quick.shown && quick.page !== "wall" && Config.notifs.popupAt === "right")
@@ -219,6 +224,19 @@ Item {
     ClipBoard {
         id: clipBoard
         anchors.fill: parent
+        here: root.here
+    }
+
+    EmojiPicker {
+        id: emoji
+        anchors.fill: parent
+        here: root.here
+    }
+
+    Osd {
+        id: osd
+        anchors.fill: parent
+        blocked: !root.here || launcher.shown || (Config.osd.position !== "right" && (clipBoard.shown || emoji.shown))
     }
 
     WindowMenu {

@@ -5,6 +5,7 @@ import M3Shapes
 import Quickshell
 import Quickshell.Widgets
 import "../../components"
+import "../../components/Wheel.js" as W
 import "../../services"
 import "../../theme"
 
@@ -16,7 +17,7 @@ Item {
 
     readonly property var results: Launcher.results
     readonly property bool walls: Launcher.wallMode
-    readonly property bool commands: Launcher.commandMode && !walls
+    readonly property bool commands: Launcher.listMode && !walls
     readonly property int columns: walls ? 3 : commands ? 1 : Theme.launcher.columns
     property int current: 0
 
@@ -119,8 +120,11 @@ Item {
             Layout.fillWidth: true
             spacing: Theme.spacing.sm
             Txt {
-                text: root.walls ? "Wallpapers" : Launcher.schemeMode ? "Colour schemes" : root.commands ? "Commands" : Launcher.query === ""
-                                                                                                           ? "Apps" : "Results"
+                text: root.walls ? "Wallpapers" : Launcher.schemeMode ? "Colour schemes" : Launcher.calcMode ? "Calculator" : Launcher.emojiMode ?
+                                                                                                                       "Emoji" : Launcher.fileMode ?
+                                                                                                                       "Files" : root.commands ?
+                                                                                                                       "Commands" : Launcher.query
+                                                                                                                       === "" ? "Apps" : "Results"
                 font.pixelSize: 20
                 font.weight: Font.Bold
             }
@@ -143,7 +147,7 @@ Item {
             }
             Repeater {
                 model: root.walls ? [["← →", "browse"], ["Home End", "first · last"], ["↵", "set it"], ["Esc", "back"]] : root.commands
-                                    ? [["↵", "run"], ["Esc", "back"]] : [["↵", "open"], ["Tab", "category"], [">", "commands"]]
+                                    ? (Launcher.calcMode || Launcher.emojiMode ? [["↵", "copy"], ["Esc", "back"]] : Launcher.fileMode ? [["↵", "open"], ["Esc", "back"]] : [["↵", "run"], ["Esc", "back"]]) : [["↵", "open"], [">", "commands"], [":", "emoji"], ["/", "files"], ["=", "maths"]]
                 Row {
                     required property var modelData
                     spacing: 5
@@ -227,7 +231,7 @@ Item {
             WheelHandler {
                 target: null
                 onWheel: e => {
-                    grid.wheelBy(e.angleDelta.y, e.pixelDelta.y);
+                    grid.wheelBy(e.angleDelta.y, W.touch(e) ? e.pixelDelta.y : 0);
                     e.accepted = true;
                 }
             }
@@ -409,12 +413,22 @@ Item {
                                 }
                             }
                             Icon {
+                                visible: !cell.modelData.glyph
                                 anchors.centerIn: parent
                                 rotation: -parent.rotation
                                 name: cell.modelData.icon
                                 fill: row.on ? 1 : 0
                                 font.pixelSize: 20
                                 color: row.armed ? Colors.surface : row.on ? Colors.textOnPrimary : Colors.textOnSurface
+                            }
+                            Text {
+                                visible: !!cell.modelData.glyph
+                                anchors.centerIn: parent
+                                rotation: -parent.rotation
+                                text: cell.modelData.glyph ?? ""
+                                font.family: Emoji.font
+                                font.pixelSize: 24
+                                renderType: Text.QtRendering
                             }
                         }
                         Column {
@@ -465,7 +479,7 @@ Item {
                                 root.pointed(cell.index, p.x, p.y);
                             }
                             onClicked: root.launch(cell.index)
-                            onWheel: w => grid.wheelBy(w.angleDelta.y, w.pixelDelta.y)
+                            onWheel: w => grid.wheelBy(w.angleDelta.y, W.touch(w) ? w.pixelDelta.y : 0)
                         }
                     }
                 }
@@ -681,7 +695,7 @@ Item {
                 }
             }
 
-            TextInput {
+            Input {
                 id: field
                 anchors {
                     left: lens.right

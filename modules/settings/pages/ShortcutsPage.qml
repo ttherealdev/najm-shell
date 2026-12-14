@@ -227,7 +227,7 @@ ColumnLayout {
                 implicitHeight: 40
                 radius: 14
                 color: Colors.surfaceContainerHighest
-                TextInput {
+                Input {
                     id: search
                     anchors {
                         fill: parent

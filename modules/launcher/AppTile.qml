@@ -3,6 +3,7 @@ import M3Shapes
 import Quickshell
 import Quickshell.Widgets
 import "../../components"
+import "../../components/Wheel.js" as W
 import "../../theme"
 
 Item {
@@ -131,6 +132,6 @@ Item {
             root.hovered(p.x, p.y);
         }
         onClicked: root.activated()
-        onWheel: w => root.wheeled(w.angleDelta.y, w.pixelDelta.y)
+        onWheel: w => root.wheeled(w.angleDelta.y, W.touch(w) ? w.pixelDelta.y : 0)
     }
 }

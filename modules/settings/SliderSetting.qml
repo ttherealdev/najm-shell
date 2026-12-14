@@ -10,10 +10,20 @@ SettingRow {
     property real step: 1
     property string unit: ""
     property real shownScale: 1
+    property var resetTo: undefined
+    property int decimals: 0
     signal moved(real v)
 
     readonly property bool dragging: slider.pressed
 
+    IconButton {
+        visible: root.resetTo !== undefined && Math.abs(root.value - root.resetTo) > 0.0001
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        icon: "restart_alt"
+        size: 32
+        iconSize: 17
+        onClicked: root.moved(root.resetTo)
+    }
     Rectangle {
         width: Math.max(60, label.implicitWidth + 24)
         height: 32
@@ -38,7 +48,7 @@ SettingRow {
         Txt {
             id: label
             anchors.centerIn: parent
-            text: Math.round(root.value * root.shownScale) + root.unit
+            text: (root.value * root.shownScale).toFixed(root.decimals) + root.unit
             font.weight: Font.DemiBold
             font.features: {
                 "tnum": 1

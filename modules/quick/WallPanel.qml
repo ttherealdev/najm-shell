@@ -114,7 +114,7 @@ Item {
                 font.pixelSize: 20
                 color: Colors.textOnSurfaceVariant
             }
-            TextInput {
+            Input {
                 id: field
                 anchors {
                     left: mag.right

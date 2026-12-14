@@ -230,6 +230,10 @@ Item {
         spacing: 6
 
         Flickable {
+            SmoothWheel {
+                horizontal: true
+                takeOver: false
+            }
             Layout.fillWidth: true
             Layout.preferredHeight: 34
             contentWidth: chips.implicitWidth

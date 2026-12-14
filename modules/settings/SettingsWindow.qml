@@ -21,13 +21,21 @@ FloatingWindow {
                           dismissed()
 
     property string startPage: ""
-    readonly property var pages: Pages.all()
+    // Pages of plugins that are off are left out (Settings › Plugins)
+    readonly property var pages: Pages.all().filter(p => !p.plugin || Plugins.on(p.plugin))
+    onPagesChanged: {
+        const i = pages.findIndex(p => p.key === Bus.lastSettingsPage);
+        if (i >= 0 && i !== page) {
+            page = i;
+            shownPage = i;
+        }
+    }
 
     property int page: Math.max(0, pages.findIndex(p => p.key === (startPage || Bus.lastSettingsPage)))
     property int shownPage: page
     readonly property var current: pages[shownPage]
 
-    readonly property var tabs: Pages.tabs()
+    readonly property var tabs: Pages.tabs().filter(t => pages.some(p => p.tab === t.key))
     readonly property int tabIndex: Math.max(0, tabs.findIndex(t => t.key === pages[page].tab))
     readonly property var tabPages: pages.map((p, i) => Object.assign({
                                                                           index: i
@@ -214,6 +222,21 @@ FloatingWindow {
         id: content
         anchors.fill: parent
         focus: true
+
+        // Clicking away from a text box ends the edit, keeping what was typed
+        TapHandler {
+            gesturePolicy: TapHandler.DragThreshold
+            onPressedChanged: {
+                if (!pressed || search.open)
+                    return;
+                const f = win.activeFocusItem;
+                if (!f || f === content || f.cursorPosition === undefined)
+                    return;
+                const p = f.mapFromItem(content, point.position.x, point.position.y);
+                if (p.x < -4 || p.y < -4 || p.x > f.width + 4 || p.y > f.height + 4)
+                    content.forceActiveFocus();
+            }
+        }
 
         Keys.onPressed: e => {
             if (e.key === Qt.Key_Escape) {

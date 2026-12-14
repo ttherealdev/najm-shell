@@ -37,6 +37,11 @@ pub enum Cmd {
         #[command(subcommand)]
         cmd: ThemeCmd,
     },
+    #[command(about = "RGB lighting through OpenRGB's SDK server: devices, apply the wallpaper gradient, off")]
+    Rgb {
+        #[command(subcommand)]
+        cmd: RgbCmd,
+    },
     #[command(about = "Default apps: list every role (JSON), or set one: najm apps set browser zen-beta.desktop")]
     Apps {
         #[command(subcommand)]
@@ -48,6 +53,17 @@ pub enum Cmd {
     Monitor,
     #[command(about = "Check your setup: programs, fonts, Hyprland, config, crashes, with a fix for each problem")]
     Doctor,
+    #[command(about = "A GIF from the picker, as: gif, mp4, sticker (WhatsApp), still (static sticker), tg (Telegram video sticker), save")]
+    Gif {
+        how: String,
+        url: String,
+        #[arg(long)]
+        id: Option<String>,
+        #[arg(long)]
+        mp4: Option<String>,
+        #[arg(long)]
+        title: Option<String>,
+    },
     #[command(about = "The weather for the city in your settings (JSON, cached 15 minutes; Open-Meteo)")]
     Weather {
         #[arg(long, help = "Fetch now, ignoring the cache")]
@@ -227,14 +243,35 @@ pub enum AppsCmd {
 }
 
 #[derive(Subcommand)]
+pub enum RgbCmd {
+    #[command(about = "Devices and zones (JSON)")]
+    Devices,
+    #[command(about = "Paint the zones from the colours and the rgb settings in config.json")]
+    Apply {
+        #[arg(long, help = "Only print the colours, don't touch the lights")]
+        dry: bool,
+        #[arg(long, help = "The rgb settings as JSON instead of reading config.json")]
+        settings: Option<String>,
+    },
+    #[command(about = "Stay connected and paint every JSON line from stdin ({\"cfg\":{…},\"on\":true}), fading between them")]
+    Serve,
+    #[command(about = "Turn the chosen zones dark")]
+    Off,
+}
+
+#[derive(Subcommand)]
 pub enum ThemeCmd {
-    #[command(about = "Write the scheme out for every app (or --only kitty,zed,nvim,gtk,zen,strata,telegram)")]
+    #[command(about = "Write the scheme out for every installed app (or --only kitty,zed,… / --skip cava,…)")]
     Apply {
         #[arg(long)]
         only: Option<String>,
+        #[arg(long)]
+        skip: Option<String>,
     },
-    #[command(about = "Which apps are themed (JSON)")]
+    #[command(about = "Every themable app: installed, themed, live (JSON)")]
     Status,
+    #[command(about = "Take najm's colours out of one app, back to its own look")]
+    Remove { app: String },
 }
 
 #[derive(Subcommand)]
@@ -252,6 +289,8 @@ pub enum SysCmd {
         pid: u32,
         #[arg(long)]
         force: bool,
+        #[arg(long, help = "stop (pause), cont (resume) or hup (reload) instead of ending it")]
+        signal: Option<String>,
     },
 }
 
@@ -371,6 +410,18 @@ pub struct SchemeArgs {
     #[arg(help = "-1 (less) … 0 (standard) … 1 (more contrast)")]
     #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
     pub contrast: f64,
+    #[arg(help = "Turn the colour around the colour wheel, in degrees (-180 … 180)")]
+    #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
+    pub hue: f64,
+    #[arg(help = "Colourfulness of the accents: 0 (grey) … 1 (as made) … 2 (twice as vivid)")]
+    #[arg(long, default_value_t = 1.0)]
+    pub chroma: f64,
+    #[arg(help = "How much colour backgrounds and text carry: 0 (pure grey) … 1 (as made) … 3 (strongly tinted)")]
+    #[arg(long, default_value_t = 1.0)]
+    pub tint: f64,
+    #[arg(help = "Backgrounds darker (-1, near black in dark mode) … 0 … lighter (1)")]
+    #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
+    pub depth: f64,
     #[arg(help = "Use this colour (#rrggbb) instead of the wallpaper's best one")]
     #[arg(long)]
     pub source: Option<String>,

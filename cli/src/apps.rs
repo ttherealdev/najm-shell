@@ -50,6 +50,7 @@ struct Entry {
     icon: String,
     exec: String,
     terminal: bool,
+    nodisplay: bool,
     mimes: BTreeSet<String>,
     categories: BTreeSet<String>,
 }
@@ -79,7 +80,7 @@ fn entries() -> BTreeMap<String, Entry> {
             let mut in_main = false;
             let (mut name, mut icon, mut exec, mut mimes, mut cats) =
                 (String::new(), String::new(), String::new(), BTreeSet::new(), BTreeSet::new());
-            let (mut hidden, mut terminal) = (false, false);
+            let (mut hidden, mut nodisplay, mut terminal) = (false, false, false);
             for line in text.lines() {
                 let l = line.trim();
                 if l.starts_with('[') {
@@ -96,7 +97,8 @@ fn entries() -> BTreeMap<String, Entry> {
                     "Exec" => exec = v.trim().to_string(),
                     "MimeType" => mimes = v.split(';').filter(|s| !s.is_empty()).map(String::from).collect(),
                     "Categories" => cats = v.split(';').filter(|s| !s.is_empty()).map(String::from).collect(),
-                    "NoDisplay" | "Hidden" => hidden |= v.trim() == "true",
+                    "Hidden" => hidden |= v.trim() == "true",
+                    "NoDisplay" => nodisplay = v.trim() == "true",
                     "Terminal" => terminal = v.trim() == "true",
                     _ => {}
                 }
@@ -104,7 +106,7 @@ fn entries() -> BTreeMap<String, Entry> {
             if hidden || name.is_empty() {
                 continue;
             }
-            out.insert(id.clone(), Entry { id, name, icon, exec, terminal, mimes, categories: cats });
+            out.insert(id.clone(), Entry { id, name, icon, exec, terminal, nodisplay, mimes, categories: cats });
         }
     }
     out
@@ -151,10 +153,23 @@ pub fn list() -> Result<()> {
         .map(|r| {
             let current =
                 if r.mimes.is_empty() { mine.get(r.key).and_then(|v| v.as_str()).map(String::from) } else { def.get(r.mimes[0]).cloned() };
-            let choices: Vec<Value> = all
-                .values()
-                .filter(|e| r.mimes.iter().any(|m| e.mimes.contains(*m)) || r.categories.iter().any(|c| e.categories.contains(*c)))
+            let mut ordered: Vec<&Entry> = all.values().collect();
+            ordered.sort_by_key(|e| e.nodisplay);
+            let choices: Vec<Value> = ordered
+                .into_iter()
+                .filter(|e| {
+                    let by_mime = r.mimes.iter().any(|m| e.mimes.contains(*m));
+                    if e.nodisplay {
+                        let viewer = ["Viewer", "Player", "AudioVideo", "Audio", "Video"].iter().any(|c| e.categories.contains(*c));
+                        return by_mime && viewer && ["images", "video", "music", "pdf"].contains(&r.key);
+                    }
+                    by_mime || r.categories.iter().any(|c| e.categories.contains(*c))
+                })
                 .filter(|e| !e.terminal || r.key == "editor" || r.key == "files")
+                .filter({
+                    let mut seen = BTreeSet::new();
+                    move |e| seen.insert(e.name.clone())
+                })
                 .map(|e| json!({ "id": e.id, "name": e.name, "icon": e.icon, "terminal": e.terminal }))
                 .collect();
             json!({ "key": r.key, "current": current, "choices": choices })

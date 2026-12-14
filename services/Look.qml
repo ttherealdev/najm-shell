@@ -156,9 +156,25 @@ ${cfg.blurXray}, popups = ${cfg.blurPopups} },
         onTriggered: if (root.cfg.managed && !GameMode.enabled)
                          Hypr.configure(root.lua, "")
     }
-    readonly property string layerLua: `hl.layer_rule({ match = { namespace = "quickshell:shell" }, blur = ${cfg.shellBlur
-                                       }, ignore_alpha = 0.2 })`
+    // The bar, frame and panels share the quickshell:shell layer
+    readonly property string layerLua: `hl.layer_rule({ match = { namespace = "^quickshell:shell$" }, blur = ${cfg.shellBlur}, xray = ${cfg.shellXray
+                                       }, ignore_alpha = ${f(Math.max(0, Math.min(0.9, cfg.shellIgnoreAlpha)), 2)} })`
+    // Blur only shows through glass: switching it on at 100 % opacity makes the shell a little see-through
+    function shellBlur(on) {
+        cfg.shellBlur = on;
+        if (on && Config.frame.opacity > 0.97)
+            Config.frame.opacity = 0.82;
+        if (on && !cfg.blur)
+            set("blur", true);
+    }
     onLayerLuaChanged: Hypr.configure(layerLua, "")
+    // Runtime rules don't survive a Hyprland reload, and need sending once at start
+    Component.onCompleted: layerSoon.restart()
+    Timer {
+        id: layerSoon
+        interval: 400
+        onTriggered: Hypr.configure(root.layerLua, "")
+    }
 
     property bool reading: false
     readonly property var options: [["rounding", "decoration:rounding"], ["roundingPower", "decoration:rounding_power"], ["activeOpacity",
@@ -211,7 +227,10 @@ ${cfg.blurXray}, popups = ${cfg.blurPopups} },
     Connections {
         target: Hyprland
         function onRawEvent(e) {
-            if (e.name === "configreloaded" && root.cfg.managed)
+            if (e.name !== "configreloaded")
+                return;
+            layerSoon.restart();
+            if (root.cfg.managed)
                 applySoon.restart();
         }
     }

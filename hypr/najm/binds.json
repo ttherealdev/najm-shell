@@ -66,6 +66,24 @@
       "do": "najm ipc clip toggle"
     },
     {
+      "id": "emoji",
+      "group": "Shell",
+      "desc": "Emoji picker",
+      "keys": [
+        "SUPER + period"
+      ],
+      "do": "najm ipc emoji toggle"
+    },
+    {
+      "id": "gif",
+      "group": "Shell",
+      "desc": "GIF search",
+      "keys": [
+        "SUPER + SHIFT + period"
+      ],
+      "do": "najm ipc emoji gif"
+    },
+    {
       "id": "quick",
       "group": "Shell",
       "desc": "Quick settings",
@@ -902,7 +920,7 @@
       "keys": [
         "XF86MonBrightnessUp"
       ],
-      "do": "exec brightnessctl s 5%+",
+      "do": "exec najm ipc brightness up || brightnessctl s 5%+",
       "flags": [
         "locked",
         "repeat"
@@ -915,7 +933,7 @@
       "keys": [
         "XF86MonBrightnessDown"
       ],
-      "do": "exec brightnessctl s 5%-",
+      "do": "exec najm ipc brightness down || brightnessctl s 5%-",
       "flags": [
         "locked",
         "repeat"

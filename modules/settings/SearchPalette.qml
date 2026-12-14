@@ -3,6 +3,7 @@ import M3Shapes
 import Quickshell
 import Quickshell.Io
 import "../../components"
+import "../../components/Wheel.js" as W
 import "../../theme"
 
 Item {
@@ -271,7 +272,7 @@ Item {
                     color: lens.none ? Colors.textOnErrorContainer : Colors.textOnPrimary
                 }
             }
-            TextInput {
+            Input {
                 id: field
                 anchors {
                     left: lens.right
@@ -467,8 +468,9 @@ Item {
                 target: null
                 onWheel: e => {
                     const limit = Math.max(0, list.contentHeight - list.height);
-                    const dy = e.pixelDelta.y !== 0 ? -e.pixelDelta.y : -e.angleDelta.y / 120 * 96;
-                    if (e.pixelDelta.y !== 0) {
+                    const touch = W.touch(e) && e.pixelDelta.y !== 0;
+                    const dy = touch ? -e.pixelDelta.y : -e.angleDelta.y / 120 * 96;
+                    if (touch) {
                         glide.stop();
                         list.contentY = Math.max(list.originY, Math.min(list.originY + limit, list.contentY + dy));
                     } else {

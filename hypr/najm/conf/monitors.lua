@@ -23,6 +23,7 @@ local function add(m)
         position  = s.position or m.position or "auto",
         scale     = s.scale or m.scale or 1,
         transform = s.transform or m.transform or 0,
+        vrr       = s.vrr or m.vrr,
     })
 end
 

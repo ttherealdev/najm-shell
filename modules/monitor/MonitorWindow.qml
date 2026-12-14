@@ -40,6 +40,36 @@ FloatingWindow {
         }
     ]
     readonly property var d: Sys.now
+    readonly property var health: {
+        const out = [], x = d;
+        if (!x)
+            return out;
+        const t = x.cpu.temp ?? 0, gt = x.gpu?.temp ?? 0, mp = x.mem.total ? 100 * x.mem.used / x.mem.total : 0;
+        const sp = x.mem.swapTotal ? 100 * x.mem.swapUsed / x.mem.swapTotal : 0;
+        if (t >= 85)
+            out.push({ bad: true, icon: "local_fire_department", text: "CPU is hot · " + t.toFixed(0) + " °C" });
+        else if (t >= 75)
+            out.push({ bad: false, icon: "thermostat", text: "CPU warm · " + t.toFixed(0) + " °C" });
+        if (gt >= 85)
+            out.push({ bad: true, icon: "local_fire_department", text: "GPU is hot · " + gt.toFixed(0) + " °C" });
+        if (mp >= 90)
+            out.push({ bad: true, icon: "memory_alt", text: "Memory almost full · " + mp.toFixed(0) + "%" });
+        else if (mp >= 80)
+            out.push({ bad: false, icon: "memory_alt", text: "Memory getting full · " + mp.toFixed(0) + "%" });
+        if (sp >= 10)
+            out.push({ bad: sp >= 50, icon: "swap_horiz", text: "Using swap · " + sp.toFixed(0) + "%" });
+        for (const k of x.disks ?? []) {
+            const dp = k.total ? 100 * k.used / k.total : 0;
+            if (dp >= 90)
+                out.push({ bad: dp >= 95, icon: "hard_drive", text: k.mount + " almost full · " + dp.toFixed(0) + "%" });
+        }
+        if ((x.load?.[0] ?? 0) > (x.cpu.count ?? 1))
+            out.push({ bad: false, icon: "speed", text: "More work than cores · load " + x.load[0].toFixed(1) });
+        return out;
+    }
+    function tempColor(t) {
+        return t >= 85 ? Colors.error : t >= 70 ? Colors.tertiary : Colors.primary;
+    }
     property real spin: 0
     NumberAnimation on spin {
         from: 0
@@ -330,10 +360,180 @@ FloatingWindow {
             rowSpacing: 14
             columnSpacing: 14
 
+            Rectangle {
+                Layout.columnSpan: 4
+                Layout.fillWidth: true
+                implicitHeight: headCol.implicitHeight + 28
+                radius: Theme.radius.large
+                color: Colors.surfaceContainer
+                ColumnLayout {
+                    id: headCol
+                    anchors {
+                        left: parent.left
+                        right: parent.right
+                        verticalCenter: parent.verticalCenter
+                        leftMargin: 20
+                        rightMargin: 20
+                    }
+                    spacing: 12
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 16
+                        NixLogo {
+                            size: 40
+                        }
+                        ColumnLayout {
+                            spacing: 1
+                            Txt {
+                                text: win.d?.host ?? ""
+                                font.pixelSize: Theme.font.large + 2
+                                font.weight: Font.Bold
+                            }
+                            Txt {
+                                text: [win.d?.os, "kernel " + (win.d?.kernel ?? ""), "up " + Sys.duration(win.d?.uptime)].filter(x => x).join(
+                                          "  ·  ")
+                                font.pixelSize: Theme.font.small
+                                color: Colors.textOnSurfaceVariant
+                            }
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                        }
+                        Repeater {
+                            model: [
+                                {
+                                    k: "CPU",
+                                    t: win.d?.cpu.temp ?? 0,
+                                    max: Sys.cpuTempMax
+                                },
+                                {
+                                    k: "GPU",
+                                    t: win.d?.gpu?.temp ?? 0,
+                                    max: Sys.gpuTempMax
+                                },
+                                {
+                                    k: "Disk",
+                                    t: win.d?.diskTemp ?? 0,
+                                    max: Sys.diskTempMax
+                                }
+                            ].filter(x => x.t > 0)
+                            delegate: ColumnLayout {
+                                required property var modelData
+                                spacing: 0
+                                RowLayout {
+                                    spacing: 4
+                                    Icon {
+                                        name: "thermostat"
+                                        font.pixelSize: 16
+                                        color: win.tempColor(modelData.t)
+                                    }
+                                    Txt {
+                                        text: modelData.t.toFixed(0) + "°"
+                                        font.pixelSize: Theme.font.large
+                                        font.weight: Font.DemiBold
+                                        font.features: {
+                                            "tnum": 1
+                                        }
+                                        color: win.tempColor(modelData.t)
+                                    }
+                                }
+                                Txt {
+                                    text: modelData.k + " · max " + modelData.max.toFixed(0) + "°"
+                                    font.pixelSize: Theme.font.small - 1
+                                    color: Colors.textOnSurfaceVariant
+                                }
+                            }
+                        }
+                        Rectangle {
+                            implicitWidth: 1
+                            implicitHeight: 36
+                            color: Colors.outlineVariant
+                        }
+                        Repeater {
+                            model: [
+                                {
+                                    k: "1 min",
+                                    v: win.d?.load?.[0] ?? 0
+                                },
+                                {
+                                    k: "5 min",
+                                    v: win.d?.load?.[1] ?? 0
+                                },
+                                {
+                                    k: "15 min",
+                                    v: win.d?.load?.[2] ?? 0
+                                }
+                            ]
+                            delegate: ColumnLayout {
+                                required property var modelData
+                                spacing: 0
+                                Txt {
+                                    text: modelData.v.toFixed(2)
+                                    font.pixelSize: Theme.font.large
+                                    font.weight: Font.DemiBold
+                                    font.features: {
+                                        "tnum": 1
+                                    }
+                                    color: win.loadColor(100 * modelData.v / Math.max(1, win.d?.cpu.count ?? 1))
+                                }
+                                Txt {
+                                    text: "load " + modelData.k
+                                    font.pixelSize: Theme.font.small - 1
+                                    color: Colors.textOnSurfaceVariant
+                                }
+                            }
+                        }
+                    }
+                    Flow {
+                    id: healthFlow
+                    width: parent.width
+                    spacing: 6
+                    Repeater {
+                        model: win.health.length ? win.health : [
+                                {
+                                    ok: true,
+                                    icon: "verified",
+                                    text: "All good: nothing hot, full or overloaded"
+                                }
+                            ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: hRow.implicitWidth + 22
+                            height: 30
+                            radius: 15
+                            color: modelData.ok ? Qt.alpha(Colors.primary, 0.14) : modelData.bad ? Colors.errorContainer : Qt.alpha(
+                                                                                                     Colors.tertiary, 0.18)
+                            Row {
+                                id: hRow
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Icon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: modelData.icon
+                                    fill: 1
+                                    font.pixelSize: 16
+                                    color: modelData.ok ? Colors.primary : modelData.bad ? Colors.textOnErrorContainer : Colors.tertiary
+                                }
+                                Txt {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.text
+                                    font.pixelSize: Theme.font.small
+                                    font.weight: Font.DemiBold
+                                    color: modelData.ok ? Colors.primary : modelData.bad ? Colors.textOnErrorContainer : Colors.textOnSurface
+                                }
+                            }
+                        }
+                    }
+                }
+
+
+                }
+            }
+
             Card {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                Layout.preferredHeight: 270
+                Layout.preferredHeight: 262
                 icon: "memory"
                 title: "CPU"
                 note: win.d ? (win.d.cpu.freq / 1000).toFixed(2) + " GHz" : ""
@@ -365,7 +565,7 @@ FloatingWindow {
             Card {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                Layout.preferredHeight: 270
+                Layout.preferredHeight: 262
                 icon: "memory_alt"
                 title: "Memory"
                 note: Sys.bytes(win.d?.mem.total)
@@ -393,7 +593,7 @@ FloatingWindow {
             Card {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                Layout.preferredHeight: 270
+                Layout.preferredHeight: 262
                 icon: "developer_board"
                 title: "Graphics"
                 note: win.d?.gpu ? (win.d.gpu.temp ?? 0).toFixed(0) + " °C" : "not found"
@@ -418,7 +618,7 @@ FloatingWindow {
             Card {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                Layout.preferredHeight: 270
+                Layout.preferredHeight: 262
                 icon: (win.d?.net.iface ?? "").startsWith("w") ? "wifi" : "lan"
                 title: "Network"
                 note: win.d?.net.iface ?? ""
@@ -685,7 +885,7 @@ FloatingWindow {
                                     font.pixelSize: 20
                                     color: Colors.primary
                                 }
-                                TextInput {
+                                Input {
                                     id: search
                                     Layout.fillWidth: true
                                     color: Colors.textOnSurface
@@ -772,6 +972,7 @@ FloatingWindow {
                     }
 
                     ListView {
+                        SmoothWheel {}
                         id: list
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -910,6 +1111,13 @@ FloatingWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
+                            Chip {
+                                Layout.fillWidth: true
+                                readonly property bool paused: (pp.sel?.state ?? "") === "T"
+                                text: paused ? "Resume" : "Pause"
+                                icon: paused ? "play_circle" : "pause_circle"
+                                onClicked: Sys.signal(pp.selected, paused ? "cont" : "stop")
+                            }
                             Chip {
                                 Layout.fillWidth: true
                                 text: "End"
@@ -1406,7 +1614,7 @@ FloatingWindow {
                 Txt {
                     visible: !row.compact
                     Layout.fillWidth: true
-                    text: row.group ? row.p?.user ?? "" : (row.p?.pid ?? "") + " · " + (row.p?.user ?? "")
+                    text: (row.group ? row.p?.user ?? "" : (row.p?.pid ?? "") + " · " + (row.p?.user ?? "")) + (row.p?.state === "T" ? " · paused" : "")
                     font.pixelSize: 11
                     color: Colors.textOnSurfaceVariant
                     elide: Text.ElideRight

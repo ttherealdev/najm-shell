@@ -105,6 +105,10 @@ fn kitty(s: &Scheme) -> Result<()> {
     }
     let p = config().join("kitty/najm-colors.conf");
     write_atomic(&p, t.as_bytes())?;
+    let main = config().join("kitty/kitty.conf");
+    if main.exists() {
+        ensure_line(&main, "najm-colors.conf", "include najm-colors.conf", false)?;
+    }
 
     let _ = Command::new("pkill").args(["-USR1", "-x", "kitty"]).status();
     let _ = Command::new("pkill").args(["-USR1", "-f", "kitty-wrapped"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
@@ -973,42 +977,355 @@ pub fn telegram_open() -> Result<bool> {
     Ok(true)
 }
 
-pub fn apply(only: Option<String>) -> Result<()> {
-    let s = Scheme::load()?;
-    let want = |k: &str| only.as_deref().map(|o| o.split(',').any(|x| x.trim() == k)).unwrap_or(true);
-    let mut done = vec![];
-    let mut run = |k: &str, f: &dyn Fn(&Scheme) -> Result<()>| {
-        if want(k) {
-            match f(&s) {
-                Ok(()) => done.push(k.to_string()),
-                Err(e) => eprintln!("{k}: {e:#}"),
+fn argb_hex(hex_: &str, a: u8) -> String {
+    format!("0x{:02x}{}", a, hex_.trim_start_matches('#'))
+}
+
+fn strip_lines(path: &Path, needle: &str) -> Result<()> {
+    let Ok(text) = std::fs::read_to_string(path) else { return Ok(()) };
+    if !text.contains(needle) {
+        return Ok(());
+    }
+    let out: Vec<&str> = text.lines().filter(|l| !l.contains(needle)).collect();
+    write_atomic(path, (out.join("\n") + "\n").as_bytes())
+}
+
+fn ensure_line(path: &Path, needle: &str, line: &str, top: bool) -> Result<()> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    if text.contains(needle) {
+        return Ok(());
+    }
+    let out = if top {
+        format!("{line}\n{text}")
+    } else {
+        format!("{}{}{line}\n", text, if text.is_empty() || text.ends_with('\n') { "" } else { "\n" })
+    };
+    write_atomic(path, out.as_bytes())
+}
+
+fn vesktop_dirs() -> Vec<PathBuf> {
+    ["vesktop", "Vencord", "equibop"].iter().map(|d| config().join(d)).filter(|d| d.exists()).collect()
+}
+
+fn vesktop(s: &Scheme) -> Result<()> {
+    let g = |k: &str| s.get(k);
+    let vars = [
+        ("--background-primary", g("surface")),
+        ("--background-secondary", g("surfaceContainerLow")),
+        ("--background-secondary-alt", g("surfaceContainer")),
+        ("--background-tertiary", g("surfaceContainerLowest")),
+        ("--background-floating", g("surfaceContainerHigh")),
+        ("--background-nested-floating", g("surfaceContainerHighest")),
+        ("--background-base-lowest", g("surfaceContainerLowest")),
+        ("--background-base-lower", g("surfaceContainerLow")),
+        ("--background-base-low", g("surface")),
+        ("--background-surface-high", g("surfaceContainer")),
+        ("--background-surface-higher", g("surfaceContainerHigh")),
+        ("--background-surface-highest", g("surfaceContainerHighest")),
+        ("--chat-background-default", g("surface")),
+        ("--channeltextarea-background", g("surfaceContainerHigh")),
+        ("--input-background", g("surfaceContainerHigh")),
+        ("--modal-background", g("surfaceContainer")),
+        ("--modal-footer-background", g("surfaceContainerLow")),
+        ("--bg-overlay-chat", g("surface")),
+        ("--bg-base-primary", g("surface")),
+        ("--bg-base-secondary", g("surfaceContainerLow")),
+        ("--bg-base-tertiary", g("surfaceContainerLowest")),
+        ("--text-normal", g("textOnSurface")),
+        ("--text-default", g("textOnSurface")),
+        ("--text-strong", g("textOnSurface")),
+        ("--text-muted", g("textOnSurfaceVariant")),
+        ("--text-subtle", g("textOnSurfaceVariant")),
+        ("--header-primary", g("textOnSurface")),
+        ("--header-secondary", g("textOnSurfaceVariant")),
+        ("--channels-default", g("textOnSurfaceVariant")),
+        ("--interactive-normal", g("textOnSurfaceVariant")),
+        ("--interactive-hover", g("textOnSurface")),
+        ("--interactive-active", g("textOnSurface")),
+        ("--interactive-muted", g("outline")),
+        ("--text-link", g("primary")),
+        ("--brand-experiment", g("primary")),
+        ("--brand-500", g("primary")),
+        ("--brand-560", g("primary")),
+        ("--control-brand-foreground", g("primary")),
+        ("--button-filled-brand-background", g("primary")),
+        ("--button-filled-brand-text", g("textOnPrimary")),
+        ("--border-subtle", g("outlineVariant")),
+        ("--border-faint", g("outlineVariant")),
+        ("--background-modifier-hover", alpha(&g("textOnSurface"), 0.06)),
+        ("--background-modifier-active", alpha(&g("textOnSurface"), 0.10)),
+        ("--background-modifier-selected", alpha(&g("primary"), 0.16)),
+        ("--background-mod-subtle", alpha(&g("textOnSurface"), 0.06)),
+        ("--background-mod-normal", alpha(&g("textOnSurface"), 0.10)),
+        ("--background-mod-strong", alpha(&g("textOnSurface"), 0.14)),
+        ("--scrollbar-auto-thumb", g("outlineVariant")),
+        ("--scrollbar-thin-thumb", g("outlineVariant")),
+        ("--mention-background", alpha(&g("primary"), 0.14)),
+        ("--mention-foreground", g("primary")),
+    ];
+    let mut css = String::from(
+        "/**\n * @name najm\n * @author najm\n * @description Follows your wallpaper. Generated by najm on every change, don't edit.\n * @version 1.0.0\n */\n",
+    );
+    css.push_str(":root, .theme-dark, .theme-light, .theme-darker, .theme-midnight, .visual-refresh {\n");
+    for (k, v) in vars {
+        css.push_str(&format!("  {k}: {v} !important;\n"));
+    }
+    css.push_str("}\n");
+    for d in vesktop_dirs() {
+        write_atomic(&d.join("themes/najm.css"), css.as_bytes())?;
+        let sp = d.join("settings/settings.json");
+        let mut v: Value = std::fs::read_to_string(&sp).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({}));
+        let list = v["enabledThemes"].as_array().cloned().unwrap_or_default();
+        if !list.iter().any(|x| x.as_str() == Some("najm.css")) {
+            let mut list = list;
+            list.push(json!("najm.css"));
+            v["enabledThemes"] = Value::Array(list);
+            write_atomic(&sp, serde_json::to_string_pretty(&v)?.as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
+fn swayimg(s: &Scheme) -> Result<()> {
+    let g = |k: &str| s.get(k);
+    let t = format!(
+        "-- najm: generated from the wallpaper on every change. Don't edit (init.lua loads it).\n\
+         local function set(f) pcall(f) end\n\
+         set(function() swayimg.viewer.set_window_background({bg}) end)\n\
+         set(function() swayimg.slideshow.set_window_background({bg}) end)\n\
+         set(function() swayimg.gallery.window_color = {bg} end)\n\
+         set(function() swayimg.gallery.unselected_color = {card} end)\n\
+         set(function() swayimg.gallery.selected_color = {sel} end)\n\
+         set(function() swayimg.gallery.border_color = {accent} end)\n\
+         set(function() swayimg.text.color = {text} end)\n\
+         set(function() swayimg.text.background = {textbg} end)\n\
+         set(function() swayimg.text.shadow = 0x00000000 end)\n\
+         set(function() swayimg.text.mark_color = {accent} end)\n",
+        bg = argb_hex(&g("surface"), 0xff),
+        card = argb_hex(&g("surfaceContainer"), 0xff),
+        sel = argb_hex(&g("surfaceContainerHighest"), 0xff),
+        accent = argb_hex(&g("primary"), 0xff),
+        text = argb_hex(&g("textOnSurface"), 0xff),
+        textbg = argb_hex(&g("surfaceContainerHigh"), 0xc8),
+    );
+    let dir = config().join("swayimg");
+    write_atomic(&dir.join("najm.lua"), t.as_bytes())?;
+    ensure_line(
+        &dir.join("init.lua"),
+        "najm.lua",
+        "pcall(dofile, (os.getenv(\"XDG_CONFIG_HOME\") or (os.getenv(\"HOME\") .. \"/.config\")) .. \"/swayimg/najm.lua\") -- najm colours",
+        true,
+    )
+}
+
+fn cava(s: &Scheme) -> Result<()> {
+    let g = |k: &str| s.get(k);
+    let stops = [g("primaryContainer"), g("primary"), g("tertiary"), tone(&g("tertiary"), if s.dark { 90.0 } else { 40.0 })];
+    let mut t = String::from("# najm: generated from the wallpaper on every change. Don't edit.\n[color]\ngradient = 1\n");
+    t.push_str(&format!("gradient_count = {}\n", stops.len()));
+    for (i, c) in stops.iter().enumerate() {
+        t.push_str(&format!("gradient_color_{} = '{}'\n", i + 1, c));
+    }
+    let dir = config().join("cava");
+    write_atomic(&dir.join("themes/najm"), t.as_bytes())?;
+    let cfg = dir.join("config");
+    let text = std::fs::read_to_string(&cfg).unwrap_or_default();
+    if !text.lines().any(|l| l.trim_start().starts_with("theme") && l.contains("najm")) {
+        let mut out = String::new();
+        let mut done = false;
+        for l in text.lines() {
+            if l.trim_start().starts_with("theme") && l.contains('=') && !l.trim_start().starts_with(';') {
+                continue;
+            }
+            out.push_str(l);
+            out.push('\n');
+            if !done && l.trim() == "[color]" {
+                out.push_str("theme = 'najm'\n");
+                done = true;
             }
         }
-    };
-    run("kitty", &kitty);
-    run("zed", &zed);
-    run("nvim", &nvim);
-    run("gtk", &gtk);
-    run("zen", &zen);
-    run("strata", &strata);
-    run("telegram", &telegram);
+        if !done {
+            out.push_str("\n[color]\ntheme = 'najm'\n");
+        }
+        write_atomic(&cfg, out.as_bytes())?;
+    }
+    let _ = Command::new("pkill").args(["-USR1", "-x", "cava"]).status();
+    Ok(())
+}
+
+fn fuzzel(s: &Scheme) -> Result<()> {
+    let g = |k: &str| s.get(k);
+    let c = |h: String, a: &str| format!("{}{a}", h.trim_start_matches('#'));
+    let t = format!(
+        "# najm: generated from the wallpaper on every change. Don't edit (fuzzel.ini includes it).\n[colors]\n\
+         background={}\ntext={}\nprompt={}\nplaceholder={}\ninput={}\nmatch={}\nselection={}\nselection-text={}\nselection-match={}\nborder={}\n",
+        c(g("surfaceContainer"), "f2"),
+        c(g("textOnSurface"), "ff"),
+        c(g("primary"), "ff"),
+        c(g("outline"), "ff"),
+        c(g("textOnSurface"), "ff"),
+        c(g("primary"), "ff"),
+        c(g("secondaryContainer"), "ff"),
+        c(g("textOnSecondaryContainer"), "ff"),
+        c(g("primary"), "ff"),
+        c(g("primary"), "ff"),
+    );
+    let dir = config().join("fuzzel");
+    write_atomic(&dir.join("najm-colors.ini"), t.as_bytes())?;
+    let main = dir.join("fuzzel.ini");
+    let text = std::fs::read_to_string(&main).unwrap_or_default();
+    if !text.contains("najm-colors.ini") {
+        let line = format!("include={}", dir.join("najm-colors.ini").display());
+        let out = if let Some(i) = text.find("[main]") {
+            let end = text[i..].find('\n').map(|n| i + n + 1).unwrap_or(text.len());
+            format!("{}{line}\n{}", &text[..end], &text[end..])
+        } else {
+            format!("[main]\n{line}\n{text}")
+        };
+        write_atomic(&main, out.as_bytes())?;
+    }
+    Ok(())
+}
+
+struct App {
+    key: &'static str,
+    name: &'static str,
+    bins: &'static [&'static str],
+    live: bool,
+    write: fn(&Scheme) -> Result<()>,
+}
+
+const APPS: &[App] = &[
+    App { key: "kitty", name: "Kitty", bins: &["kitty"], live: true, write: kitty },
+    App { key: "gtk", name: "GTK apps", bins: &[], live: false, write: gtk },
+    App { key: "zen", name: "Zen / Firefox", bins: &["zen", "zen-beta", "zen-browser", "firefox"], live: false, write: zen },
+    App { key: "nvim", name: "Neovim", bins: &["nvim"], live: true, write: nvim },
+    App { key: "zed", name: "Zed", bins: &["zed", "zeditor"], live: true, write: zed },
+    App { key: "strata", name: "Strata", bins: &["strata"], live: true, write: strata },
+    App { key: "telegram", name: "Telegram", bins: &["Telegram", "telegram-desktop"], live: true, write: telegram },
+    App { key: "vesktop", name: "Vesktop (Discord)", bins: &["vesktop", "equibop"], live: true, write: vesktop },
+    App { key: "swayimg", name: "swayimg", bins: &["swayimg"], live: false, write: swayimg },
+    App { key: "cava", name: "cava", bins: &["cava"], live: true, write: cava },
+    App { key: "fuzzel", name: "Fuzzel", bins: &["fuzzel"], live: false, write: fuzzel },
+];
+
+fn on_path(b: &str) -> bool {
+    std::env::var_os("PATH").map(|p| std::env::split_paths(&p).any(|d| d.join(b).is_file())).unwrap_or(false)
+}
+
+fn installed(a: &App) -> bool {
+    a.bins.is_empty() || a.bins.iter().any(|b| on_path(b))
+}
+
+fn applied(key: &str) -> bool {
+    let c = config();
+    let has = |p: &Path, needle: &str| std::fs::read_to_string(p).map(|t| t.contains(needle)).unwrap_or(false);
+    match key {
+        "kitty" => has(&c.join("kitty/kitty.conf"), "najm-colors.conf"),
+        "zed" => c.join("zed/themes/najm.json").exists(),
+        "nvim" => c.join("nvim/lua/najm/palette.lua").exists(),
+        "gtk" => has(&c.join("gtk-4.0/gtk.css"), "najm-colors.css"),
+        "zen" => browser_profiles().iter().any(|p| p.join("chrome/najm-colors.css").exists()),
+        "strata" => c.join("strata/themes/najm.toml").exists(),
+        "telegram" => c.join("najm/telegram.tdesktop-theme").exists(),
+        "vesktop" => vesktop_dirs().iter().any(|d| d.join("themes/najm.css").exists()),
+        "swayimg" => has(&c.join("swayimg/init.lua"), "najm.lua"),
+        "cava" => c.join("cava/themes/najm").exists() && has(&c.join("cava/config"), "'najm'"),
+        "fuzzel" => has(&c.join("fuzzel/fuzzel.ini"), "najm-colors.ini"),
+        _ => false,
+    }
+}
+
+pub fn apply(only: Option<String>, skip: Option<String>) -> Result<()> {
+    let s = Scheme::load()?;
+    let list =
+        |o: &Option<String>| o.as_deref().map(|v| v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect::<Vec<_>>());
+    let (only, skip) = (list(&only), list(&skip).unwrap_or_default());
+    let mut done = vec![];
+    for a in APPS {
+        let wanted = only.as_ref().map(|o| o.iter().any(|x| x == a.key)).unwrap_or(true) && !skip.iter().any(|x| x == a.key);
+        if !wanted || (only.is_none() && !installed(a)) {
+            continue;
+        }
+        match (a.write)(&s) {
+            Ok(()) => done.push(a.key),
+            Err(e) => eprintln!("{}: {e:#}", a.key),
+        }
+    }
     println!("{}", json!({ "applied": done, "dark": s.dark }));
     Ok(())
 }
 
-pub fn status() -> Result<()> {
+pub fn remove(key: &str) -> Result<()> {
     let c = config();
-    let has = |p: &Path, needle: &str| std::fs::read_to_string(p).map(|t| t.contains(needle)).unwrap_or(false);
-    println!(
-        "{}",
-        json!({
-            "kitty": has(&c.join("kitty/kitty.conf"), "najm-colors.conf"),
-            "zed": c.join("zed/themes/najm.json").exists(),
-            "nvim": c.join("nvim/lua/najm/palette.lua").exists(),
-            "gtk": has(&c.join("gtk-4.0/gtk.css"), "najm-colors.css"),
-            "zen": browser_profiles().iter().any(|p| p.join("chrome/najm-colors.css").exists()),
-            "telegram": c.join("najm/telegram.tdesktop-theme").exists(),
-        })
-    );
+    let rm = |p: PathBuf| {
+        let _ = std::fs::remove_file(p);
+    };
+    match key {
+        "kitty" => {
+            strip_lines(&c.join("kitty/kitty.conf"), "najm-colors.conf")?;
+            rm(c.join("kitty/najm-colors.conf"));
+            let _ = Command::new("pkill").args(["-USR1", "-x", "kitty"]).status();
+        }
+        "zed" => rm(c.join("zed/themes/najm.json")),
+        "nvim" => rm(c.join("nvim/lua/najm/palette.lua")),
+        "gtk" => {
+            for d in ["gtk-3.0", "gtk-4.0"] {
+                strip_lines(&c.join(d).join("gtk.css"), "najm-colors.css")?;
+                strip_lines(&c.join(d).join("gtk.css"), "/* najm: colours follow")?;
+                rm(c.join(d).join("najm-colors.css"));
+            }
+        }
+        "zen" => {
+            for p in browser_profiles() {
+                strip_lines(&p.join("chrome/userChrome.css"), "najm-colors.css")?;
+                rm(p.join("chrome/najm-colors.css"));
+            }
+        }
+        "strata" => rm(c.join("strata/themes/najm.toml")),
+        "telegram" => rm(telegram_path()),
+        "vesktop" => {
+            for d in vesktop_dirs() {
+                rm(d.join("themes/najm.css"));
+                let sp = d.join("settings/settings.json");
+                if let Some(mut v) = std::fs::read_to_string(&sp).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+                    if let Some(list) = v["enabledThemes"].as_array() {
+                        let kept: Vec<Value> = list.iter().filter(|x| x.as_str() != Some("najm.css")).cloned().collect();
+                        v["enabledThemes"] = Value::Array(kept);
+                        write_atomic(&sp, serde_json::to_string_pretty(&v)?.as_bytes())?;
+                    }
+                }
+            }
+        }
+        "swayimg" => {
+            strip_lines(&c.join("swayimg/init.lua"), "najm.lua")?;
+            rm(c.join("swayimg/najm.lua"));
+        }
+        "cava" => {
+            strip_lines(&c.join("cava/config"), "theme = 'najm'")?;
+            rm(c.join("cava/themes/najm"));
+            let _ = Command::new("pkill").args(["-USR1", "-x", "cava"]).status();
+        }
+        "fuzzel" => {
+            strip_lines(&c.join("fuzzel/fuzzel.ini"), "najm-colors.ini")?;
+            rm(c.join("fuzzel/najm-colors.ini"));
+        }
+        _ => anyhow::bail!("no app {key}"),
+    }
+    println!("{}", json!({ "removed": key }));
+    Ok(())
+}
+
+pub fn status() -> Result<()> {
+    let apps: Vec<Value> = APPS
+        .iter()
+        .map(|a| json!({ "key": a.key, "name": a.name, "installed": installed(a), "applied": applied(a.key), "live": a.live }))
+        .collect();
+    let follow: Vec<Value> = [("fish", "fish"), ("fzf", "fzf"), ("yazi", "Yazi"), ("bat", "bat"), ("starship", "Starship")]
+        .iter()
+        .filter(|(b, _)| on_path(b))
+        .map(|(k, n)| json!({ "key": k, "name": n }))
+        .collect();
+    println!("{}", json!({ "apps": apps, "terminal": follow }));
     Ok(())
 }

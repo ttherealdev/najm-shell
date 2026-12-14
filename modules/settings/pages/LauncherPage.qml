@@ -102,11 +102,36 @@ ColumnLayout {
         }
     }
     Group {
+        title: "Search for more"
+        note: "Start what you type with one of these"
+        ToggleRow {
+            icon: "calculate"
+            title: "Maths"
+            subtitle: "Type a sum like 2^10/3 or sqrt(2)*pi and Enter copies the answer. Start with = to force it"
+            checked: Config.launcher.calc
+            onToggled: Config.launcher.calc = !Config.launcher.calc
+        }
+        ToggleRow {
+            icon: "mood"
+            title: ":  Emoji"
+            subtitle: ":fire finds 🔥; Enter copies it. The full picker is Super + ."
+            checked: Config.launcher.emoji
+            onToggled: Config.launcher.emoji = !Config.launcher.emoji
+        }
+        ToggleRow {
+            icon: "folder_open"
+            title: "/  Files"
+            subtitle: "/ report finds files and folders in your home; Enter opens"
+            checked: Config.launcher.files
+            onToggled: Config.launcher.files = !Config.launcher.files
+        }
+    }
+    Group {
         title: "Keys"
         SettingRow {
             icon: "keyboard"
             title: "In the launcher"
-            subtitle: "Type to search · arrows move · Tab category · Enter open · > commands · Esc clears, then closes"
+            subtitle: "Type to search · arrows move · Tab category · Enter open · > commands · : emoji · / files · = maths · Esc clears, then closes"
         }
     }
 }

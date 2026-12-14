@@ -164,21 +164,6 @@ hl.layer_rule({ match = { namespace = "selection" }, animation = "fade" })
 hl.layer_rule({ match = { namespace = "wayfreeze" }, animation = "fade" })
 hl.layer_rule({ match = { namespace = "launcher" }, animation = "popin 80%", blur = true })
 
-hl.layer_rule({ match = { namespace = "^najm-notch$" },      blur = true, ignore_alpha = 0.2, no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-clip$" },       blur = true, ignore_alpha = 0.3, no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-settings$" },   blur = true, ignore_alpha = 0.2, no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-record$" },     blur = true, ignore_alpha = 0.2, no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-overview$" },   blur = true, ignore_alpha = 0.2, no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-corners$" },    no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-screenshot$" }, no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-widget(s|s-edit|-menu)$" }, no_anim = true })
-
-hl.layer_rule({ match = { namespace = "^najm-bar$" },        blur = true, ignore_alpha = 0.2, no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-outside$" },    no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-launcher$" },   blur = true, ignore_alpha = 0.6, no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-clipboard$" },  blur = true, ignore_alpha = 0.5, no_anim = true })
-hl.layer_rule({ match = { namespace = "^najm-wallpaper$" },  no_anim = true })
-
 hl.window_rule({
     name = "najm-settings-window", match = { title = "^Najm Settings$" },
     float = true, size = { 1120, 700 }, center = true, border_size = 0, rounding = 20,

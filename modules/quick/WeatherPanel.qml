@@ -460,6 +460,10 @@ Item {
                 Layout.leftMargin: 4
             }
             Flickable {
+                SmoothWheel {
+                    horizontal: true
+                    takeOver: false
+                }
                 id: hours
                 Layout.fillWidth: true
                 implicitHeight: 118
@@ -473,9 +477,6 @@ Item {
                 readonly property real hi: list.length ? Math.max(...list.map(h => h.temp)) : 1
                 function yOf(t) {
                     return 34 + (1 - (t - lo) / Math.max(1, hi - lo)) * 34;
-                }
-                WheelHandler {
-                    onWheel: e => hours.contentX = Math.max(0, Math.min(hours.contentWidth - hours.width, hours.contentX - (e.angleDelta.y || e.angleDelta.x)))
                 }
                 Behavior on contentX {
                     NumberAnimation {

@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../theme"
+import "Calc.js" as Calc
 
 Singleton {
     id: root
@@ -56,6 +57,121 @@ Singleton {
                     run: () => Wallpaper.set(w.path)
         }));
     }
+
+    // ── Calculator: "2^10 / 3", "sqrt(2)*pi", or anything after "=" ───────────
+    readonly property bool calcMode: !commandMode && Config.launcher.calc && calcValue !== null
+    readonly property var calcValue: {
+        const q = query.trim();
+        const forced = q.startsWith("=");
+        const src = forced ? q.slice(1) : q;
+        if (!/\d|pi|tau/.test(src))
+            return null;
+        if (!forced && !/[-+*/^%×÷!(]/.test(src.replace(/^\s*-/, "")))
+            return null;
+        const v = Calc.evaluate(src);
+        return v === null || !isFinite(v) ? null : v;
+    }
+    readonly property var calcResults: calcMode ? [{
+            id: "calc",
+            name: "= " + Calc.format(calcValue),
+            subtitle: query.trim().replace(/^=\s*/, "") + "  ·  Enter copies the answer",
+            icon: "calculate",
+            image: "",
+            run: () => Quickshell.execDetached(["wl-copy", "--", Calc.format(calcValue, true)])
+        }] : []
+
+    // ── Emoji: ":fire" ──────────────────────────────────────────────────
+    readonly property bool emojiMode: !commandMode && Config.launcher.emoji && Plugins.on("emoji") && query.startsWith(":") && query.length > 1
+    readonly property var emojiResults: emojiMode ? Emoji.find(query.slice(1), 60).map(e => ({
+                                                                                               id: "emoji-" + e.i,
+                                                                                               name: e.n.charAt(0).toUpperCase() + e.n.slice(1),
+                                                                                               subtitle: (e.c ?? []).map(c => ":" + c + ":").join(" "),
+                                                                                               glyph: Emoji.glyph(e),
+                                                                                               icon: "mood",
+                                                                                               image: "",
+                                                                                               run: () => Emoji.pick(e, true)
+                                                                                           })) : []
+
+    // ── Files: "/ report" searches your home with fd ─────────────────────
+    readonly property bool fileMode: !commandMode && Config.launcher.files && query.startsWith("/")
+    readonly property string fileQuery: fileMode ? query.slice(1).trim() : ""
+    property var fileResults: []
+    onFileQueryChanged: {
+        if (fileQuery.length < 2) {
+            fileResults = [];
+            return;
+        }
+        fileSoon.restart();
+    }
+    Timer {
+        id: fileSoon
+        interval: 160
+        onTriggered: {
+            if (fileFinder.running)
+                fileFinder.again = true;
+            else
+                fileFinder.go();
+        }
+    }
+    Process {
+        id: fileFinder
+        property bool again: false
+        function go() {
+            const words = root.fileQuery.split(/\s+/).filter(w => w).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+            // every word must match, in any order
+            const ands = [];
+            for (const w of words.slice(1))
+                ands.push("--and", w);
+            command = ["fd", "--hidden", "--ignore-case", "--max-results", "60", "--max-depth", "8", "--exclude", ".git", "--exclude",
+                       "node_modules", "--exclude", ".cache", "--exclude", ".local/share/Trash", "--exclude", "target", "--exclude",
+                       ".npm", "--exclude", ".cargo", "--exclude", ".rustup"].concat(ands, [words[0] ?? ".", Quickshell.env("HOME")]);
+            running = true;
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const home = Quickshell.env("HOME");
+                const q = root.fileQuery.toLowerCase();
+                root.fileResults = text.split("\n").filter(l => l).map(path => {
+                    const dir = path.endsWith("/");
+                    const clean = dir ? path.slice(0, -1) : path;
+                    const name = clean.split("/").pop();
+                    return {
+                        id: "file-" + clean,
+                        name: name,
+                        subtitle: clean.slice(0, clean.length - name.length - 1).replace(home, "~"),
+                        icon: dir ? "folder" : root.fileIcon(name),
+                        image: "",
+                        s: (name.toLowerCase().startsWith(q) ? 3 : name.toLowerCase().includes(q) ? 2 : 1) - clean.split("/").length * 0.01,
+                        run: () => Quickshell.execDetached(["xdg-open", clean])
+                    };
+                }).sort((a, b) => b.s - a.s);
+            }
+        }
+        onExited: if (again) {
+                      again = false;
+                      go();
+                  }
+    }
+    function fileIcon(n) {
+        const x = (n.split(".").pop() ?? "").toLowerCase();
+        if (/^(png|jpe?g|gif|webp|svg|bmp|avif|heic)$/.test(x))
+            return "image";
+        if (/^(mp4|mkv|webm|mov|avi)$/.test(x))
+            return "movie";
+        if (/^(mp3|flac|ogg|wav|m4a|opus)$/.test(x))
+            return "music_note";
+        if (x === "pdf")
+            return "picture_as_pdf";
+        if (/^(zip|tar|gz|xz|7z|rar|zst)$/.test(x))
+            return "folder_zip";
+        if (/^(js|ts|qml|rs|py|c|cpp|h|go|lua|nix|sh|json|toml|ya?ml|html|css)$/.test(x))
+            return "code";
+        if (/^(md|txt|docx?|odt|rtf)$/.test(x))
+            return "description";
+        return "draft";
+    }
+
+    readonly property bool listMode: commandMode || calcMode || emojiMode || fileMode
 
     readonly property bool clipMode: commandMode && /^\s*(clip|clipboard|paste)(\s|$)/i.test(query.slice(1))
     readonly property bool schemeMode: commandMode && /^\s*(scheme|schemes|theme|colou?rs?)(\s|$)/i.test(query.slice(1))
@@ -364,6 +480,44 @@ Singleton {
             run: () => Clip.openRequested()
         },
         {
+            id: "emoji",
+            plugin: "emoji",
+            name: "Emoji",
+            subtitle: "Every emoji, with skin tones (Super + .)",
+            icon: "mood",
+            run: () => Qt.callLater(() => {
+                Emoji.tab = "emoji";
+                Emoji.open = true;
+            })
+        },
+        {
+            id: "gifs",
+            plugin: "emoji",
+            name: "GIFs",
+            subtitle: "Search GIFs and copy one (Super + Shift + .)",
+            icon: "gif_box",
+            run: () => Qt.callLater(() => {
+                Emoji.tab = "gif";
+                Emoji.open = true;
+            })
+        },
+        {
+            id: "night",
+            plugin: "night",
+            name: "Night light",
+            subtitle: Night.label,
+            icon: "nightlight",
+            keep: true,
+            run: () => Night.toggle()
+        },
+        {
+            id: "display",
+            name: "Display",
+            subtitle: "Brightness, resolution, refresh rate, scale",
+            icon: "desktop_windows",
+            run: () => Bus.openSettings("screens")
+        },
+        {
             id: "notifications",
             name: "Notifications",
             subtitle: "The notification centre",
@@ -439,7 +593,13 @@ Singleton {
         if (schemeMode)
         return schemeResults;
         if (commandMode)
-        return rank(commands, c => [c.name, c.subtitle]);
+        return rank(commands.filter(c => !c.plugin || Plugins.on(c.plugin)), c => [c.name, c.subtitle]);
+        if (calcMode)
+        return calcResults;
+        if (emojiMode)
+        return emojiResults;
+        if (fileMode)
+        return fileResults;
         const pool = apps.filter(inCategory);
         if (search === "") {
             const ids = root.recent;

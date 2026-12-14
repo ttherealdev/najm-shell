@@ -22,3 +22,10 @@ singleton Sys Sys.qml
 singleton Look Look.qml
 singleton DefaultApps DefaultApps.qml
 singleton Weather Weather.qml
+singleton AppTheme AppTheme.qml
+singleton Rgb Rgb.qml
+singleton Night Night.qml
+singleton Display Display.qml
+singleton Emoji Emoji.qml
+singleton Tablet Tablet.qml
+singleton Plugins Plugins.qml

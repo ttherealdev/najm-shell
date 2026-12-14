@@ -15,46 +15,6 @@ ColumnLayout {
     Component.onCompleted: Wallpaper.wanted += 1
     Component.onDestruction: Wallpaper.wanted -= 1
 
-    readonly property var variants: [
-        {
-            key: "tonal-spot",
-            name: "Tonal spot"
-        },
-        {
-            key: "vibrant",
-            name: "Vibrant"
-        },
-        {
-            key: "expressive",
-            name: "Expressive"
-        },
-        {
-            key: "content",
-            name: "Content"
-        },
-        {
-            key: "fidelity",
-            name: "Fidelity"
-        },
-        {
-            key: "neutral",
-            name: "Neutral"
-        },
-        {
-            key: "monochrome",
-            name: "Monochrome"
-        },
-        {
-            key: "rainbow",
-            name: "Rainbow"
-        },
-        {
-            key: "fruit-salad",
-            name: "Fruit salad"
-        }
-    ]
-    readonly property var picked: Colors.candidates[Math.min(Config.colors.pick, Math.max(0, Colors.candidates.length - 1))] ?? null
-
     Group {
         title: "Wallpaper"
         SettingRow {
@@ -239,7 +199,7 @@ ColumnLayout {
                     color: Colors.surfaceContainer
                     border.width: newFolder.activeFocus ? 2 : 0
                     border.color: Colors.primary
-                    TextInput {
+                    Input {
                         id: newFolder
                         anchors {
                             left: parent.left
@@ -337,357 +297,247 @@ ColumnLayout {
     }
 
     Group {
-        title: "Colour scheme"
+        title: "Transition"
         SettingRow {
-            icon: "palette"
-            title: "Scheme"
-            subtitle: Config.colors.preset === "" ? "From the wallpaper (above)" :
-                                                    "Ready-made: the wallpaper's colours are not used. Also >scheme in the launcher"
-            Segmented {
-                value: Config.colors.preset === "" ? "wall" : "preset"
-                options: [
-                    {
-                        key: "wall",
-                        name: "Wallpaper"
-                    },
-                    {
-                        key: "preset",
-                        name: "Ready-made"
-                    }
-                ]
-                onPicked: k => Wallpaper.usePreset(k === "wall" ? "" : (Config.colors.preset || "catppuccin-mocha"), "")
+            id: trRow
+            icon: "animation"
+            title: "When the wallpaper changes"
+            subtitle: Config.wallpaper.transition === "random" ? "A different one of the 49 every time" : "Now: " + trRow.pretty(
+                                                                                                          Config.wallpaper.transition)
+            readonly property var families: [
+                {
+                    name: "Studio",
+                    list: ["photo-cutout", "slat-turn", "crop-relay", "sunlit-arcade", "paper-heart"]
+                },
+                {
+                    name: "Fade",
+                    list: ["fade", "crossfade", "fadecolor", "static-fade", "soft-warp-fade", "colour-distance", "overexposure", "chromatic-bloom",
+                        "perlin", "burn"]
+                },
+                {
+                    name: "Wipe",
+                    list: ["iris", "skwd-iris", "circle-crop", "blinds", "directional", "directional-scaled", "directional-wipe",
+                        "polka-dots-curtain", "polar-function", "crazy-parametric", "edge-transition", "randomsquares", "crosshatch",
+                        "puzzle-right"]
+                },
+                {
+                    name: "Warp",
+                    list: ["ripple", "liquid-ripple", "wave-warp", "heat-melt", "plasma-flow", "ink-splash", "inkwell-drop", "smoke",
+                        "zoom-blur-pull", "flyeye", "crosswarp", "morph", "bounce"]
+                },
+                {
+                    name: "Break up",
+                    list: ["glitch", "skwd-glitch", "glitch-displace", "parametric-glitch", "pixelate", "pixelfade-wave", "voronoi-shatter",
+                        "mosaic-tumble"]
+                }
+            ]
+            readonly property var ownSet: ["fade", "ripple", "burn", "glitch", "iris", "blinds"]
+            function pretty(k) {
+                const t = k.replace(/^skwd-/, "").split("-").map(w => w[0].toUpperCase() + w.slice(1)).join(" ");
+                return k.startsWith("skwd-") ? t + " II" : t;
             }
-        }
-        Flow {
-            Layout.fillWidth: true
-            visible: Config.colors.preset !== ""
-            spacing: 10
-            Repeater {
-                model: Wallpaper.presets
-                delegate: Rectangle {
-                    id: chip
-                    required property var modelData
-                    readonly property bool on: Config.colors.preset === modelData.key
-                    width: 170
-                    height: 64
-                    radius: 18
-                    color: on ? Colors.secondaryContainer : Colors.surfaceContainerHigh
-                    border.width: on ? 2 : 0
-                    border.color: Colors.primary
+            extra: Column {
+                width: parent ? parent.width : 400
+                spacing: 12
+                Rectangle {
+                    readonly property bool on: Config.wallpaper.transition === "random"
+                    width: rRow.implicitWidth + 28
+                    height: 40
+                    radius: on ? 12 : 20
+                    color: on ? Colors.primary : rMouse.containsMouse ? Colors.surfaceContainerHighest : Colors.surfaceContainer
                     Row {
-                        anchors {
-                            left: parent.left
-                            leftMargin: 12
-                            verticalCenter: parent.verticalCenter
-                        }
-                        spacing: 10
-                        Row {
+                        id: rRow
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Icon {
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: -6
-                            Repeater {
-                                model: chip.modelData.preview
-                                Rectangle {
-                                    width: 18
-                                    height: 18
-                                    radius: 9
-                                    color: modelData
-                                    border.width: 1
-                                    border.color: Qt.alpha(Colors.outline, 0.5)
-                                }
-                            }
+                            name: "shuffle"
+                            font.pixelSize: 18
+                            color: parent.parent.on ? Colors.textOnPrimary : Colors.textOnSurface
                         }
                         Txt {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 90
-                            elide: Text.ElideRight
-                            text: chip.modelData.name
+                            text: "Random · all 49"
+                            font.weight: Font.Bold
+                            color: parent.parent.on ? Colors.textOnPrimary : Colors.textOnSurface
+                        }
+                    }
+                    MouseArea {
+                        id: rMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Config.wallpaper.transition = "random"
+                    }
+                }
+                Repeater {
+                    model: trRow.families
+                    Column {
+                        id: fam
+                        required property var modelData
+                        width: parent.width
+                        spacing: 6
+                        Txt {
+                            text: fam.modelData.name
+                            font.pixelSize: Theme.font.small
                             font.weight: Font.DemiBold
+                            color: Colors.textOnSurfaceVariant
                         }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: Wallpaper.usePreset(chip.modelData.key, "")
-                    }
-                }
-            }
-        }
-        Txt {
-            visible: Config.colors.preset !== ""
-            text: "Accent"
-            color: Colors.textOnSurfaceVariant
-            font.pixelSize: Theme.font.small
-        }
-        Flow {
-            Layout.fillWidth: true
-            visible: Config.colors.preset !== ""
-            spacing: 8
-            Repeater {
-                model: (Wallpaper.presets.find(p => p.key === Config.colors.preset)?.accents) ?? []
-                delegate: Rectangle {
-                    required property var modelData
-                    required property int index
-                    readonly property bool on: (Config.colors.accent || "") === modelData.name || (Config.colors.accent === "" && index
-                                                                                                   === 0)
-                    width: 34
-                    height: 34
-                    radius: 17
-                    color: modelData.color
-                    border.width: on ? 3 : 0
-                    border.color: Colors.textOnSurface
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: Config.colors.accent = parent.modelData.name
-                    }
-                }
-            }
-        }
-    }
-
-    Group {
-        title: "Colours"
-        SettingRow {
-            icon: "palette"
-            title: "Colours from the wallpaper"
-            subtitle: "Off: a fixed violet scheme"
-            clickable: true
-            onClicked: Config.colors.fromWallpaper = !Config.colors.fromWallpaper
-            Switch {
-                checked: Config.colors.fromWallpaper
-                onToggled: Config.colors.fromWallpaper = !Config.colors.fromWallpaper
-            }
-        }
-        SettingRow {
-            icon: "auto_awesome"
-            title: "How the colour is chosen"
-            subtitle: Config.colors.strategy === "vivid" ? "Vivid: the most colourful part, everywhere" : Config.colors.strategy
-                                                           === "dominant" ? "Dominant: what covers the most of the picture" :
-                                                                            "Auto: a black & white picture keeps neutral containers, its colour only as accent"
-                                                                            + (Colors.scheme?.neutralBase ? " (this one)" : "")
-            Segmented {
-                value: Config.colors.strategy
-                options: [
-                    {
-                        key: "auto",
-                        name: "Auto"
-                    },
-                    {
-                        key: "vivid",
-                        name: "Vivid"
-                    },
-                    {
-                        key: "dominant",
-                        name: "Dominant"
-                    }
-                ]
-                onPicked: k => Config.colors.strategy = k
-            }
-        }
-        SettingRow {
-            icon: "contrast"
-            title: "Dark or light"
-            subtitle: Config.colors.mode === "auto" ? "Auto: from how bright the wallpaper is (now " + (Colors.isDark ? "dark" : "light")
-                                                      + ")" : "Always " + Config.colors.mode
-            Segmented {
-                value: Config.colors.mode
-                options: [
-                    {
-                        key: "auto",
-                        name: "Auto",
-                        icon: "brightness_auto"
-                    },
-                    {
-                        key: "dark",
-                        name: "Dark",
-                        icon: "dark_mode"
-                    },
-                    {
-                        key: "light",
-                        name: "Light",
-                        icon: "light_mode"
-                    }
-                ]
-                onPicked: k => Config.colors.mode = k
-            }
-        }
-        SettingRow {
-            enabled: Config.colors.fromWallpaper && Colors.candidates.length > 0
-            icon: "colorize"
-            title: "Wallpaper colour"
-            subtitle: Colors.grey ? "This wallpaper is grey: a monochrome scheme" :
-                                    "The colours it is made of, most fitting first. Pick the one to build on"
-            extra: Flow {
-                width: parent ? parent.width : 400
-                spacing: 10
-                Repeater {
-                    model: Colors.candidates
-                    Item {
-                        id: cand
-                        required property var modelData
-                        required property int index
-                        readonly property bool on: !Config.colors.source && Config.colors.pick === index
-                        width: 76
-                        height: 92
-                        MaterialShape {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: 56
-                            height: 56
-                            implicitSize: 56
-                            shape: cand.on ? MaterialShape.Cookie9Sided : MaterialShape.Circle
-                            color: cand.modelData.previews?.[Config.colors.variant]?.[0] ?? cand.modelData.color
-                            scale: candMouse.pressed ? 0.9 : cand.on ? 1.08 : 1
-                            animationDuration: Theme.anim.island
-                            animationEasing.type: Easing.OutBack
-                            Behavior on scale {
-                                Anim {
-                                    type: "island"
-                                }
-                            }
-                            Icon {
-                                anchors.centerIn: parent
-                                visible: cand.on
-                                name: "check"
-                                fill: 1
-                                font.pixelSize: 22
-                                color: "white"
-                            }
-                        }
-                        Txt {
-                            anchors {
-                                horizontalCenter: parent.horizontalCenter
-                                bottom: parent.bottom
-                            }
-                            text: cand.modelData.share + "%"
-                            font.pixelSize: Theme.font.small
-                            font.weight: cand.on ? Font.Bold : Font.Normal
-                            color: cand.on ? Colors.primary : Colors.textOnSurfaceVariant
-                        }
-                        MouseArea {
-                            id: candMouse
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                Config.colors.source = "";
-                                Config.colors.pick = cand.index;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        SettingRow {
-            icon: "style"
-            title: "Variant"
-            subtitle: "How the colour is spread over the shell"
-            extra: Flow {
-                width: parent ? parent.width : 400
-                spacing: 8
-                Repeater {
-                    model: page.variants
-                    Rectangle {
-                        id: varCard
-                        required property var modelData
-                        readonly property bool on: Config.colors.variant === modelData.key
-                        readonly property var swatch: page.picked?.previews?.[modelData.key] ?? []
-                        width: 128
-                        height: 74
-                        radius: on ? 14 : 20
-                        color: on ? Colors.secondaryContainer : varMouse.containsMouse ? Colors.surfaceContainerHighest :
-                                                                                         Colors.surfaceContainer
-
-                        border.width: on ? 2 : 0
-                        border.color: Colors.primary
-                        scale: varMouse.pressed ? 0.95 : 1
-                        Behavior on radius {
-                            Anim {
-                                type: "island"
-                            }
-                        }
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: Theme.anim.fast
-                            }
-                        }
-                        Behavior on scale {
-                            Anim {
-                                type: "fast"
-                            }
-                        }
-                        Row {
-                            anchors {
-                                horizontalCenter: parent.horizontalCenter
-                                top: parent.top
-                                topMargin: 12
-                            }
-                            spacing: 4
+                        Flow {
+                            width: parent.width
+                            spacing: 6
                             Repeater {
-                                model: varCard.swatch
+                                model: fam.modelData.list
                                 Rectangle {
+                                    id: tchip
                                     required property var modelData
-                                    width: 22
-                                    height: 22
-                                    radius: 11
-                                    color: modelData
-                                    border.width: 1
-                                    border.color: Qt.alpha(Colors.outline, 0.4)
+                                    readonly property bool on: Config.wallpaper.transition === modelData
+                                    width: tLbl.implicitWidth + (star.visible ? 40 : 24)
+                                    height: 34
+                                    radius: on ? 10 : 17
+                                    color: on ? Colors.primary : tMouse.containsMouse ? Colors.surfaceContainerHighest : Colors.surfaceContainer
+                                    Behavior on radius {
+                                        Anim {
+                                            type: "fast"
+                                        }
+                                    }
+                                    Icon {
+                                        id: star
+                                        visible: trRow.ownSet.includes(tchip.modelData)
+                                        x: 10
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        name: "star"
+                                        fill: 1
+                                        font.pixelSize: 13
+                                        color: tchip.on ? Colors.textOnPrimary : Colors.primary
+                                    }
+                                    Txt {
+                                        id: tLbl
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        x: star.visible ? 28 : 12
+                                        text: trRow.pretty(tchip.modelData)
+                                        font.pixelSize: Theme.font.small
+                                        font.weight: tchip.on ? Font.Bold : Font.Medium
+                                        color: tchip.on ? Colors.textOnPrimary : Colors.textOnSurface
+                                    }
+                                    MouseArea {
+                                        id: tMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: Config.wallpaper.transition = tchip.modelData
+                                    }
                                 }
                             }
                         }
-                        Txt {
-                            anchors {
-                                horizontalCenter: parent.horizontalCenter
-                                bottom: parent.bottom
-                                bottomMargin: 10
-                            }
-                            text: varCard.modelData.name
-                            font.pixelSize: Theme.font.small
-                            font.weight: varCard.on ? Font.Bold : Font.Medium
-                            color: varCard.on ? Colors.textOnSecondaryContainer : Colors.textOnSurface
-                        }
-                        MouseArea {
-                            id: varMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Config.colors.variant = varCard.modelData.key
-                        }
                     }
+                }
+                Txt {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: "★ najm's own, using your accent colour and starting where you picked. The rest are ported from skwd-wall / skwd-paper (MIT)."
+                    font.pixelSize: Theme.font.small
+                    color: Colors.textOnSurfaceVariant
                 }
             }
         }
         SliderSetting {
-            icon: "tonality"
-            title: "Contrast"
-            subtitle: "More apart or closer together, keeping text readable"
-            from: -1
-            to: 1
+            visible: Config.wallpaper.transition !== "fade"
+            icon: "timer"
+            title: "Length"
+            subtitle: "How long the change takes"
+            from: 0.4
+            to: 3
             step: 0.1
-            shownScale: 100
-            unit: "%"
-            value: Config.colors.contrast
-            onMoved: v => Config.colors.contrast = v
+            decimals: 1
+            unit: " s"
+            resetTo: 1.6
+            value: Config.wallpaper.transitionMs / 1000
+            onMoved: v => Config.wallpaper.transitionMs = Math.round(v * 1000)
             onDraggingChanged: if (page.host)
                                    page.host.dragging = dragging
+        }
+        SettingRow {
+            icon: "dashboard"
+            title: "Picker layout"
+            subtitle: "How Super+W lays out your wallpapers"
+            Segmented {
+                value: Config.wallpaper.pickerLayout
+                options: [
+                    {
+                        key: "editorial",
+                        name: "Editorial"
+                    },
+                    {
+                        key: "uniform",
+                        name: "Grid"
+                    },
+                    {
+                        key: "brick",
+                        name: "Brick"
+                    }
+                ]
+                onPicked: k => Config.wallpaper.pickerLayout = k
+            }
         }
     }
 
     Group {
-        title: "Your apps"
-        note: "najm setup terminal · najm setup nvim put najm's configs in place"
+        title: "Change by itself"
+        SettingRow {
+            icon: "autorenew"
+            title: "New wallpaper every"
+            subtitle: Config.wallpaper.rotate > 0 ? "From your folders" + (Config.wallpaper.shuffle ? ", in random order" : ", in order")
+                                                    + (GameMode.enabled ? " (paused in game mode)" : "") : "Off: the wallpaper stays"
+            Segmented {
+                value: String(Config.wallpaper.rotate)
+                options: [
+                    {
+                        key: "0",
+                        name: "Off"
+                    },
+                    {
+                        key: "15",
+                        name: "15 min"
+                    },
+                    {
+                        key: "30",
+                        name: "30 min"
+                    },
+                    {
+                        key: "60",
+                        name: "1 h"
+                    },
+                    {
+                        key: "180",
+                        name: "3 h"
+                    }
+                ]
+                onPicked: k => Config.wallpaper.rotate = Number(k)
+            }
+        }
         ToggleRow {
-            icon: "palette"
-            title: "Apps follow the colours"
-            subtitle: "Kitty, Zed, Neovim, GTK apps and browsers (dark / light), Zen (on its next start)"
-            checked: Config.colors.apps
-            onToggled: Config.colors.apps = !Config.colors.apps
+            visible: Config.wallpaper.rotate > 0
+            icon: "shuffle"
+            title: "Random order"
+            subtitle: "Off: one after another, by name"
+            checked: Config.wallpaper.shuffle
+            onToggled: Config.wallpaper.shuffle = !Config.wallpaper.shuffle
         }
         SettingRow {
-            icon: "refresh"
-            title: "Apply now"
-            subtitle: "Write the current colours out again"
+            icon: "palette"
+            title: "Colours"
+            subtitle: Config.colors.perWall ? "Each wallpaper keeps its own colours" + (Wallpaper.remembered > 0 ? " (" + Wallpaper.remembered
+                                                                                                                  + " remembered)" : "") :
+                                              "One set of colours for every wallpaper"
             clickable: true
-            onClicked: Wallpaper.themeApps()
+            onClicked: if (page.host)
+                           page.host.openSub(page.host.pages.findIndex(p => p.key === "colours"))
+            Icon {
+                name: "chevron_right"
+                font.pixelSize: 22
+                color: Colors.textOnSurfaceVariant
+            }
         }
     }
 }
