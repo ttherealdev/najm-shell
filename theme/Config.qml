@@ -567,6 +567,27 @@ Singleton {
             }
         }
     }
+    IpcHandler {
+        target: "config"
+        function get(key: string): string {
+            const [section, name] = key.split(".");
+            const v = name ? data[section]?.[name] : data[section];
+            return v === undefined ? "" : JSON.stringify(v);
+        }
+        function set(key: string, value: string): string {
+            const [section, name] = key.split(".");
+            if (!name || !data[section] || data[section][name] === undefined)
+                return "unknown setting: " + key;
+            let v;
+            try {
+                v = JSON.parse(value);
+            } catch (e) {
+                v = value;
+            }
+            data[section][name] = v;
+            return "ok";
+        }
+    }
     Timer {
         id: saveSoon
         interval: 250

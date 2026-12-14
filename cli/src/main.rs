@@ -2,6 +2,7 @@ mod apps;
 mod capture;
 mod cli;
 mod color;
+mod config;
 mod db;
 mod doctor;
 mod fuzzy;
@@ -20,7 +21,7 @@ mod weather;
 
 use anyhow::Result;
 use clap::Parser;
-use cli::{AppsCmd, ClipCmd, HyprCmd, KeyboardCmd, NotifCmd, RgbCmd, SysCmd, ThemeCmd};
+use cli::{AppsCmd, ClipCmd, ConfigCmd, HyprCmd, KeyboardCmd, NotifCmd, RgbCmd, SysCmd, ThemeCmd};
 use cli::{Cli, Cmd, DbCmd, RecCmd, ShotCmd, ShotFlags, WallCmd};
 
 fn shot_opts(f: &ShotFlags) -> capture::ShotOpts {
@@ -60,6 +61,11 @@ fn main() -> Result<()> {
         Cmd::Setup { what } => setup::run(&what),
         Cmd::Monitor => shell::ipc("monitor", "toggle", &[]),
         Cmd::Doctor => doctor::run_doctor(),
+        Cmd::Config { cmd } => match cmd {
+            ConfigCmd::Get { key } => config::get(key),
+            ConfigCmd::Set { key, value } => config::set(&key, &value),
+            ConfigCmd::Path => config::path(),
+        },
         Cmd::Gif { how, url, id, mp4, title } => gif::run(&how, &url, id, mp4, title),
         Cmd::Weather { refresh, guess } => {
             if guess {

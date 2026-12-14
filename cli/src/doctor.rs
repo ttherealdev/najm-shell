@@ -95,7 +95,7 @@ pub fn run_doctor() -> Result<()> {
     }
 
     head("Programs");
-    let tools: [(&str, &str, bool); 16] = [
+    let tools: [(&str, &str, bool); 17] = [
         ("hyprctl", "talking to Hyprland", true),
         ("git", "installing and updating najm", true),
         ("grim", "screenshots", false),
@@ -112,6 +112,7 @@ pub fn run_doctor() -> Result<()> {
         ("dconf", "GTK dark/light and the cursor", false),
         ("curl", "the weather", false),
         ("fastfetch", "the terminal greeting", false),
+        ("fd", "file search in the launcher (/ name)", false),
     ];
     let mut missing = 0;
     for (cmd, what, required) in tools {
@@ -135,12 +136,42 @@ pub fn run_doctor() -> Result<()> {
         ("Inter", "the shell's text", "inter"),
         ("Material Symbols Rounded", "every icon", "material symbols rounded"),
         ("a Nerd Font", "terminal icons and the prompt", "nerd font"),
+        ("Noto Color Emoji", "colour emoji", "noto color emoji"),
     ] {
         if fonts.contains(needle) {
             t.ok(&format!("{name} ({what})"));
         } else {
             t.warn(&format!("{name} isn't installed: {what} will look wrong"), &install_hint(&name.to_lowercase().replace(' ', "-")));
         }
+    }
+
+    head("Plugins");
+    let cfg: serde_json::Value = std::fs::read_to_string(home().join(".config/najm/config.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    let on = |k: &str, default: bool| cfg["plugins"][k].as_bool().unwrap_or(default);
+    let plugins: [(&str, &str, bool, &[&str]); 4] = [
+        ("emoji", "Emoji & GIFs", true, &["wl-copy", "ffmpeg"]),
+        ("night", "Night light", true, &["hyprsunset"]),
+        ("tablet", "Tablet as a screen", false, &["sunshine"]),
+        ("rgb", "RGB lighting", false, &["openrgb"]),
+    ];
+    let mut any = false;
+    for (key, name, default, bins) in plugins {
+        if !on(key, default) {
+            continue;
+        }
+        any = true;
+        let gone: Vec<&str> = bins.iter().copied().filter(|b| !have(b)).collect();
+        if gone.is_empty() {
+            t.ok(name);
+        } else {
+            t.warn(&format!("{name} is on but {} is missing", gone.join(", ")), &install_hint(gone[0]));
+        }
+    }
+    if !any {
+        t.ok("no plugins on (Settings › Plugins)");
     }
 
     head("Hyprland config");

@@ -53,6 +53,11 @@ pub enum Cmd {
     Monitor,
     #[command(about = "Check your setup: programs, fonts, Hyprland, config, crashes, with a fix for each problem")]
     Doctor,
+    #[command(about = "Read or change a setting: najm config get plugins.tablet · najm config set plugins.tablet true")]
+    Config {
+        #[command(subcommand)]
+        cmd: ConfigCmd,
+    },
     #[command(about = "A GIF from the picker, as: gif, mp4, sticker (WhatsApp), still (static sticker), tg (Telegram video sticker), save")]
     Gif {
         how: String,
@@ -507,4 +512,14 @@ impl Variant {
             Variant::FruitSalad => "fruit-salad",
         }
     }
+}
+
+#[derive(Subcommand)]
+pub enum ConfigCmd {
+    #[command(about = "Print a section, a key, or everything (JSON)")]
+    Get { key: Option<String> },
+    #[command(about = "Set section.key to a value (JSON, or plain text)")]
+    Set { key: String, value: String },
+    #[command(about = "Where config.json is")]
+    Path,
 }

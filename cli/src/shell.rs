@@ -8,7 +8,7 @@ pub fn ipc(target: &str, function: &str, args: &[String]) -> Result<()> {
     std::process::exit(status.code().unwrap_or(1))
 }
 
-fn running() -> bool {
+pub fn running() -> bool {
     Command::new("qs")
         .arg("-c")
         .arg(shell_dir())
