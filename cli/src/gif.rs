@@ -1,14 +1,4 @@
-// GIFs from the emoji picker: download once, turn into what the chat app wants, put the file on the clipboard.
-//
-//   gif      the .gif itself
-//   mp4      a small video (lighter than a GIF; apps play it like one)
-//   sticker  WhatsApp animated sticker: 512×512 WebP, transparent edges, under 500 KB
-//   still    WhatsApp static sticker: 512×512 WebP, under 100 KB
-//   tg       Telegram video sticker: 512 px VP9 WebM, 3 s at most, under 256 KB (for @Stickers)
-//   save     keep the GIF in ~/Pictures/GIFs (nothing copied)
-//
-// Files go on the clipboard as a file (text/uri-list), the way a file manager copies them,
-// so pasting sends the file itself and not a link.
+// Files go on the clipboard as text/uri-list, so pasting sends the file and not a link.
 
 use anyhow::{bail, Context, Result};
 use std::fs;
@@ -76,11 +66,9 @@ fn size(p: &Path) -> u64 {
     p.metadata().map(|m| m.len()).unwrap_or(u64::MAX)
 }
 
-// Fit inside 512×512 on a transparent square
 const SQUARE: &str = "scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000";
 
 fn sticker(src: &Path, out: &Path) -> Result<()> {
-    // Try good quality first, then trade frames and quality until it fits WhatsApp's 500 KB
     for (fps, q, secs) in [(20, 70, 8), (15, 60, 8), (12, 50, 7), (10, 40, 6), (8, 30, 5)] {
         let vf = format!("fps={fps},{SQUARE},format=yuva420p");
         ffmpeg(&[
@@ -109,7 +97,6 @@ fn still(src: &Path, out: &Path) -> Result<()> {
 }
 
 fn telegram(src: &Path, out: &Path) -> Result<()> {
-    // One side exactly 512, the other at most 512; VP9 with alpha; ≤ 3 s; ≤ 256 KB
     let vf = "fps=30,scale='if(gt(iw,ih),512,-2)':'if(gt(iw,ih),-2,512)':flags=lanczos,format=yuva420p";
     for br in ["600k", "400k", "250k", "150k"] {
         ffmpeg(&[

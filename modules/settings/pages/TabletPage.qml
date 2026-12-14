@@ -19,7 +19,6 @@ ColumnLayout {
 
     readonly property var main: Display.monitors.find(m => m.name !== Tablet.output) ?? null
 
-    // ── The two screens, side by side ─────────────────────────────────
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: 210

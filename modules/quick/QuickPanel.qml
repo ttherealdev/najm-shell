@@ -345,7 +345,6 @@ Item {
             }
         }
 
-        // Sound lives in its own panel (the speaker in the bar); here: the screen
         Level {
             Layout.fillWidth: true
             readonly property string out: Display.focused

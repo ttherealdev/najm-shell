@@ -21,7 +21,6 @@ FloatingWindow {
                           dismissed()
 
     property string startPage: ""
-    // Pages of plugins that are off are left out (Settings › Plugins)
     readonly property var pages: Pages.all().filter(p => !p.plugin || Plugins.on(p.plugin))
     onPagesChanged: {
         const i = pages.findIndex(p => p.key === Bus.lastSettingsPage);
@@ -223,7 +222,6 @@ FloatingWindow {
         anchors.fill: parent
         focus: true
 
-        // Clicking away from a text box ends the edit, keeping what was typed
         TapHandler {
             gesturePolicy: TapHandler.DragThreshold
             onPressedChanged: {

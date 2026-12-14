@@ -5,14 +5,10 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import "../theme"
 
-// Screens: brightness and modes.
-// Brightness goes to the best thing each screen has: a laptop backlight (brightnessctl), a monitor's own
-// brightness over DDC/CI (ddcutil), or else software dimming through hyprsunset (Night.gamma).
 Singleton {
     id: root
     readonly property var cfg: Config.display
 
-    // ── Monitors, from hyprctl ────────────────────────────────────────────
     property var monitors: []
     readonly property string focused: Hyprland.focusedMonitor?.name ?? (monitors[0]?.name ?? "")
     function refresh() {
@@ -33,7 +29,6 @@ Singleton {
         }
     }
     function modesOf(m) {
-        // "1920x1080@60.00Hz" -> { w, h, hz }, without duplicates, biggest first
         const seen = {}, out = [];
         for (const s of m.availableModes ?? []) {
             const r = /^(\d+)x(\d+)@([\d.]+)Hz$/.exec(s);
@@ -71,10 +66,9 @@ Singleton {
         probe();
     }
 
-    // ── What can change brightness, per output ─────────────────────────────
-    property var backlight: ""          // brightnessctl device of the built-in panel, if any
+    property var backlight: ""
     property real backlightMax: 1
-    property var ddc: ({})              // output -> i2c bus number
+    property var ddc: ({})
     property bool hasDdcutil: false
     property bool probing: false
     function probe() {
@@ -90,7 +84,6 @@ Singleton {
     }
     Process {
         id: prober
-        // section 1: backlight from brightnessctl; section 2: ddcutil's detect, if it's installed
         command: ["sh", "-c", "brightnessctl -l -m -c backlight 2>/dev/null; printf '\\036'; command -v ddcutil >/dev/null && { echo HAVE; ddcutil detect --brief 2>/dev/null; }"]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -125,7 +118,6 @@ Singleton {
             }
         }
     }
-    // The built-in panel is the eDP/LVDS/DSI output
     readonly property string internal: monitors.find(m => /^(eDP|LVDS|DSI)/.test(m.name))?.name ?? ""
 
     function methodOf(output) {
@@ -144,7 +136,6 @@ Singleton {
         return m === "backlight" ? "Backlight" : m === "ddc" ? "Monitor (DDC/CI)" : "Software dimming";
     }
 
-    // ── Brightness levels, 0..1 ──────────────────────────────────────────
     property var levels: ({})
     function level(output) {
         const v = levels[output];
@@ -220,7 +211,6 @@ Singleton {
         const p = Qt.createQmlObject('import Quickshell.Io; Process { stdout: StdioCollector {} }', root);
         p.command = ["ddcutil", "--bus", String(ddc[output]), "--terse", "getvcp", "10"];
         p.exited.connect(() => {
-                             // "VCP 10 C 50 100"
                              const r = /VCP 10 C (\d+) (\d+)/.exec(p.stdout.text);
                              if (r)
                                  root.levels = Object.assign({}, root.levels, {
@@ -231,7 +221,6 @@ Singleton {
         p.running = true;
     }
 
-    // ── Modes: resolution, refresh, scale, rotation, VRR, position ─────────
     // Saved in ~/.config/najm/monitors.json, which hypr/najm/conf/monitors.lua reads at start.
     property var saved: ({})
     FileView {
@@ -267,8 +256,7 @@ Singleton {
         return `hl.monitor({ ${parts.join(", ")} })`;
     }
 
-    // A change waits for a yes; without one it goes back after `pendingFor` seconds
-    property var pending: null       // { output, old, now }
+    property var pending: null
     property int countdown: 0
     readonly property int pendingFor: 15
     function configure(output, change) {

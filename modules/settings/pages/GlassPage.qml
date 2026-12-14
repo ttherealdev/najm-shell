@@ -23,7 +23,6 @@ ColumnLayout {
     property bool fine: false
     readonly property bool frosted: c.blur && c.shellBlur
 
-    // ── Preview: a bar island and a window over your wallpaper ─────────────
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: 220
@@ -45,7 +44,6 @@ ColumnLayout {
             anchors.fill: parent
             source: wall
         }
-        // Blurred copy, shown only inside the shapes
         MultiEffect {
             anchors.fill: parent
             source: wall
@@ -81,7 +79,6 @@ ColumnLayout {
                 visible: page.c.activeOpacity < 1
             }
         }
-        // The shell's glass
         Rectangle {
             id: bar
             x: 24
@@ -115,7 +112,6 @@ ColumnLayout {
                 font.weight: Font.DemiBold
             }
         }
-        // A window
         Rectangle {
             id: win
             x: parent.width * 0.3

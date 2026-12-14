@@ -28,7 +28,6 @@ ColumnLayout {
             page.host.dragging = d;
     }
 
-    // ── Your screens, to scale ─────────────────────────────────────────
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: 190
@@ -83,7 +82,6 @@ ColumnLayout {
                     color: on ? Colors.primaryContainer : Colors.surfaceContainerHigh
                     border.width: on ? 2 : 0
                     border.color: Colors.primary
-                    // Brightness and night light, roughly as they look
                     Rectangle {
                         anchors.fill: parent
                         radius: parent.radius
@@ -130,7 +128,6 @@ ColumnLayout {
         }
     }
 
-    // Waiting for a yes after a change
     Rectangle {
         visible: Display.pending !== null
         Layout.fillWidth: true

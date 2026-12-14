@@ -156,10 +156,8 @@ ${cfg.blurXray}, popups = ${cfg.blurPopups} },
         onTriggered: if (root.cfg.managed && !GameMode.enabled)
                          Hypr.configure(root.lua, "")
     }
-    // The bar, frame and panels share the quickshell:shell layer
     readonly property string layerLua: `hl.layer_rule({ match = { namespace = "^quickshell:shell$" }, blur = ${cfg.shellBlur}, xray = ${cfg.shellXray
                                        }, ignore_alpha = ${f(Math.max(0, Math.min(0.9, cfg.shellIgnoreAlpha)), 2)} })`
-    // Blur only shows through glass: switching it on at 100 % opacity makes the shell a little see-through
     function shellBlur(on) {
         cfg.shellBlur = on;
         if (on && Config.frame.opacity > 0.97)

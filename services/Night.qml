@@ -4,15 +4,11 @@ import Quickshell
 import Quickshell.Io
 import "../theme"
 
-// Night light and software dimming, both through hyprsunset's colour matrix.
-// najm runs its own `hyprsunset -i` only while something needs it, and drives it with `hyprctl hyprsunset ...`.
 Singleton {
     id: root
     readonly property var cfg: Config.night
 
-    // Software brightness for screens without hardware control (set by Display), 0.2..1
     property real gamma: 1
-    // While a settings slider is held, show the chosen warmth right away
     property bool preview: false
     // "Off until tomorrow" style overrides: -1 none, 0 forced off, 1 forced on; cleared at the next schedule edge
     property int force: -1
@@ -44,7 +40,6 @@ Singleton {
         onTriggered: root.tick()
     }
 
-    // 0 by day, 1 at night, easing in and out over `fade` minutes at the edges
     readonly property real scheduled: {
         if (cfg.schedule === "always")
             return 1;
@@ -75,7 +70,6 @@ Singleton {
         return "From " + hhmm(startMin);
     }
 
-    // One switch for the quick panel: flips what's happening right now
     function toggle() {
         if (!cfg.enabled) {
             cfg.enabled = true;
@@ -86,7 +80,6 @@ Singleton {
             force = nightNow || cfg.schedule === "always" ? -1 : 1;
     }
 
-    // hyprsunset runs only while it changes something
     readonly property bool needed: amount > 0 || gamma < 0.995
     property bool up: false
     Process {

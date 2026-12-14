@@ -258,11 +258,9 @@ ShellRoot {
         Scope {
             id: perScreen
             required property var modelData
-            // Panels and pop-ups go to one screen: the one holding a panel, else the focused one
             readonly property string name: modelData.name
             readonly property string target: {
                 const names = Quickshell.screens.map(x => x.name);
-                // a held screen that's gone (tablet switched off) no longer counts
                 const held = names.includes(Bus.screen) ? Bus.screen : "";
                 return held || (names.includes(Hypr.focusedOutput) ? Hypr.focusedOutput : (names[0] ?? ""));
             }
@@ -293,7 +291,6 @@ ShellRoot {
 
                 readonly property bool typing: surface.launcher.shown || (surface.quick.shown && (surface.quick.page === "wall" || surface.quick.page === "calendar"))
                                                || surface.sheet.shown || surface.clipBoard.shown || surface.emoji.shown
-                // While a panel is open here, this screen keeps shortcuts and pop-ups
                 readonly property bool holding: surface.launcher.shown || surface.quick.shown || surface.sheet.shown || surface.winMenu.shown
                                                 || surface.clipBoard.shown || surface.emoji.shown
                 onHoldingChanged: {
@@ -358,7 +355,6 @@ ShellRoot {
                     anchors.fill: parent
 
                     here: perScreen.here
-                    // Each bar shows its own screen's workspace
                     bar.workspace: Hyprland.monitors.values.find(m => m.name === perScreen.name)?.activeWorkspace?.id ?? Hypr.focusedId
                     bar.occupied: Hypr.occupied
                     bar.appName: Hypr.appName

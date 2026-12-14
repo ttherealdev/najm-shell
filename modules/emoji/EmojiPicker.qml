@@ -7,7 +7,6 @@ import "../../components"
 import "../../services"
 import "../../theme"
 
-// Super + . : every emoji, with skin tones and recents, and a GIF search. Rises from the bottom like the clipboard.
 Item {
     id: root
 
@@ -77,7 +76,6 @@ Item {
                 }
                 spacing: 12
 
-                // ── Search · Emoji/GIFs · skin tone ──────────────────────
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
@@ -137,7 +135,6 @@ Item {
                         }
                     }
 
-                    // Emoji | GIFs
                     Rectangle {
                         implicitWidth: tabs.implicitWidth + 8
                         implicitHeight: 46
@@ -193,7 +190,6 @@ Item {
                         }
                     }
 
-                    // Skin tone: default + five
                     Rectangle {
                         visible: !root.gif
                         implicitWidth: tones.implicitWidth + 12
@@ -242,14 +238,12 @@ Item {
                     }
                 }
 
-                // ── Emoji: category rail · grid · preview ──────────────────
                 RowLayout {
                     visible: !root.gif
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     spacing: 12
 
-                    // Categories
                     Rectangle {
                         Layout.fillHeight: true
                         implicitWidth: 52
@@ -305,7 +299,6 @@ Item {
                         }
                     }
 
-                    // Grid
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -323,7 +316,6 @@ Item {
                             cacheBuffer: 600
                             boundsBehavior: Flickable.StopAtBounds
                             readonly property real cell: width / Emoji.columns
-                            // The section at the top, for the rail
                             readonly property string atKey: {
                                 const i = indexAt(10, contentY + 12);
                                 return i >= 0 ? (Emoji.rows[i]?.key ?? "") : (Emoji.rows[0]?.key ?? "");
@@ -420,7 +412,6 @@ Item {
                         }
                     }
 
-                    // Preview
                     Rectangle {
                         id: prev
                         Layout.fillHeight: true
@@ -461,7 +452,6 @@ Item {
                                 font.pixelSize: Theme.font.small
                                 color: Colors.textOnSurfaceVariant
                             }
-                            // The five tones of this one, to pick straight away
                             Row {
                                 Layout.alignment: Qt.AlignHCenter
                                 visible: !!prev.e?.s
@@ -511,13 +501,11 @@ Item {
                     }
                 }
 
-                // ── GIFs ──────────────────────────────────────────────
                 Item {
                     visible: root.gif
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
-                    // No key yet
                     ColumnLayout {
                         visible: !Emoji.gifReady
                         anchors.centerIn: parent
@@ -573,7 +561,6 @@ Item {
                         }
                     }
 
-                    // Masonry: each GIF drops into the shortest column
                     Flickable {
                         id: gifs
                         visible: Emoji.gifReady
@@ -679,7 +666,6 @@ Item {
                                     border.width: gcell.on ? 3 : 0
                                     border.color: Colors.primary
                                 }
-                                // Making it / done
                                 Rectangle {
                                     readonly property bool busy: Emoji.gifBusy === String(gcell.modelData.id)
                                     readonly property bool done: Emoji.gifDone === String(gcell.modelData.id)
@@ -728,7 +714,6 @@ Item {
                                             Emoji.gifPick(gcell.modelData, m.modifiers & Qt.ShiftModifier);
                                     }
                                 }
-                                // More ways to copy it
                                 Rectangle {
                                     anchors {
                                         top: parent.top
@@ -774,7 +759,6 @@ Item {
                                                                                                                          + Emoji.query + "”"
                         color: Emoji.gifError !== "" ? Colors.error : Colors.textOnSurfaceVariant
                     }
-                    // Footer: what's happening, or what Enter does
                     Rectangle {
                         visible: Emoji.gifReady && (Emoji.gifs.length > 0 || Emoji.gifStatus !== "")
                         anchors {
@@ -807,7 +791,6 @@ Item {
                         }
                     }
 
-                    // The menu: every way to copy the GIF
                     MouseArea {
                         anchors.fill: parent
                         visible: root.menuFor >= 0
@@ -915,7 +898,6 @@ Item {
         }
     }
 
-    // GIF menu
     property int menuFor: -1
     property int menuIndex: 0
     onShownChanged: menuFor = -1
@@ -940,7 +922,6 @@ Item {
         }
     }
 
-    // Keys from the search box
     function key(e) {
         const shift = e.modifiers & Qt.ShiftModifier, ctrl = e.modifiers & Qt.ControlModifier, alt = e.modifiers & Qt.AltModifier;
         if (menuFor >= 0) {
@@ -1009,7 +990,6 @@ Item {
         if (!n)
             return;
         const p = L[i];
-        // nearest item in the next column, or below/above in the same column
         const pick = test => {
             let best = -1, bd = 1e9;
             for (let j = 0; j < n; j++) {

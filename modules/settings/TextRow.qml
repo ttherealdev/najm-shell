@@ -29,7 +29,6 @@ SettingRow {
             selectByMouse: true
             onEditingFinished: if (text !== row.text)
                                    row.edited(text)
-            // Esc puts the saved value back
             Keys.onEscapePressed: e => {
                 text = Qt.binding(() => row.text);
                 focus = false;

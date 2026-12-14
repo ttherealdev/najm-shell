@@ -4,23 +4,18 @@ import Quickshell
 import Quickshell.Io
 import "../theme"
 
-// A tablet (or any device with Moonlight) as a second screen.
-// On: Hyprland gets a virtual screen called NAJM-TABLET, and Sunshine streams just that screen.
-// Off: Sunshine stops and the screen goes away; its windows move back to the real one.
 Singleton {
     id: root
     readonly property var cfg: Config.tablet
     readonly property string output: "NAJM-TABLET"
 
-    // The virtual screen exists (also true after najm restarts)
     readonly property var screen: Display.monitors.find(m => m.name === output) ?? null
     readonly property bool on: screen !== null
     property bool busy: false
-    property bool sunshine: false        // Sunshine's service is running
-    property bool installed: true        // Sunshine is on this system
+    property bool sunshine: false
+    property bool installed: true
     property string error: ""
 
-    // Where it sits: next to the main (first real) screen
     function position() {
         const main = Display.monitors.find(m => m.name !== output && !m.disabled) ?? {
             x: 0,
@@ -78,7 +73,6 @@ systemctl --user restart sunshine
     function toggle() {
         on ? stop() : start();
     }
-    // Settings changed while on: apply to the live screen
     function apply() {
         if (on)
             Hypr.configure(lua(), "");
@@ -111,7 +105,6 @@ systemctl --user restart sunshine
         }
     }
 
-    // Is Sunshine up?
     function check() {
         if (!checker.running)
             checker.running = true;
@@ -139,7 +132,6 @@ systemctl --user restart sunshine
     onAllowedChanged: if (!allowed && on)
                           stop()
 
-    // This computer's addresses, to type into Moonlight if it doesn't find it by itself
     property var addresses: []
     function readAddresses() {
         if (!addr.running)

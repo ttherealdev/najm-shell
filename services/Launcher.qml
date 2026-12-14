@@ -58,7 +58,6 @@ Singleton {
         }));
     }
 
-    // ── Calculator: "2^10 / 3", "sqrt(2)*pi", or anything after "=" ───────────
     readonly property bool calcMode: !commandMode && Config.launcher.calc && calcValue !== null
     readonly property var calcValue: {
         const q = query.trim();
@@ -80,7 +79,6 @@ Singleton {
             run: () => Quickshell.execDetached(["wl-copy", "--", Calc.format(calcValue, true)])
         }] : []
 
-    // ── Emoji: ":fire" ──────────────────────────────────────────────────
     readonly property bool emojiMode: !commandMode && Config.launcher.emoji && Plugins.on("emoji") && query.startsWith(":") && query.length > 1
     readonly property var emojiResults: emojiMode ? Emoji.find(query.slice(1), 60).map(e => ({
                                                                                                id: "emoji-" + e.i,
@@ -92,7 +90,6 @@ Singleton {
                                                                                                run: () => Emoji.pick(e, true)
                                                                                            })) : []
 
-    // ── Files: "/ report" searches your home with fd ─────────────────────
     readonly property bool fileMode: !commandMode && Config.launcher.files && query.startsWith("/")
     readonly property string fileQuery: fileMode ? query.slice(1).trim() : ""
     property var fileResults: []
@@ -118,7 +115,6 @@ Singleton {
         property bool again: false
         function go() {
             const words = root.fileQuery.split(/\s+/).filter(w => w).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-            // every word must match, in any order
             const ands = [];
             for (const w of words.slice(1))
                 ands.push("--and", w);

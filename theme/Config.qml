@@ -521,7 +521,6 @@ Singleton {
                 property real deform: 1.0
             }
             property JsonObject display: JsonObject {
-                // output name -> 0..1, and how it's applied: "auto" (hardware when it can), "ddc", "backlight", "gamma"
                 property var brightness: ({})
                 property string brightnessMode: "auto"
                 property int step: 5
@@ -542,7 +541,6 @@ Singleton {
                 property string position: "bottom"
                 property int timeout: 1400
             }
-            // Optional parts (Settings › Plugins)
             property JsonObject plugins: JsonObject {
                 property bool emoji: true
                 property bool night: true
@@ -550,7 +548,6 @@ Singleton {
                 property bool rgb: false
             }
             property JsonObject tablet: JsonObject {
-                // Samsung Galaxy Tab A9+: 1920×1200, 90 Hz
                 property int width: 1920
                 property int height: 1200
                 property int refresh: 60

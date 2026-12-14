@@ -4,15 +4,14 @@ import Quickshell
 import Quickshell.Io
 import "../theme"
 
-// Emoji and GIF picker. Emoji data: emojibase (MIT), trimmed into assets/emoji/emoji.json.
-// GIFs: Klipy (Tenor-compatible API) or GIPHY, with the user's own free key.
+// Emoji data: emojibase (MIT), trimmed into assets/emoji/emoji.json
 Singleton {
     id: root
     readonly property var cfg: Config.emoji
     readonly property string cli: Quickshell.shellDir + "/cli/target/release/najm"
 
     property bool open: false
-    property string tab: "emoji"     // emoji | gif
+    property string tab: "emoji"
     property string query: ""
     onOpenChanged: if (open && !Plugins.on("emoji"))
                        open = false;
@@ -24,7 +23,6 @@ Singleton {
                            gifSearch(true);
                    }
 
-    // ── Emoji data ─────────────────────────────────────────────────────
     property var groups: []
     property var all: []
     readonly property bool loaded: all.length > 0
@@ -34,7 +32,6 @@ Singleton {
             try {
                 const d = JSON.parse(text());
                 root.groups = d.groups;
-                // keep the search text in one lowercase field
                 root.all = d.list.map((e, i) => Object.assign(e, {
                                                                   i: i,
                                                                   k: (e.n + " " + (e.t ?? "")).toLowerCase()
@@ -107,7 +104,6 @@ Singleton {
         }
     ]
 
-    // With a skin tone chosen, show and copy the toned version
     function glyph(e) {
         return e && cfg.skin > 0 && e.s ? e.s[cfg.skin - 1] : e ? e.e : "";
     }
@@ -127,7 +123,6 @@ Singleton {
             return 2;
         return 0;
     }
-    // Every word has to match; ":smile" works like a shortcode
     function find(text, limit) {
         const words = text.toLowerCase().replace(/^:|:$/g, "").split(/\s+/).filter(w => w);
         if (!words.length)
@@ -153,7 +148,6 @@ Singleton {
         return out.slice(0, limit ?? 400).map(r => r.e);
     }
 
-    // The grid, as rows for a ListView: { head } or { items: [emoji…], start }
     property int columns: 11
     readonly property var flat: {
         if (!loaded)
@@ -208,7 +202,6 @@ Singleton {
     function move(dx, dy) {
         if (!count)
             return;
-        // dy walks rows of the grid, keeping the column
         if (dy !== 0) {
             const r = rowOf(current), col = current - rows[r].start;
             let t = r;
@@ -232,7 +225,6 @@ Singleton {
         return r ? r.start : -1;
     }
 
-    // ── Copy, and remember ────────────────────────────────────────────
     function copyText(t) {
         Quickshell.execDetached(["wl-copy", "--", t]);
     }
@@ -251,14 +243,12 @@ Singleton {
         if (cfg.paste)
             pasteSoon.restart();
     }
-    // Optional: paste into the window that had focus (Ctrl+V through ydotool)
     Timer {
         id: pasteSoon
         interval: 220
         onTriggered: Quickshell.execDetached(["ydotool", "key", "29:1", "47:1", "47:0", "29:0"])
     }
 
-    // ── Emoji fonts ───────────────────────────────────────────────────
     property var fonts: []
     readonly property string font: cfg.font !== "" && fonts.includes(cfg.font) ? cfg.font : fonts.includes("Noto Color Emoji")
                                                                                      ? "Noto Color Emoji" : (fonts[0] ?? "Noto Color Emoji")
@@ -273,7 +263,6 @@ Singleton {
         };
         return names[f] ?? f.replace(/ Color Emoji| Emoji| Color/g, "");
     }
-    // Installed emoji fonts; looked up again when the picker or its settings open (new fonts after a rebuild)
     function rescan() {
         if (!fontLister.running)
             fontLister.running = true;
@@ -285,7 +274,6 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 const names = text.split("\n").map(l => l.split(",")[0].trim()).filter(l => /emoji|moji/i.test(l));
-                // Noto first, then the rest by name
                 root.fonts = names.sort((x, y) => (x === "Noto Color Emoji" ? -1 : y === "Noto Color Emoji" ? 1 : x.localeCompare(y)));
             }
         }
@@ -312,7 +300,6 @@ Singleton {
         onLoadFailed: root.fontText = ""
     }
     property string fontText: "?"
-    // Write it once the installed fonts are known and it differs
     readonly property bool fontStale: fonts.length > 0 && fontText !== "?" && fontText !== fontconf
     onFontStaleChanged: if (fontStale)
                             writeFont.restart()
@@ -326,10 +313,8 @@ Singleton {
             root.fontRestart = true;
         }
     }
-    // The shell reads fonts at start, so a new style shows in the rest of najm after a restart
     property bool fontRestart: false
 
-    // ── GIFs ─────────────────────────────────────────────────────────
     readonly property string provider: cfg.gifProvider
     readonly property string key: provider === "giphy" ? cfg.giphyKey : cfg.klipyKey
     readonly property bool gifReady: key.trim() !== ""
@@ -362,7 +347,6 @@ Singleton {
         return (query.trim() === "" ? `https://api.klipy.com/v2/featured?key=${k}` : `https://api.klipy.com/v2/search?q=${q}&key=${k}`)
                 + `&limit=36&media_filter=tinygif,gif,nanogif,mp4&contentfilter=${filter}` + pos;
     }
-    // Both shapes boil down to { id, title, thumb, url, w, h }
     function parse(j) {
         if (provider === "giphy")
             return {
@@ -434,7 +418,6 @@ Singleton {
     function gifMore() {
         gifSearch(false);
     }
-    // Every way to take a GIF along (najm gif …: cli/src/gif.rs)
     readonly property var gifActions: [
         {
             key: "gif",
@@ -482,11 +465,10 @@ Singleton {
     function actionOf(k) {
         return gifActions.find(a => a.key === k) ?? gifActions[0];
     }
-    // The default (Enter / click); "file" is the old name for "gif"
     readonly property string gifDefault: cfg.gifCopy === "file" ? "gif" : (gifActions.some(a => a.key === cfg.gifCopy) ? cfg.gifCopy : "gif")
 
-    property string gifBusy: ""      // id being made
-    property string gifDone: ""      // id just copied
+    property string gifBusy: ""
+    property string gifDone: ""
     property string gifStatus: ""
     property bool gifFailed: false
     function gifPick(g, keep) {

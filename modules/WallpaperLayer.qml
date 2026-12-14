@@ -39,7 +39,6 @@ Item {
     function pickKind() {
         let c = Config.wallpaper.transition || "random";
         if (c === "random") {
-            // A shuffled deck: every transition plays once before any repeats
             if (deck.length === 0) {
                 const all = Object.keys(own).filter(k => k !== "fade").concat(ported);
                 for (let i = all.length - 1; i > 0; i--) {
@@ -152,7 +151,6 @@ Item {
         easing.type: root.kindNow === 0 ? Easing.InOutQuad : root.kindNow === 9 ? Easing.InOutSine : Easing.Linear
         onFinished: root.settle()
     }
-    // Jump a running transition to its end, so a new one can start cleanly
     function cut() {
         if (!anim.running)
             return;

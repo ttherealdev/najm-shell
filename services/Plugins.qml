@@ -4,8 +4,6 @@ import Quickshell
 import Quickshell.Io
 import "../theme"
 
-// Optional parts of najm. Off means gone: no settings page, no tile, no launcher entry, nothing running.
-// Settings › Plugins switches them.
 Singleton {
     id: root
 
@@ -59,7 +57,6 @@ Singleton {
         return list.find(p => p.key === key) ?? null;
     }
 
-    // Which of the programs they use are installed
     property var found: ({})
     function scan() {
         if (!scanner.running)

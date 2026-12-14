@@ -19,7 +19,6 @@ Item {
     property alias clipBoard: clipBoard
     property alias emoji: emoji
     property alias osd: osd
-    // This screen is the one panels and pop-ups go to (see Bus.screen)
     property bool here: true
 
     readonly property int t: Theme.frame.size

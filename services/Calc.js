@@ -1,7 +1,6 @@
 .pragma library
 
 // A small, safe calculator for the launcher (no eval).
-// + - * / % ^ ! ( ), × ÷, implicit "2pi", functions and constants below.
 
 var FUN = {
     sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, exp: Math.exp,
@@ -82,7 +81,6 @@ function evaluate(src) {
             if (take("*")) v *= unary();
             else if (take("/")) v /= unary();
             else if (take("%")) v %= unary();
-            // implicit multiplication: 2pi, 3(4), (2)(3)
             else if (peek() === "(" || peek() === "id" || (peek() === "n" && tk[p - 1] && tk[p - 1].t === ")")) v *= unary();
             else return v;
         }
@@ -103,7 +101,6 @@ function evaluate(src) {
     }
 }
 
-// 12 significant digits, no float noise; `plain` skips the thin spaces
 function format(v, plain) {
     if (v === null || v === undefined) return "";
     var r = Number(v.toPrecision(12));

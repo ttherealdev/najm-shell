@@ -3,7 +3,6 @@ import "../components"
 import "../services"
 import "../theme"
 
-// Volume, brightness and keyboard-layout pop-up. It grows out of the frame edge as part of the shell surface.
 Item {
     id: root
 
@@ -11,13 +10,12 @@ Item {
     readonly property var cfg: Config.osd
     readonly property bool side: cfg.position === "right"
 
-    property string kind: ""         // volume | mic | brightness | keyboard
+    property string kind: ""
     property string icon: ""
     property string label: ""
     property real value: 0
     property bool muted: false
     property bool shown: false
-    // The bar is 0–100 %; past that (allowed by Sound › max volume) it's full and turns red
     readonly property real full: 1
     readonly property color fill: muted ? Colors.outline : value > 1.001 ? Colors.error : Colors.primary
 
@@ -48,7 +46,7 @@ Item {
         kind = k;
         icon = ic;
         label = lbl;
-        value = v < 0 ? -1 : Math.min(1.5, v);   // -1: no level (keyboard layout)
+        value = v < 0 ? -1 : Math.min(1.5, v);
         muted = !!mute;
         shown = true;
         hide.restart();
@@ -124,7 +122,6 @@ Item {
                 matrix: jelly.matrixAround(root.w / 2, root.h / 2)
             }
 
-            // ── Bottom: [icon] label ───────── bar ───────── 42 ──
             Item {
                 visible: !root.side
                 anchors.fill: parent
@@ -209,7 +206,6 @@ Item {
                 }
             }
 
-            // ── Right side: a tall bar ───────────────────────────────────
             Item {
                 visible: root.side
                 anchors.fill: parent

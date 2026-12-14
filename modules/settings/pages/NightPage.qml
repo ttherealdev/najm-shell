@@ -15,13 +15,11 @@ ColumnLayout {
         if (page.host)
             page.host.dragging = d;
     }
-    // Rough colour of a temperature, for the preview
     function warm(k) {
         const t = Math.max(0, Math.min(1, (6500 - k) / 4500));
         return Qt.rgba(1, 1 - t * 0.35, 1 - t * 0.75, 1);
     }
 
-    // ── The day, as a strip: the warm hours glow ─────────────────────
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: 170
@@ -78,7 +76,6 @@ ColumnLayout {
                 radius: 17
                 color: Colors.surfaceContainerHighest
             }
-            // Night: one or two spans (it usually wraps past midnight)
             Repeater {
                 model: {
                     if (page.cfg.schedule === "always")
@@ -112,7 +109,6 @@ ColumnLayout {
                     }
                 }
             }
-            // Now
             Rectangle {
                 x: Night.now * strip.k - 2
                 y: -6

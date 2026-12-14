@@ -15,7 +15,6 @@ ColumnLayout {
     Component.onCompleted: Emoji.rescan()
     readonly property string sample: "😀 🔥 👍 ❤️ 🎉 🐱 🍕 🚀"
 
-    // ── Hero: the picker's look in your style ───────────────────────────
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: 150

@@ -1,18 +1,11 @@
 import QtQuick
 import "../theme"
 
-// The one text input used across najm. A TextInput with:
-//  · clicking anywhere on its pill/box focuses it, with the cursor where you clicked
-//  · an accent cursor that stays solid while typing and breathes when idle
-//  · mouse selection, double-click selects a word, themed selection colours
-//  · a clear button while there's text (clearable)
-//  · commitOnBlur: "edited" fires when leaving the field, not only on Enter
 TextInput {
     id: input
 
     property bool clearable: true
     property bool commitOnBlur: false
-    // How many ancestors up to look for the box to make clickable
     property int catchDepth: 3
     signal edited(string text)
     signal cleared
@@ -28,7 +21,6 @@ TextInput {
     selectedTextColor: Colors.textOnSurface
     rightPadding: clearBtn.visible ? clearBtn.width + 4 : 0
 
-    // ── Cursor ──────────────────────────────────────────────────────────
     property bool typing: false
     onTextEdited: {
         typing = true;
@@ -80,7 +72,6 @@ TextInput {
         }
     }
 
-    // ── Commit and clear ───────────────────────────────────────────────
     onAccepted: edited(text)
     onActiveFocusChanged: if (!activeFocus) {
                               deselect();
@@ -123,7 +114,6 @@ TextInput {
         }
     }
 
-    // ── The whole box is clickable ─────────────────────────────────────
     // Put a catcher behind the nearest box around us (not into a Layout, where it would take up a cell)
     function box() {
         let p = parent;
