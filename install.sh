@@ -277,7 +277,7 @@ install_hint() {
     fi
 }
 
-# ── Choices ────────────────────────────────────────────────────────────
+# --- Choices  ---
 # key | title | what | on by default
 COMPONENTS=(
     "hypr|Hyprland config|keybinds, rules, look · yours is backed up first|1"
@@ -372,7 +372,7 @@ choose() {
     printf '\e[?25h'
 }
 
-# ── Steps ──────────────────────────────────────────────────────────────
+# --- Steps ---
 fetch_repo() {
     local here
     here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"

@@ -25,10 +25,14 @@ Singleton {
         Lock.lock();
     }
 
+    // Idle only, so a Sleep you choose still works. `cat` waits on our stdin: when the shell goes, the lock goes too.
     Process {
         running: root.caffeine
-        command: ["systemd-inhibit", "--what=idle:sleep", "--who=bar", "--why=Caffeine", "sleep", "infinity"]
+        stdinEnabled: true
+        command: ["systemd-inhibit", "--what=idle", "--who=najm", "--why=Caffeine", "--mode=block", "cat"]
     }
+    // Locks left behind by older versions (they held sleep too, and outlived the shell)
+    Component.onCompleted: Quickshell.execDetached(["pkill", "-f", "^[^ ]*systemd-inhibit --what=idle:sleep --who=bar --why=Caffeine sleep infinity$"])
 
     IdleMonitor {
         enabled: !root.caffeine && root.lockSecs > 0
