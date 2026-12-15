@@ -1,0 +1,89 @@
+{
+  "plugins": [
+    {
+      "id": "emoji",
+      "builtin": true,
+      "name": "Emoji & GIFs",
+      "version": "1.0",
+      "author": "najm",
+      "icon": "mood",
+      "category": "Everyday",
+      "what": "Every emoji with skin tones and styles, GIF search, and GIFs as WhatsApp or Telegram stickers.",
+      "adds": ["Super + . emoji picker", "Super + Shift + . GIF search", ":emoji in the launcher", "Settings › Emoji & GIFs"],
+      "needs": ["wl-copy"],
+      "optional": [{ "bin": "ffmpeg", "why": "stickers and videos from GIFs" }, { "bin": "ydotool", "why": "pasting right away" }],
+      "packages": {
+        "arch": ["wl-clipboard", "ffmpeg", "ydotool"],
+        "fedora": ["wl-clipboard", "ffmpeg", "ydotool"],
+        "debian": ["wl-clipboard", "ffmpeg", "ydotool"],
+        "nix": ["wl-clipboard", "ffmpeg", "ydotool"]
+      },
+      "data": ["~/.cache/najm/gifs"],
+      "network": "GIF search talks to Klipy or GIPHY with your key",
+      "page": "emoji",
+      "default": true
+    },
+    {
+      "id": "night",
+      "builtin": true,
+      "name": "Night light",
+      "version": "1.0",
+      "author": "najm",
+      "icon": "nightlight",
+      "category": "Display",
+      "what": "Warmer colours in the evening, from sunset to sunrise or on your hours, fading in and out.",
+      "adds": ["Quick panel tile", "Settings › Display › Night light", ">night light in the launcher"],
+      "needs": ["hyprsunset"],
+      "packages": { "arch": ["hyprsunset"], "fedora": ["hyprsunset"], "debian": ["hyprsunset"], "nix": ["hyprsunset"] },
+      "page": "night",
+      "default": true
+    },
+    {
+      "id": "tablet",
+      "builtin": true,
+      "name": "Tablet as a screen",
+      "version": "1.0",
+      "author": "najm",
+      "icon": "tablet_android",
+      "category": "Display",
+      "what": "A tablet or phone with Moonlight becomes a second monitor, over Wi-Fi or a USB cable.",
+      "adds": ["Quick panel tile", "Settings › Display › Tablet as a screen", "a virtual screen while on"],
+      "needs": ["sunshine"],
+      "packages": { "arch": ["sunshine (AUR)"], "fedora": ["sunshine"], "debian": ["sunshine"], "nix": [] },
+      "nix": "services.sunshine = { enable = true; openFirewall = true; };",
+      "network": "streams the virtual screen on your local network",
+      "page": "tablet",
+      "default": false
+    },
+    {
+      "id": "rgb",
+      "builtin": true,
+      "name": "RGB lighting",
+      "version": "1.0",
+      "author": "najm",
+      "icon": "lightbulb",
+      "category": "Look",
+      "what": "Your OpenRGB lights take the wallpaper's colours: gradients, mirror, stripes, per zone.",
+      "adds": ["Settings › Wallpaper & colours › RGB lighting"],
+      "needs": ["openrgb"],
+      "packages": { "arch": ["openrgb"], "fedora": ["openrgb"], "debian": ["openrgb"], "nix": [] },
+      "nix": "services.hardware.openrgb.enable = true;",
+      "page": "rgb",
+      "default": false
+    },
+    {
+      "id": "pomodoro",
+      "name": "Pomodoro",
+      "version": "1.0",
+      "author": "TheRealDev",
+      "icon": "timer",
+      "category": "Everyday",
+      "what": "Focus for 25 minutes, rest for 5. A quick panel tile, launcher commands and a notification when time's up.",
+      "adds": ["Quick panel tile", ">focus in the launcher"],
+      "needs": ["notify-send"],
+      "packages": { "arch": ["libnotify"], "fedora": ["libnotify"], "debian": ["libnotify-bin"], "nix": ["libnotify"] },
+      "source": "plugins/pomodoro",
+      "homepage": "https://github.com/ttherealdev/najm-shell/tree/main/plugins/pomodoro"
+    }
+  ]
+}

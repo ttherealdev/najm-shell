@@ -22,7 +22,7 @@ function tabs() {
           shape: M3.MaterialShape.Pill },
         { key: "apps", group: "Settings", title: "Default apps", subtitle: "Browser, terminal, files, editor, viewers", icon: "apps",
           shape: M3.MaterialShape.Clover4Leaf },
-        { key: "plugins", group: "Settings", title: "Plugins", subtitle: "Extra parts you can switch on: tablet screen, RGB, emoji, night light", icon: "extension",
+        { key: "plugins", group: "Settings", title: "Plugins", subtitle: "Install, switch and remove extras", icon: "extension",
           shape: M3.MaterialShape.Puffy },
         { key: "about", group: "Settings", title: "About", subtitle: "Config file, reset", icon: "info",
           shape: M3.MaterialShape.Clover4Leaf }
@@ -76,7 +76,7 @@ function all() {
           shape: M3.MaterialShape.Cookie9Sided, source: "pages/CapturePage.qml" },
         { key: "apps", tab: "apps", title: "Default apps", subtitle: "Browser, terminal, files, editor, viewers", icon: "apps",
           shape: M3.MaterialShape.Clover4Leaf, source: "pages/AppsPage.qml" },
-        { key: "plugins", tab: "plugins", title: "Plugins", subtitle: "Switch optional parts of najm on and off", icon: "extension",
+        { key: "plugins", tab: "plugins", title: "All plugins", subtitle: "Search, install, switch, or add one from a link", icon: "extension",
           shape: M3.MaterialShape.Puffy, source: "pages/PluginsPage.qml" },
         { key: "about", tab: "about", title: "About", subtitle: "Config file, reset", icon: "info",
           shape: M3.MaterialShape.Clover4Leaf, source: "pages/AboutPage.qml" },

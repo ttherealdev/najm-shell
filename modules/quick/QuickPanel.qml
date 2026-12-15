@@ -333,6 +333,18 @@ Item {
                 onToggled: Tablet.toggle()
                 onOpenRequested: root.openSettings("tablet")
             }
+            Repeater {
+                model: Plugins.tiles
+                Tile {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    icon: modelData.icon
+                    title: modelData.title ?? ""
+                    subtitle: modelData.subtitle ?? ""
+                    active: !!modelData.active
+                    onToggled: modelData.toggle?.()
+                }
+            }
             Tile {
                 Layout.fillWidth: true
                 icon: "lock"

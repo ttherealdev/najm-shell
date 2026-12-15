@@ -21,9 +21,25 @@ FloatingWindow {
                           dismissed()
 
     property string startPage: ""
-    readonly property var pages: Pages.all().filter(p => !p.plugin || Plugins.on(p.plugin))
+    readonly property var pluginShapes: [MaterialShape.Cookie6Sided, MaterialShape.Sunny, MaterialShape.Puffy, MaterialShape.Clover4Leaf,
+        MaterialShape.SoftBurst, MaterialShape.Gem]
+    // Each plugin also gets its own page in the Plugins tab
+    readonly property var pages: Pages.all().filter(p => !p.plugin || Plugins.on(p.plugin)).concat(Plugins.list.map((p, i) => ({
+                                                                                                                          key: "plugin-" + p.id,
+                                                                                                                          tab: "plugins",
+                                                                                                                          group: "Plugins",
+                                                                                                                          title: p.name,
+                                                                                                                          subtitle: (p.enabled ? "On" : p.installed ? "Off" : "Not installed") + " · " + (p.what ?? ""),
+                                                                                                                          icon: p.icon || "extension",
+                                                                                                                          shape: pluginShapes[i % pluginShapes.length],
+                                                                                                                          source: "pages/PluginPage.qml",
+                                                                                                                          pluginId: p.id
+                                                                                                                      })))
     onPagesChanged: {
-        const i = pages.findIndex(p => p.key === Bus.lastSettingsPage);
+        let i = pages.findIndex(p => p.key === Bus.lastSettingsPage);
+        // its page went away (plugin removed): back to the plugin list
+        if (i < 0 && Bus.lastSettingsPage.startsWith("plugin-"))
+            i = pages.findIndex(p => p.key === "plugins");
         if (i >= 0 && i !== page) {
             page = i;
             shownPage = i;

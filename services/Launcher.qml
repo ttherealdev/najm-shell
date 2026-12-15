@@ -589,7 +589,7 @@ Singleton {
         if (schemeMode)
         return schemeResults;
         if (commandMode)
-        return rank(commands.filter(c => !c.plugin || Plugins.on(c.plugin)), c => [c.name, c.subtitle]);
+        return rank(commands.filter(c => !c.plugin || Plugins.on(c.plugin)).concat(Plugins.commands), c => [c.name, c.subtitle]);
         if (calcMode)
         return calcResults;
         if (emojiMode)

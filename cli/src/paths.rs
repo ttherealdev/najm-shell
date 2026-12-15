@@ -16,7 +16,16 @@ pub fn state() -> PathBuf {
 }
 
 pub fn shell_dir() -> PathBuf {
-    std::env::var_os("NAJM_SHELL").map(PathBuf::from).unwrap_or_else(|| home().join("najm"))
+    if let Some(d) = std::env::var_os("NAJM_SHELL") {
+        return PathBuf::from(d);
+    }
+    // The binary lives in <najm>/cli/target/release, so najm is wherever it was installed
+    if let Some(d) = std::env::current_exe().ok().and_then(|e| e.ancestors().nth(4).map(Path::to_path_buf)) {
+        if d.join("shell.qml").exists() {
+            return d;
+        }
+    }
+    home().join("najm")
 }
 
 pub fn file_key(path: &Path) -> String {

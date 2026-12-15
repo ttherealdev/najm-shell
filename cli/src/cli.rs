@@ -53,6 +53,11 @@ pub enum Cmd {
     Monitor,
     #[command(about = "Check your setup: programs, fonts, Hyprland, config, crashes, with a fix for each problem")]
     Doctor,
+    #[command(about = "Plugins: list, install ID|GIT-URL|FOLDER, uninstall, enable, disable, deps")]
+    Plugin {
+        #[command(subcommand)]
+        cmd: PluginCmd,
+    },
     #[command(about = "Read or change a setting: najm config get plugins.tablet · najm config set plugins.tablet true")]
     Config {
         #[command(subcommand)]
@@ -522,4 +527,24 @@ pub enum ConfigCmd {
     Set { key: String, value: String },
     #[command(about = "Where config.json is")]
     Path,
+}
+
+#[derive(Subcommand)]
+pub enum PluginCmd {
+    #[command(about = "Every plugin: built-in, installed and in the catalog (JSON)")]
+    List,
+    #[command(about = "Install by id (from the catalog), a git link, or a folder with a plugin.json")]
+    Install { target: String },
+    #[command(about = "Remove a plugin, and what it saved unless --keep-data")]
+    Uninstall {
+        id: String,
+        #[arg(long)]
+        keep_data: bool,
+    },
+    #[command(about = "Switch an installed plugin on")]
+    Enable { id: String },
+    #[command(about = "Switch a plugin off (it stays installed)")]
+    Disable { id: String },
+    #[command(about = "The command that installs what a plugin needs, for this system")]
+    Deps { id: String },
 }

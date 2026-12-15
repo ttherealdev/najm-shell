@@ -10,6 +10,7 @@ mod gif;
 mod hypr;
 mod keyboard;
 mod paths;
+mod plugin;
 mod rgb;
 mod setup;
 mod shell;
@@ -21,7 +22,7 @@ mod weather;
 
 use anyhow::Result;
 use clap::Parser;
-use cli::{AppsCmd, ClipCmd, ConfigCmd, HyprCmd, KeyboardCmd, NotifCmd, RgbCmd, SysCmd, ThemeCmd};
+use cli::{AppsCmd, ClipCmd, ConfigCmd, PluginCmd, HyprCmd, KeyboardCmd, NotifCmd, RgbCmd, SysCmd, ThemeCmd};
 use cli::{Cli, Cmd, DbCmd, RecCmd, ShotCmd, ShotFlags, WallCmd};
 
 fn shot_opts(f: &ShotFlags) -> capture::ShotOpts {
@@ -61,6 +62,14 @@ fn main() -> Result<()> {
         Cmd::Setup { what } => setup::run(&what),
         Cmd::Monitor => shell::ipc("monitor", "toggle", &[]),
         Cmd::Doctor => doctor::run_doctor(),
+        Cmd::Plugin { cmd } => match cmd {
+            PluginCmd::List => plugin::list(),
+            PluginCmd::Install { target } => plugin::install(&target),
+            PluginCmd::Uninstall { id, keep_data } => plugin::uninstall(&id, keep_data),
+            PluginCmd::Enable { id } => plugin::enable(&id, true),
+            PluginCmd::Disable { id } => plugin::enable(&id, false),
+            PluginCmd::Deps { id } => plugin::deps(&id),
+        },
         Cmd::Config { cmd } => match cmd {
             ConfigCmd::Get { key } => config::get(key),
             ConfigCmd::Set { key, value } => config::set(&key, &value),

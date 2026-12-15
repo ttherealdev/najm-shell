@@ -1,0 +1,17 @@
+{
+  "id": "pomodoro",
+  "name": "Pomodoro",
+  "version": "1.0",
+  "author": "TheRealDev",
+  "icon": "timer",
+  "category": "Everyday",
+  "what": "Focus for 25 minutes, rest for 5. A quick panel tile, launcher commands and a notification when time's up.",
+  "main": "main.qml",
+  "needs": ["notify-send"],
+  "settings": [
+    { "key": "focus", "type": "slider", "title": "Focus", "subtitle": "How long one focus round lasts", "icon": "timer", "from": 5, "to": 90, "step": 5, "unit": " min", "default": 25 },
+    { "key": "rest", "type": "slider", "title": "Break", "icon": "coffee", "from": 1, "to": 30, "step": 1, "unit": " min", "default": 5 },
+    { "key": "auto", "type": "toggle", "title": "Keep going", "subtitle": "Start the next round by itself", "icon": "autorenew", "default": true },
+    { "key": "dnd", "type": "toggle", "title": "Do not disturb while focusing", "icon": "do_not_disturb_on", "default": false }
+  ]
+}
