@@ -261,5 +261,5 @@ I have used AI to help me develop this shell.
 ---
 
 <div align="center">
-<sub>made by <a href="https://github.com/ttherealdev">TheRealDev</a> · if you take something, a star is nice ⭐</sub>
+<sub>made by <a href="https://github.com/ttherealdev">Anas Mohamed (ttherealdev)</a> · if you take something, a star is nice ⭐</sub>
 </div>
