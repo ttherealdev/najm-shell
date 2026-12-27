@@ -161,6 +161,20 @@ fn emoji_font() -> String {
     let said = std::process::Command::new("fc-match").args(["-f", "%{family[0]}", "emoji"]).output();
     said.ok().and_then(|o| String::from_utf8(o.stdout).ok()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Noto Color Emoji".into())
 }
+// NOTE: A font can have two names, and fontconfig may tell the one that isn't known here (OpenMoji).
+fn known_name(system: &FontSystem, name: String) -> String {
+    let db = system.db();
+    if db.faces().any(|f| f.families.iter().any(|n| n.0 == name)) {
+        return name;
+    }
+    let said = std::process::Command::new("fc-match").args(["-f", "%{file}", &name]).output();
+    let file = said.ok().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let is_it = |f: &&fontdb::FaceInfo| match &f.source {
+        fontdb::Source::File(p) | fontdb::Source::SharedFile(p, _) => p.as_os_str() == file.as_str(),
+        _ => false,
+    };
+    db.faces().find(is_it).and_then(|f| f.families.first()).map_or(name, |n| n.0.clone())
+}
 fn picture_size(system: &FontSystem, family: &str) -> f32 {
     let wanted = fontdb::Query { families: &[Family::Name(family)], ..Default::default() };
     let read = |data: &[u8], index: u32| -> Option<f32> {
@@ -171,6 +185,29 @@ fn picture_size(system: &FontSystem, family: &str) -> f32 {
     };
     let db = system.db();
     db.query(&wanted).and_then(|id| db.with_face_data(id, read)?).unwrap_or(1.0)
+}
+
+const SPARE: &str = "Noto Color Emoji";
+#[derive(Clone)]
+struct EmojiFont {
+    name: String,
+    size: f32,
+    joins: bool,
+    spare: f32,
+}
+impl EmojiFont {
+    fn find(system: &FontSystem, name: String) -> Self {
+        let wanted = fontdb::Query { families: &[Family::Name(&name)], ..Default::default() };
+        let joins = |data: &[u8], index: u32| Some(swash::FontRef::from_index(data, index as usize)?.table(swash::tag_from_bytes(b"GSUB")).is_some());
+        let db = system.db();
+        let joins = db.query(&wanted).and_then(|id| db.with_face_data(id, joins)?).unwrap_or(true);
+        Self { size: picture_size(system, &name), spare: picture_size(system, SPARE), name, joins }
+    }
+    // NOTE: A font that can't join signs would show 👩‍💻 as a woman and a computer: those come from another.
+    fn of(&self, part: &str) -> (&str, f32) {
+        let joined = |c| matches!(c, '\u{200D}' | '\u{20E3}' | '\u{1F3FB}'..='\u{1F3FF}' | '\u{1F1E6}'..='\u{1F1FF}' | '\u{E0020}'..='\u{E007F}');
+        if self.joins || !part.contains(joined) { (&self.name, self.size) } else { (SPARE, self.spare) }
+    }
 }
 fn is_emoji(c: char) -> bool {
     const SINGLE: &str = "⌚⌛⏩⏪⏫⏬⏰⏳◽◾☔☕♈♉♊♋♌♍♎♏♐♑♒♓♿⚓⚡⚪⚫⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛺⛽✅✊✋✨❌❎❓❔❕❗➕➖➗➰➿⬛⬜⭐⭕";
@@ -220,7 +257,7 @@ pub struct Fonts {
     icon_spots: HashMap<IconKey, Option<Spot>>,
     shaped: HashMap<Key, (Rc<Shaped>, u64)>,
     frame: u64,
-    emoji_font: Option<(String, f32)>,
+    emoji_font: Option<EmojiFont>,
     emoji_wish: Option<String>,
     pub restarted: bool,
     pub scale: f32,
@@ -319,17 +356,18 @@ impl Fonts {
             vec![(text, attrs.clone())]
         };
         if styled.iter().any(|(s, _)| s.chars().any(may_be_emoji)) {
-            let (emoji, size) = match self.emoji_font.clone() {
+            let font = match self.emoji_font.clone() {
                 Some(f) => f,
                 None => {
-                    let name = self.emoji_wish.clone().unwrap_or_else(emoji_font);
-                    let size = picture_size(&self.system, &name);
-                    self.emoji_font.insert((name, size)).clone()
+                    let name = known_name(&self.system, self.emoji_wish.clone().unwrap_or_else(emoji_font));
+                    self.emoji_font.insert(EmojiFont::find(&self.system, name)).clone()
                 }
             };
-            let metrics = Metrics::new(t.size * size, line);
             let spans = styled.iter().flat_map(|(s, a)| split_emoji(s).into_iter().map(move |(part, is)| (part, is, a)));
-            let spans = spans.map(|(part, is, a)| (part, if is { a.clone().family(Family::Name(&emoji)).metrics(metrics) } else { a.clone() }));
+            let spans = spans.map(|(part, is, a)| {
+                let (name, size) = font.of(part);
+                (part, if is { a.clone().family(Family::Name(name)).metrics(Metrics::new(t.size * size, line)) } else { a.clone() })
+            });
             b.set_rich_text(spans, &attrs, Shaping::Advanced, align);
         } else {
             b.set_rich_text(styled, &attrs, Shaping::Advanced, align);
@@ -419,8 +457,15 @@ impl Fonts {
         if let Some(s) = self.spots.get(&key) {
             return *s;
         }
-        let image = self.raster.get_image_uncached(&mut self.system, key);
-        let spot = image.and_then(|i| self.keep(r, i.placement, &i.data, i.content == SwashContent::Color));
+        let size = f32::from_bits(key.font_size_bits);
+        let painted = self.system.db().with_face_data(key.font_id, |data, index| crate::colr::draw(data, index, key.glyph_id, size)).flatten();
+        let spot = match painted {
+            Some(p) => self.keep(r, swash::zeno::Placement { left: p.left, top: p.top, width: p.width, height: p.height }, &p.data, true),
+            None => {
+                let image = self.raster.get_image_uncached(&mut self.system, key);
+                image.and_then(|i| self.keep(r, i.placement, &i.data, i.content == SwashContent::Color))
+            }
+        };
         self.spots.insert(key, spot);
         spot
     }
@@ -496,6 +541,13 @@ impl Fonts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn joined_signs_come_from_a_font_that_can() {
+        let pixel = EmojiFont { name: "Pixel".into(), size: 1.0, joins: false, spare: 0.8 };
+        assert_eq!(["😀", "❤️", "❤️‍🔥", "👋🏽", "🇪🇬"].map(|e| pixel.of(e).0), ["Pixel", "Pixel", SPARE, SPARE, SPARE]);
+        assert_eq!(EmojiFont { joins: true, ..pixel }.of("❤️‍🔥").0, "Pixel");
+    }
 
     #[test]
     fn finds_the_emoji() {

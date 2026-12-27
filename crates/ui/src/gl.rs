@@ -432,11 +432,18 @@ impl Renderer {
                     image = None;
                     self.draw_cut(*t, v, clip, area);
                 }
-                Item::Effect(at, e) => {
+                Item::Effect(at, e, opacity, clip) => {
                     self.flush(&mut batch, area, image);
                     image = None;
                     self.prepare(&e.shader);
-                    self.draw_effect(e, at, size, scale);
+                    let px = |v: f32| (v.clamp(-1e6, 1e6) * scale).round() as i32;
+                    let (x, y) = (px(clip.x).max(scissor[0]), (size.1 - px(clip.bottom())).max(scissor[1]));
+                    let (right, top) = (px(clip.right()).min(scissor[0] + scissor[2]), (size.1 - px(clip.y)).min(scissor[1] + scissor[3]));
+                    if right > x && top > y {
+                        unsafe { self.gl.scissor(x, y, right - x, top - y) };
+                        self.draw_effect(e, at, size, scale, *opacity);
+                        unsafe { self.gl.scissor(scissor[0], scissor[1], scissor[2], scissor[3]) };
+                    }
                 }
             }
         }
@@ -484,7 +491,7 @@ impl Renderer {
             gl.draw_arrays(glow::TRIANGLES, 0, v.len() as i32);
         }
     }
-    fn draw_effect(&self, e: &Drawn, at: &Rect, size: (i32, i32), scale: f32) {
+    fn draw_effect(&self, e: &Drawn, at: &Rect, size: (i32, i32), scale: f32, opacity: f32) {
         let gl = &self.gl;
         let effects = self.effects.borrow();
         let Some(Some(p)) = effects.get(&e.shader) else { return };
@@ -498,7 +505,7 @@ impl Renderer {
                 gl.bind_texture(glow::TEXTURE_2D, Self::native(*t));
                 gl.uniform_1_i32(Some(&place), 3 + i as i32);
             }
-            gl.uniform_1_f32(place("qt_Opacity").as_ref(), 1.0);
+            gl.uniform_1_f32(place("qt_Opacity").as_ref(), opacity);
             for (name, v) in &e.values {
                 let place = place(name);
                 match v {

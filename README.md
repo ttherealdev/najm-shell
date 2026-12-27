@@ -62,6 +62,12 @@ screen recording, lock, output and input volume, and per-app volume.
 **Window menu** (`Super + O`, or click the title in the bar). Float, pin, fullscreen, move
 to workspace, hide. Hidden windows don't get lost: `Super + Shift + H` brings them back.
 
+**Weather.** The next 24 hours as a landscape: the sky turns from day to night, rain and snow fall at
+their hours, and the hills are the temperature. Move over it to see an hour, or pick a day.
+
+**Calculator** (its key, or `najm calc`). Percent, roots, degrees, units (`5 miles to km`) and a
+history. It opens at once and costs nothing while closed.
+
 **System monitor.** Its own window, not a terminal app: CPU, memory, graphics, network and
 disks on one screen. The chart is coloured by the app that used it, and moving over it shows what
 ran at that moment. Processes are gathered by app, and an app can be paused or ended from its row.
@@ -179,6 +185,7 @@ Shortcuts lets you rebind anything.
 | `Super + E` | files |
 | `Super + B` | browser |
 | `Ctrl + Shift + Esc` | system monitor |
+| the calculator key | calculator |
 | `Super + Esc` | power menu |
 | `Ctrl + Super + Alt + R` | restart the shell |
 

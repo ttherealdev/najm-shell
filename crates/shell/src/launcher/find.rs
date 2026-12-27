@@ -1,4 +1,4 @@
-use super::calc;
+use najm_core::calc;
 use crate::act::Act;
 use crate::clip;
 use crate::emoji;
@@ -59,7 +59,7 @@ impl Mode {
                 "scheme" | "schemes" | "theme" | "color" | "colors" | "colour" | "colours" => Self::Schemes,
                 _ => Self::Commands,
             }
-        } else if s.launcher.calc && calc::asked(query).is_some() {
+        } else if s.launcher.calc && (calc::asked(query).is_some() || calc::convert(query).is_some()) {
             Self::Maths
         } else if s.launcher.emoji && s.plugins.emoji && query.starts_with(':') && query.len() > 1 {
             Self::Emoji
@@ -191,6 +191,7 @@ pub fn commands(q: &str, s: &Config, night: &str, extra: &[Item]) -> Vec<Item> {
         item("wall-random", "Random wallpaper", "Surprise me", "shuffle", Run::Act(Act::Wall(wallpaper::Do::Random))),
         item("settings-wallpaper", "Wallpaper & colours", "Folders, pause on battery, scheme, variant", "palette", page("wallpaper")),
         item("monitor", "System monitor", "CPU, memory, GPU, network, processes", "monitor_heart", Run::Act(Act::Open("monitor"))),
+        item("calculator", "Calculator", "Its own window, with a history", "calculate", Run::Act(Act::Open("calculator"))),
     ];
     if s.plugins.emoji {
         all.push(item("emoji", "Emoji", "Every emoji, with skin tones (Super + .)", "mood", Run::Act(Act::Emoji(emoji::Do::Open(emoji::Tab::Emoji)))));
@@ -264,11 +265,15 @@ pub fn schemes(query: &str, s: &Config, presets: &[Preset]) -> Vec<Item> {
 }
 
 pub fn maths(query: &str) -> Vec<Item> {
-    let Some(v) = calc::asked(query) else { return vec![] };
+    let (v, unit) = match (calc::convert(query), calc::asked(query)) {
+        (Some((v, unit)), _) => (v, format!(" {unit}")),
+        (None, Some(v)) => (v, String::new()),
+        _ => return vec![],
+    };
     let sum = query.trim().trim_start_matches('=').trim_start();
     vec![Item {
         id: "calc".into(),
-        name: format!("= {}", calc::format(v, false)),
+        name: format!("= {}{unit}", calc::format(v, false)),
         subtitle: format!("{sum}  ·  Enter copies the answer"),
         face: Face::Icon("calculate"),
         confirm: false,

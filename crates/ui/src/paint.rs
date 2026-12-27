@@ -184,7 +184,7 @@ pub enum Item {
     Picture(Texture, Quad),
     Mesh(Vec<Vertex>, Clip),
     Cut(Texture, u64, Vec<Corner>, Clip),
-    Effect(Rect, Box<Drawn>),
+    Effect(Rect, Box<Drawn>, f32, Rect),
     Liquid(Box<Liquid>),
 }
 
@@ -314,7 +314,7 @@ impl<'a> Painter<'a> {
         self.add(r, Item::Picture(tex, q));
     }
     pub fn effect(&mut self, r: Rect, d: Drawn) {
-        self.add(r, Item::Effect(self.at.cover(&r), Box::new(d)));
+        self.add(r, Item::Effect(self.at.cover(&r), Box::new(d), self.opacity, self.clip.rect));
     }
     pub fn cut(&mut self, (tex, frame): (Texture, u64), r: Rect, line: &[(f32, f32)]) {
         let n = line.len();

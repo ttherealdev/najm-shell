@@ -1,4 +1,5 @@
 pub mod anim;
+mod colr;
 pub mod effect;
 pub mod el;
 pub mod gl;

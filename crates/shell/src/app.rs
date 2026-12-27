@@ -5,6 +5,8 @@ use crate::emoji::{self, Picker as Emoji};
 use crate::icons::Icons;
 use crate::launcher::{self, Launcher, Mode};
 use crate::lock::{self, Lock};
+use crate::battery;
+use crate::calculator::{self, Calculator};
 use crate::monitor::{self, Monitor};
 use crate::notifs::{self, Do, Effect, Notifs};
 use crate::osd::{self, Osd, Say};
@@ -73,6 +75,8 @@ pub struct Shell {
     pub clips: Clips,
     pub emoji: Emoji,
     pub monitor: Monitor,
+    pub calculator: Calculator,
+    battery: battery::Watch,
     pub capture: Capture,
     outside: Outside,
     pad: Option<najm_core::config::Tablet>,
@@ -134,6 +138,8 @@ impl Shell {
             clips: Clips::default(),
             emoji: Emoji::default(),
             monitor: Monitor::default(),
+            calculator: Calculator::default(),
+            battery: battery::Watch::default(),
             capture: Capture::default(),
             outside: Outside::default(),
             pad: None,
@@ -936,6 +942,9 @@ impl Shell {
             ("emoji", "toggle") => self.picker(emoji::Do::Toggle, cx),
             ("emoji", "gif") => self.picker(emoji::Do::Open(emoji::Tab::Gifs), cx),
             ("emoji", "close") => self.picker(emoji::Do::Close, cx),
+            ("calculator", "open") => self.act(Act::Calculator(calculator::Do::Open), cx),
+            ("calculator", "toggle") => self.act(Act::Calculator(calculator::Do::Toggle), cx),
+            ("calculator", "close") => self.act(Act::Calculator(calculator::Do::Close), cx),
             ("monitor", "open") => self.act(Act::Monitor(monitor::Do::Open), cx),
             ("monitor", "toggle") => self.act(Act::Monitor(monitor::Do::Toggle), cx),
             ("monitor", "close") => self.act(Act::Monitor(monitor::Do::Close), cx),
@@ -1237,6 +1246,9 @@ impl App for Shell {
         if self.monitor.open {
             all.push(own("monitor", "System monitor", (1180, 820), (900, 640)));
         }
+        if self.calculator.open {
+            all.push(own("calculator", "Calculator", (360, 690), (320, 540)));
+        }
         if self.prefs.open {
             all.push(own("prefs", "Settings", (1100, 740), (900, 600)));
         }
@@ -1248,6 +1260,7 @@ impl App for Shell {
             window.key,
             "shell"
                 | "monitor"
+                | "calculator"
                 | "prefs"
                 | "capture"
                 | "countdown"
@@ -1278,6 +1291,7 @@ impl App for Shell {
             "capture" => return capture::view(&look, ui, &self.capture),
             "countdown" => return capture::countdown(&look, ui, self.capture.left),
             "monitor" => return monitor::view(&look, ui),
+            "calculator" => return calculator::view(&look, ui),
             "prefs" => return prefs::view(&look, ui),
             "picker" => {
                 return self
@@ -1345,6 +1359,7 @@ impl App for Shell {
     fn closed(&mut self, window: &Window) -> Option<Act> {
         match window.key {
             "monitor" => Some(Act::Monitor(monitor::Do::Close)),
+            "calculator" => Some(Act::Calculator(calculator::Do::Close)),
             "prefs" => Some(Act::Prefs(prefs::Do::Close)),
             _ => None,
         }
@@ -1353,6 +1368,9 @@ impl App for Shell {
     fn first(&mut self, window: &Window, key: &Key) -> Option<Act> {
         if window.key == "monitor" && key.sym == Sym::Delete {
             return self.monitor.end_picked().map(Act::Monitor);
+        }
+        if window.key == "calculator" {
+            return self.calculator.first(key).map(Act::Calculator);
         }
         let launcher = self.launcher.shown() && self.launcher.mode() == Mode::Walls;
         if window.key == "prefs" {
@@ -1549,6 +1567,14 @@ impl App for Shell {
                     r.0.signal(libc::SIGUSR1);
                 }
             }
+            Act::Calculator(d) => {
+                for e in self.calculator.act(d) {
+                    match e {
+                        calculator::Effect::Copy(t) => najm_ui::window::copy(t),
+                        calculator::Effect::In(ms, then) => cx.after(Duration::from_millis(ms), Act::Calculator(then)),
+                    }
+                }
+            }
             Act::Monitor(d) => {
                 if let Some(e) = self.monitor.act(d, self.launcher.apps()) {
                     services::cli::tell(&e.0.iter().map(String::as_str).collect::<Vec<_>>());
@@ -1596,6 +1622,12 @@ impl App for Shell {
                 };
                 self.pairing.retain(|path, want| !there(path, *want));
                 self.links = l;
+                for e in self.battery.look(&self.links, &self.settings.battery) {
+                    match e {
+                        battery::Effect::Profile(p) => links::ask(links::Do::Profile(p)),
+                        battery::Effect::Say { title, text, urgent, icon } => services::launch(&["notify-send", "-a", "Battery", "-i", icon, "-u", if urgent { "critical" } else { "normal" }, "--", &title, &text]),
+                    }
+                }
             }
             Act::Lamps(l) => self.lamps = (*l).clone(),
             Act::Weather(w) => {
@@ -1738,6 +1770,10 @@ impl App for Shell {
             Act::Open("monitor") => {
                 self.quick(quick::Do::Close, cx);
                 self.act(Act::Monitor(monitor::Do::Open), cx);
+            }
+            Act::Open("calculator") => {
+                self.quick(quick::Do::Close, cx);
+                self.act(Act::Calculator(calculator::Do::Open), cx);
             }
             Act::Open("settings") => self.act(Act::OpenPage(""), cx),
             Act::Open(window) => {

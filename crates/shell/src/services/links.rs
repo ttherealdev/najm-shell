@@ -61,6 +61,7 @@ pub struct Paired {
 pub struct Battery {
     pub percent: u32,
     pub charging: bool,
+    pub left: Option<u32>,
 }
 
 impl Links {
@@ -330,7 +331,9 @@ async fn power(bus: &Connection, to: &mut Links) {
         let p = all(bus, UPOWER, "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device").await;
         let state: u32 = get(&p, "State").unwrap_or(0);
         let percent = get::<f64>(&p, "Percentage").filter(|_| yes(&p, "IsPresent"));
-        to.battery = percent.map(|v| Battery { percent: v.round() as u32, charging: state == CHARGING || state == FULL });
+        // NOTE: In steps of five minutes: it changes all the time, and each change draws the bar again.
+        let left = get::<i64>(&p, "TimeToEmpty").filter(|s| *s > 0).map(|s| (s as u32).div_ceil(300) * 5);
+        to.battery = percent.map(|v| Battery { percent: v.round() as u32, charging: state == CHARGING || state == FULL, left });
     }
     for (service, path) in PROFILES {
         if running(bus, service).await {

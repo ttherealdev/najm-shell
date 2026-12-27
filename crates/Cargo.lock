@@ -975,6 +975,7 @@ dependencies = [
  "resvg",
  "smithay-client-toolkit",
  "swash",
+ "ttf-parser",
  "wayland-client",
  "wayland-egl",
  "wayland-protocols",

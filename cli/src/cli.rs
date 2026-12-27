@@ -56,6 +56,11 @@ pub enum Cmd {
     },
     #[command(about = "Put najm's app configs in ~/.config: terminal (kitty, fish, starship, fastfetch), nvim, all")]
     Setup { what: String },
+    #[command(about = "The calculator window (again = close), or the answer right here: najm calc 2^10/3")]
+    Calc {
+        #[arg(allow_hyphen_values = true)]
+        sum: Vec<String>,
+    },
     #[command(about = "The system monitor window (again = close)")]
     Monitor,
     #[command(about = "Check your setup: programs, fonts, Hyprland, config, crashes, with a fix for each problem")]

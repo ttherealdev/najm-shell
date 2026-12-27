@@ -31,6 +31,7 @@ const GROUPS: &[(&str, &[Entry])] = &[
         go("launcher", "apps, > commands, : emoji, / files, maths", &["najm launcher", "najm launcher '>wall'", "najm launcher '2^10/3'"]),
         go("settings", "the settings, on any page", &["najm settings", "najm settings wallpaper"]),
         go("monitor", "what is slowing the computer down", &["najm monitor"]),
+        go("calc", "a calculator, or an answer right here", &["najm calc", "najm calc 2^10/3", "najm calc 5 miles to km"]),
         go("player", "the player, or the lyrics", &["najm player", "najm player lyrics"]),
         e("lock", "lock the screen", &["najm lock", "najm lock --preview"]),
     ]),

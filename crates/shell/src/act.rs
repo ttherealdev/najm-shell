@@ -36,6 +36,7 @@ pub enum Act {
 
     Away,
     Quick(crate::quick::Do),
+    Calculator(crate::calculator::Do),
     Launcher(crate::launcher::Do),
     Wall(crate::wallpaper::Do),
     Lock(crate::lock::Do),

@@ -157,6 +157,12 @@ pub struct Group {
 fn row(icon: &'static str, title: impl Into<String>, about: impl Into<String>, kind: Kind) -> Option<Row> {
     Some(Row { icon, title: title.into(), about: about.into(), on: true, kind, dots: vec![] })
 }
+fn percents(mut r: Row) -> Row {
+    if let Kind::Slide(s) = &mut r.kind {
+        s.unit = " %".into();
+    }
+    r
+}
 fn group(title: &'static str, note: impl Into<String>, rows: impl IntoIterator<Item = Option<Row>>) -> Group {
     Group { title, note: note.into(), presets: false, rows: rows.into_iter().flatten().collect() }
 }
@@ -557,6 +563,13 @@ impl Now<'_> {
                 row(icon, "Power profile", about, Kind::Choose(profiles)).map(|r| r.on(!links.profiles.is_empty())),
                 row("coffee", "Caffeine", staying, Kind::Switch(awake, Act::ToggleCaffeine)),
                 row("sports_esports", "Game mode", gaming, Kind::Switch(game, Act::ToggleGame)),
+            ]),
+            group("Battery warnings", if links.battery.is_some() { "" } else { "This computer has no battery; the last one is for you" }, [
+                self.switch(("battery", "warn"), "battery_alert", "Warn when it is low", "Once when it gets low, and once more when it is almost empty").filter(|_| links.battery.is_some()),
+                self.slide(("battery", "low"), "battery_2_bar", "Low at", "", (10.0, 50.0), 5.0, "").map(percents).filter(|_| links.battery.is_some()),
+                self.slide(("battery", "empty"), "battery_0_bar", "Almost empty at", "", (3.0, 15.0), 1.0, "").map(percents).filter(|_| links.battery.is_some()),
+                self.switch(("battery", "saver"), "energy_savings_leaf", "Save power when low", "Switches to the power saver, and back when you plug it in").filter(|_| links.battery.is_some() && !links.profiles.is_empty()),
+                self.switch(("battery", "devices"), "headphones", "Headphones, mouse, keyboard", "Also when a Bluetooth device is running out"),
             ]),
             group("System monitor", "Ctrl + Shift + Esc", [
                 self.switch(("monitor", "history"), "history", "Remember the last 5 minutes", "So you can open it after a lag and still see what did it. A look every 5 seconds, never on battery"),

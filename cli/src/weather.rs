@@ -168,7 +168,7 @@ pub fn run(refresh: bool) -> Result<()> {
     };
 
     let cache = paths::cache("weather").join("now.json");
-    let tag = format!("{}|{}", city.trim().to_lowercase(), imperial);
+    let tag = format!("{}|{}|2", city.trim().to_lowercase(), imperial);
     if !refresh
         && let Ok(text) = std::fs::read_to_string(&cache)
             && let Ok(v) = serde_json::from_str::<Value>(&text)
@@ -182,8 +182,8 @@ pub fn run(refresh: bool) -> Result<()> {
         let mut url = format!(
             "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&timezone=auto&forecast_days=7\
              &current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,precipitation\
-             &hourly=temperature_2m,weather_code,precipitation_probability,is_day,uv_index,visibility\
-             &daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum",
+             &hourly=temperature_2m,weather_code,precipitation_probability,is_day,uv_index,visibility,cloud_cover,precipitation,wind_speed_10m\
+             &daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max",
             p["lat"], p["lon"]
         );
         if imperial {
@@ -212,6 +212,24 @@ pub fn run(refresh: bool) -> Result<()> {
             }));
         }
 
+        let whole_week: Vec<Value> = (0..times.len())
+            .map(|i| {
+                let (hc, hd) = (h["weather_code"][i].as_i64().unwrap_or(3), h["is_day"][i].as_i64() == Some(1));
+                json!({
+                    "time": hhmm(times[i].as_str().unwrap_or("")),
+                    "temp": num(&h["temperature_2m"][i]),
+                    "pop": h["precipitation_probability"][i],
+                    "icon": code_info(hc, hd).1,
+                    "text": code_info(hc, hd).0,
+                    "sky": sky(hc),
+                    "day": hd,
+                    "cloud": h["cloud_cover"][i],
+                    "rain": h["precipitation"][i],
+                    "wind": num(&h["wind_speed_10m"][i]),
+                })
+            })
+            .collect();
+
         let d = &f["daily"];
         let dates = d["time"].as_array().cloned().unwrap_or_default();
         let mut days = vec![];
@@ -229,6 +247,8 @@ pub fn run(refresh: bool) -> Result<()> {
                 "pop": d["precipitation_probability_max"][i],
                 "rain": num(&d["precipitation_sum"][i]),
                 "uv": num(&d["uv_index_max"][i]),
+                "wind": num(&d["wind_speed_10m_max"][i]),
+                "sky": sky(dc),
                 "sunrise": hhmm(d["sunrise"][i].as_str().unwrap_or("")),
                 "sunset": hhmm(d["sunset"][i].as_str().unwrap_or("")),
             }));
@@ -263,6 +283,8 @@ pub fn run(refresh: bool) -> Result<()> {
                 "visibility": h["visibility"][start].as_f64().map(|v| (v / if imperial { 1609.34 } else { 1000.0 } * 10.0).round() / 10.0),
             },
             "hours": hours,
+            "week": whole_week,
+            "hour": start,
             "days": days,
         }))
     })();

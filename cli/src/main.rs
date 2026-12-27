@@ -72,6 +72,14 @@ fn main() -> Result<()> {
             AppsCmd::Set { role, id } => apps::set(&role, &id),
         },
         Cmd::Setup { what } => setup::run(&what),
+        Cmd::Calc { sum } if sum.is_empty() => shell::ipc("calculator", "toggle", &[]),
+        Cmd::Calc { sum } => {
+            use najm_core::calc::{convert, evaluate, format};
+            let sum = sum.join(" ");
+            let answer = convert(&sum).map(|(v, u)| format!("{} {u}", format(v, true))).or_else(|| evaluate(&sum).map(|v| format(v, true)));
+            println!("{}", answer.ok_or_else(|| anyhow::anyhow!("that isn't a sum: {sum}"))?);
+            Ok(())
+        }
         Cmd::Monitor => shell::ipc("monitor", "toggle", &[]),
         Cmd::Doctor => doctor::run_doctor(),
         Cmd::Plugin { cmd } => match cmd {

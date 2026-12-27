@@ -70,6 +70,7 @@ impl Page {
 
 #[derive(Clone, Debug)]
 pub enum Do {
+    Day(usize),
     Island(bool),
     Tray(bool),
     Over(Page),
@@ -101,6 +102,7 @@ pub struct Quick {
     armed: Option<&'static str>,
     disarm: u32,
     devices: Option<bool>,
+    day: usize,
     pub calendar: calendar::Calendar,
 }
 
@@ -149,7 +151,10 @@ impl Quick {
                 self.calendar.today();
                 out.push(Effect::Act(Act::LoadNotes));
             }
-            Page::Weather => out.push(Effect::Act(Act::AskWeather(false))),
+            Page::Weather => {
+                self.day = 0;
+                out.push(Effect::Act(Act::AskWeather(false)));
+            }
             Page::Keys => out.push(Effect::Act(Act::LoadLayouts)),
             _ => {}
         }
@@ -236,6 +241,7 @@ impl Quick {
                     self.armed = None;
                 }
             }
+            Do::Day(n) => self.day = n,
             Do::Devices(outputs) => self.devices = if self.devices == Some(outputs) { None } else { Some(outputs) },
             Do::Calendar(d) => out.extend(self.calendar.act(d).map(|notes| Effect::Act(Act::SaveNotes(notes)))),
         }

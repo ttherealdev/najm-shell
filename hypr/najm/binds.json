@@ -977,7 +977,7 @@
       "keys": [
         "XF86Calculator"
       ],
-      "do": "exec gnome-calculator || qalculate-gtk || kitty -e qalc"
+      "do": "najm calc"
     },
     {
       "id": "fn-mail",

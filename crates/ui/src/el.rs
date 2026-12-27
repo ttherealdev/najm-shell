@@ -841,8 +841,10 @@ impl<A> Ui<'_, A> {
         }
         let line = t.line.clone();
         let still = ((time - t.touched) * 1000.0) as f32 - 600.0;
-        let caret_alpha = if still <= 0.0 { 1.0 } else { 0.575 + 0.425 * (still / 520.0 * std::f32::consts::PI).cos() };
-        if focused {
+        // NOTE: After a while it stands still, so an open text field costs nothing.
+        const RESTS: f32 = 8000.0;
+        let caret_alpha = if still <= 0.0 || still >= RESTS { 1.0 } else { 0.575 + 0.425 * (still / 520.0 * std::f32::consts::PI).cos() };
+        if focused && still < RESTS {
             self.stage.motion.keep_going();
         }
         let caret = self.fonts.shape(&line.text, &look.text, None).caret(line.caret);

@@ -4,6 +4,8 @@
 mod act;
 mod app;
 mod bar;
+mod battery;
+mod calculator;
 mod capture;
 mod clip;
 mod clock;
