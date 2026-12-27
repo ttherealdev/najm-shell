@@ -1311,16 +1311,13 @@ impl Now<'_> {
         }).collect();
         folders.push(row("create_new_folder", "Add a folder", "And two levels of folders inside. Enter adds it", Kind::Wide("find.folder", self.p.typed("find.folder").unwrap_or_default().into(), "~/Videos/Wallpapers".into())));
 
-        let pretty = |k: &str| {
-            let t = k.trim_start_matches("skwd-").split('-').map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ");
-            if k.starts_with("skwd-") { t + " II" } else { t }
-        };
+        let pretty = |k: &str| k.split('-').map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ");
         let family = |names: &[&'static str]| -> Vec<Choice> {
             let star = |k: &str| if crate::wallpaper::OWN.contains(&k) { "star" } else { "" };
             names.iter().map(|k| choice(pretty(k), star(k), w.transition == *k, act(Do::Set("wallpaper", "transition", (*k).into())))).collect()
         };
-        let random = w.transition == "random";
-        let now = if random { "A different one of the 49 every time".into() } else { format!("Now: {}", pretty(&w.transition)) };
+        let random = !crate::wallpaper::is_transition(&w.transition);
+        let now = if random { "A different one every time".into() } else { format!("Now: {}", pretty(&w.transition)) };
         let every = match w.rotate {
             0 => "Off: the wallpaper stays".to_string(),
             _ => format!("From your folders, in {}{}", if w.shuffle { "random order" } else { "order" }, if s.game_mode { " (paused in game mode)" } else { "" }),
@@ -1342,12 +1339,11 @@ impl Now<'_> {
                 self.choose(("wallpaper", "fit"), "fit_screen", "Fit", "Fill crops to the screen; fit shows it whole", &[("fill", "Fill", ""), ("fit", "Fit", ""), ("center", "Center", "")]),
             ]),
             group("When the wallpaper changes", "★ najm's own; the rest are ported from skwd (MIT)", [
-                row("shuffle", "Random", now, Kind::Switch(random, act(Do::Set("wallpaper", "transition", if random { "ripple" } else { "random" }.into())))),
-                row("auto_awesome", "Studio", "", Kind::Chips(family(&["photo-cutout", "slat-turn", "crop-relay", "sunlit-arcade", "paper-heart"]))),
-                row("gradient", "Fades", "", Kind::Chips(family(&["fade", "crossfade", "fadecolor", "static-fade", "soft-warp-fade", "colour-distance", "overexposure", "chromatic-bloom", "perlin", "burn"]))),
-                row("swipe", "Wipes", "", Kind::Chips(family(&["iris", "skwd-iris", "circle-crop", "blinds", "directional", "directional-scaled", "directional-wipe", "polka-dots-curtain", "polar-function", "crazy-parametric", "edge-transition", "randomsquares", "crosshatch", "puzzle-right"]))),
-                row("waves", "Warps", "", Kind::Chips(family(&["ripple", "liquid-ripple", "wave-warp", "heat-melt", "plasma-flow", "ink-splash", "inkwell-drop", "smoke", "zoom-blur-pull", "flyeye", "crosswarp", "morph", "bounce"]))),
-                row("broken_image", "Breaks up", "", Kind::Chips(family(&["glitch", "skwd-glitch", "glitch-displace", "parametric-glitch", "pixelate", "pixelfade-wave", "voronoi-shatter", "mosaic-tumble"]))),
+                row("shuffle", "Random", now, Kind::Switch(random, act(Do::Set("wallpaper", "transition", if random { "first-light" } else { "random" }.into())))),
+                row("visibility", "Knows your wallpaper", "They look at the picture first: its light, its tones, what it is about", Kind::Chips(family(&["first-light", "diorama", "papercut", "fluted-glass"]))),
+                row("auto_awesome", "Studio", "", Kind::Chips(family(&["photo-cutout", "slat-turn", "crop-relay", "paper-heart"]))),
+                row("gradient", "Calm", "", Kind::Chips(family(&["fade", "colour-distance", "heat-melt", "crosshatch"]))),
+                row("dashboard", "Pieces", "", Kind::Chips(family(&["blinds", "directional-scaled", "flyeye", "glitch-displace", "pixelate", "mosaic-tumble"]))),
                 length.filter(|_| w.transition != "fade"),
                 self.choose(("wallpaper", "pickerLayout"), "dashboard", "Picker layout", "How Super+W lays out your wallpapers", &[("slices", "Slices", ""), ("skewed", "Skewed", ""), ("grid", "Grid", "")]),
             ]),

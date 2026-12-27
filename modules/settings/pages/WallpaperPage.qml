@@ -302,39 +302,25 @@ ColumnLayout {
             id: trRow
             icon: "animation"
             title: "When the wallpaper changes"
-            subtitle: Config.wallpaper.transition === "random" ? "A different one of the 49 every time" : "Now: " + trRow.pretty(
+            subtitle: Config.wallpaper.transition === "random" ? "A different one every time" : "Now: " + trRow.pretty(
                                                                                                           Config.wallpaper.transition)
             readonly property var families: [
                 {
                     name: "Studio",
-                    list: ["photo-cutout", "slat-turn", "crop-relay", "sunlit-arcade", "paper-heart"]
+                    list: ["photo-cutout", "slat-turn", "crop-relay", "paper-heart"]
                 },
                 {
-                    name: "Fade",
-                    list: ["fade", "crossfade", "fadecolor", "static-fade", "soft-warp-fade", "colour-distance", "overexposure", "chromatic-bloom",
-                        "perlin", "burn"]
+                    name: "Calm",
+                    list: ["fade", "colour-distance", "heat-melt", "crosshatch"]
                 },
                 {
-                    name: "Wipe",
-                    list: ["iris", "skwd-iris", "circle-crop", "blinds", "directional", "directional-scaled", "directional-wipe",
-                        "polka-dots-curtain", "polar-function", "crazy-parametric", "edge-transition", "randomsquares", "crosshatch",
-                        "puzzle-right"]
-                },
-                {
-                    name: "Warp",
-                    list: ["ripple", "liquid-ripple", "wave-warp", "heat-melt", "plasma-flow", "ink-splash", "inkwell-drop", "smoke",
-                        "zoom-blur-pull", "flyeye", "crosswarp", "morph", "bounce"]
-                },
-                {
-                    name: "Break up",
-                    list: ["glitch", "skwd-glitch", "glitch-displace", "parametric-glitch", "pixelate", "pixelfade-wave", "voronoi-shatter",
-                        "mosaic-tumble"]
+                    name: "Pieces",
+                    list: ["blinds", "directional-scaled", "flyeye", "glitch-displace", "pixelate", "mosaic-tumble"]
                 }
             ]
-            readonly property var ownSet: ["fade", "ripple", "burn", "glitch", "iris", "blinds"]
+            readonly property var ownSet: ["fade", "blinds"]
             function pretty(k) {
-                const t = k.replace(/^skwd-/, "").split("-").map(w => w[0].toUpperCase() + w.slice(1)).join(" ");
-                return k.startsWith("skwd-") ? t + " II" : t;
+                return k.split("-").map(w => w[0].toUpperCase() + w.slice(1)).join(" ");
             }
             extra: Column {
                 width: parent ? parent.width : 400

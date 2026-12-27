@@ -21,24 +21,16 @@ Item {
 
     readonly property var own: ({
                                     fade: 0,
-                                    ripple: 1,
-                                    burn: 2,
-                                    glitch: 3,
-                                    iris: 4,
-                                    blinds: 5
+                                    blinds: 1
                                 })
-    readonly property var ported: ["bounce", "chromatic-bloom", "circle-crop", "colour-distance", "crazy-parametric", "crosshatch",
-        "crosswarp", "directional", "directional-scaled", "directional-wipe", "edge-transition", "fadecolor", "flyeye", "glitch-displace",
-        "heat-melt", "ink-splash", "inkwell-drop", "liquid-ripple", "morph", "mosaic-tumble", "overexposure", "parametric-glitch", "perlin",
-        "pixelate", "pixelfade-wave", "plasma-flow", "polar-function", "polka-dots-curtain", "puzzle-right", "randomsquares", "smoke",
-        "soft-warp-fade", "static-fade", "voronoi-shatter", "wave-warp", "zoom-blur-pull", "skwd-glitch", "skwd-iris",
-        "crossfade", "photo-cutout", "crop-relay", "paper-heart", "slat-turn", "sunlit-arcade"]
+    readonly property var ported: ["colour-distance", "crop-relay", "crosshatch", "directional-scaled", "flyeye", "glitch-displace",
+        "heat-melt", "mosaic-tumble", "paper-heart", "photo-cutout", "pixelate", "slat-turn"]
     property string portedNow: ""
     property var deck: []
     property string lastKind: ""
     function pickKind() {
         let c = Config.wallpaper.transition || "random";
-        if (c === "random") {
+        if (own[c] === undefined && !ported.includes(c)) {
             if (deck.length === 0) {
                 const all = Object.keys(own).filter(k => k !== "fade").concat(ported);
                 for (let i = all.length - 1; i > 0; i--) {
@@ -291,7 +283,7 @@ Item {
         height: 1024
         smooth: false
         mipmap: false
-        source: root.portedNow === "slat-turn" || root.portedNow === "sunlit-arcade" ? Qt.resolvedUrl(
+        source: root.portedNow === "slat-turn" ? Qt.resolvedUrl(
                                                                                           "../shaders/transitions/studio-environment.png") : ""
     }
     Repeater {
@@ -315,13 +307,6 @@ Item {
         property real u_progress: root.t
         property size u_res: Qt.size(root.width, root.height)
         property var u_studio_environment: studioEnv
-        property vector3d u_studio_surface: Qt.vector3d(Colors.surface.r, Colors.surface.g, Colors.surface.b)
-        property vector3d u_studio_surface_variant: Qt.vector3d(Colors.surfaceContainerHigh.r, Colors.surfaceContainerHigh.g,
-                                                                Colors.surfaceContainerHigh.b)
-        property vector3d u_studio_primary_container: Qt.vector3d(Colors.primaryContainer.r, Colors.primaryContainer.g,
-                                                                  Colors.primaryContainer.b)
-        property vector3d u_studio_secondary_container: Qt.vector3d(Colors.secondaryContainer.r, Colors.secondaryContainer.g,
-                                                                    Colors.secondaryContainer.b)
         property int u_thumb_count: root.portedNow === "mosaic-tumble" ? Math.min(20, thumbs.list.length) : 0
         property var u_tex_thumb_0: thumbImgs.itemAt(0) ?? srcA
         property var u_tex_thumb_1: thumbImgs.itemAt(1) ?? srcA
@@ -353,9 +338,6 @@ Item {
         property var to: (root.reverse ? root.front : root.back) === 0 ? srcA : srcB
         property real progress: root.t
         property real kind: root.kindNow
-        property real aspect: root.width / Math.max(1, root.height)
-        property point origin: Wallpaper.origin
-        property color accent: Colors.primary
         fragmentShader: Qt.resolvedUrl("../shaders/transition.frag.qsb")
     }
 }

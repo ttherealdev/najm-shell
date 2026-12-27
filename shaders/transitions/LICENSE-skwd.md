@@ -1,6 +1,6 @@
 Transition shaders in this folder are ported from
 - skwd-daemon and skwd-paper by liixini (MIT): https://github.com/liixini/skwd-daemon, https://github.com/liixini/skwd-paper
-- the studio lighting code in slat-turn and sunlit-arcade is adapted from three.js (MIT, see THREE-LICENSE)
+- the studio lighting code in slat-turn is adapted from three.js (MIT, see THREE-LICENSE)
 
 MIT License, Copyright (c) 2025-2026 liixini
 

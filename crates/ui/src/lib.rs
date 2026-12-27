@@ -7,6 +7,7 @@ pub mod input;
 pub mod liquid;
 pub mod paint;
 pub mod shapes;
+pub mod sight;
 pub mod text;
 pub mod video;
 pub mod window;

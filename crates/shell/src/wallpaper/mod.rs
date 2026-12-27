@@ -10,19 +10,21 @@ use colours::Memory;
 use jiff::Zoned;
 use najm_core::config::Config;
 use najm_ui::paint::Color;
+use najm_ui::sight::Sight;
 use picker::Picker;
 use serde_json::{Map, Value, json};
 use strip::Strip;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub enum Do {
     List(Arc<[Wall]>),
-    Set(String, (f32, f32)),
+    Set(String),
     Random,
     Next,
     Look,
+    Seen(u32, Arc<[Sight; 2]>),
     Started(u32),
     Settled(u32),
     SchemeSoon(u32),
@@ -43,6 +45,7 @@ pub enum Effect {
     Scheme(Vec<String>),
     ThemeApps,
     Remember(Value),
+    See(u32, [PathBuf; 2]),
     LookAt(String, Vec<String>),
     Chosen,
 }
@@ -54,20 +57,22 @@ pub struct Change {
     pub ms: f32,
     pub turn: u32,
     pub started: bool,
-    pub origin: (f32, f32),
+    pub sight: Option<Arc<[Sight; 2]>>,
+    pub small: [PathBuf; 2],
     pub thumbs: Vec<PathBuf>,
 }
 
-pub const OWN: [&str; 6] = ["fade", "ripple", "burn", "glitch", "iris", "blinds"];
+pub const OWN: [&str; 6] = ["fade", "blinds", "first-light", "diorama", "papercut", "fluted-glass"];
+// NOTE: These look at the picture first, so they wait for its `Sight`.
+pub const SEEING: [&str; 4] = ["first-light", "diorama", "papercut", "fluted-glass"];
 // NOTE: Ported from skwd by liixini (MIT): a shader file each.
-pub const PORTED: [&str; 44] = [
-    "bounce", "chromatic-bloom", "circle-crop", "colour-distance", "crazy-parametric", "crosshatch", "crosswarp", "directional",
-    "directional-scaled", "directional-wipe", "edge-transition", "fadecolor", "flyeye", "glitch-displace", "heat-melt", "ink-splash",
-    "inkwell-drop", "liquid-ripple", "morph", "mosaic-tumble", "overexposure", "parametric-glitch", "perlin", "pixelate",
-    "pixelfade-wave", "plasma-flow", "polar-function", "polka-dots-curtain", "puzzle-right", "randomsquares", "smoke", "soft-warp-fade",
-    "static-fade", "voronoi-shatter", "wave-warp", "zoom-blur-pull", "skwd-glitch", "skwd-iris", "crossfade", "photo-cutout", "crop-relay",
-    "paper-heart", "slat-turn", "sunlit-arcade",
+pub const PORTED: [&str; 12] = [
+    "colour-distance", "crop-relay", "crosshatch", "directional-scaled", "flyeye", "glitch-displace", "heat-melt", "mosaic-tumble",
+    "paper-heart", "photo-cutout", "pixelate", "slat-turn",
 ];
+pub fn is_transition(name: &str) -> bool {
+    OWN.contains(&name) || PORTED.contains(&name)
+}
 const PATIENCE_MS: u64 = 1500;
 
 pub struct Walls {
@@ -159,7 +164,7 @@ impl Walls {
         self.last
     }
 
-    fn show(&mut self, to: PathBuf, from: Option<PathBuf>, origin: (f32, f32), fancy: bool, s: &Config, out: &mut Vec<Effect>) {
+    fn show(&mut self, to: PathBuf, from: Option<PathBuf>, fancy: bool, s: &Config, out: &mut Vec<Effect>) {
         self.turn += 1;
         let fancy = fancy && s.wallpaper.transition != "fade";
         let kind = if fancy { self.pick_kind(s) } else { "fade" };
@@ -170,8 +175,12 @@ impl Walls {
             thumbs.truncate(20);
         }
         let ms = if fancy { s.wallpaper.transition_ms.max(300) as f32 } else { 420.0 };
+        let small = [from.as_ref().unwrap_or(&to), &to].map(|p| self.small(p));
+        if SEEING.contains(&kind) {
+            out.push(Effect::See(self.turn, small.clone()));
+        }
         self.shown = Some(to.clone());
-        self.change = Some(Change { from, to, kind, ms, turn: self.turn, started: false, origin, thumbs });
+        self.change = Some(Change { from, to, kind, ms, turn: self.turn, started: false, sight: None, small, thumbs });
         out.push(Effect::In(PATIENCE_MS, Do::Started(self.turn)));
     }
     fn chosen(s: &Config) -> Option<PathBuf> {
@@ -184,7 +193,7 @@ impl Walls {
         let want = self.preview.as_ref().map(|p| whole(p)).or_else(|| Self::chosen(s));
         if want != self.shown {
             match (want, self.shown.take()) {
-                (Some(to), Some(from)) => self.show(to, Some(from), (0.5, 0.5), self.preview.is_none(), s, &mut out),
+                (Some(to), Some(from)) => self.show(to, Some(from), self.preview.is_none(), s, &mut out),
                 (to, _) => (self.shown, self.change) = (to, None),
             }
         }
@@ -259,16 +268,16 @@ impl Walls {
                     out.extend(self.act(d, s, now));
                 }
             }
-            Do::Set(path, origin) => {
+            Do::Set(path) => {
                 let to = whole(&path);
                 let real = Self::chosen(s);
                 if self.shown.as_ref() == Some(&to) {
                     if s.wallpaper.transition != "fade" {
-                        self.show(to, real, origin, true, s, &mut out);
+                        self.show(to, real, true, s, &mut out);
                     }
                 } else {
                     let from = self.shown.clone();
-                    self.show(to, from, origin, true, s, &mut out);
+                    self.show(to, from, true, s, &mut out);
                 }
                 self.preview = None;
                 self.since = Some(now.timestamp().as_second() / 60);
@@ -282,13 +291,18 @@ impl Walls {
             }
             Do::Next if !s.wallpaper.shuffle => {
                 let i = self.list.iter().position(|w| w.path == s.wallpaper.path).map_or(0, |i| (i + 1) % self.list.len());
-                return self.act(Do::Set(self.list[i].path.clone(), (0.5, 0.5)), s, now);
+                return self.act(Do::Set(self.list[i].path.clone()), s, now);
             }
             Do::Random | Do::Next => {
                 let others: Vec<String> = self.list.iter().filter(|w| w.path != s.wallpaper.path).map(|w| w.path.clone()).collect();
                 if !others.is_empty() {
                     let i = self.dice(others.len());
-                    return self.act(Do::Set(others[i].clone(), (0.5, 0.5)), s, now);
+                    return self.act(Do::Set(others[i].clone()), s, now);
+                }
+            }
+            Do::Seen(turn, sight) => {
+                if let Some(c) = self.change.as_mut().filter(|c| c.turn == turn && !c.started) {
+                    c.sight = Some(sight);
                 }
             }
             Do::Started(turn) => {
@@ -333,7 +347,7 @@ impl Walls {
                         strip::Out::In(ms, d) => out.push(Effect::In(ms, Do::Strip(d))),
                         strip::Out::Preview(p) => self.preview(p),
                         strip::Out::Chosen(path) => {
-                            out.extend(self.act(Do::Set(path, (0.5, 0.5)), s, now));
+                            out.extend(self.act(Do::Set(path), s, now));
                             out.push(Effect::Chosen);
                         }
                     }
@@ -341,6 +355,9 @@ impl Walls {
             }
         }
         out
+    }
+    fn small(&self, p: &Path) -> PathBuf {
+        self.list.iter().find(|w| whole(&w.path) == p).and_then(|w| w.thumb.clone()).unwrap_or_else(|| p.into())
     }
     pub fn still(&self) -> Option<PathBuf> {
         let p = self.shown.as_ref()?;
@@ -389,7 +406,7 @@ impl Walls {
         for e in p.act(d, s, now, dice) {
             match e {
                 picker::Out::Gone => self.picker = None,
-                picker::Out::Chosen(path, origin) => out.extend(self.act(Do::Set(path, origin), s, now)),
+                picker::Out::Chosen(path) => out.extend(self.act(Do::Set(path), s, now)),
                 picker::Out::Layout(l) => out.push(Effect::Set("wallpaper", map("pickerLayout", json!(l)))),
                 picker::Out::In(ms, d) => out.push(Effect::In(ms, Do::Picker(d))),
                 picker::Out::LookAt(path, args) => out.push(Effect::LookAt(path, args)),
@@ -436,9 +453,9 @@ mod tests {
         w.preview(Some("/b.png".into()));
         w.follow(&s, &now, false);
         assert_eq!(w.change.as_ref().unwrap().kind, "fade");
-        let out = w.act(Do::Set("/b.png".into(), (0.2, 0.8)), &s, &now);
+        let out = w.act(Do::Set("/b.png".into()), &s, &now);
         let c = w.change.as_ref().unwrap();
-        assert_eq!((c.from.as_deref(), c.origin), (Some("/a.png".as_ref()), (0.2, 0.8)));
+        assert_eq!(c.from.as_deref(), Some("/a.png".as_ref()));
         assert_ne!(c.kind, "fade");
         assert!(out.iter().any(|e| matches!(e, Effect::Set("wallpaper", m) if m["path"] == "/b.png")));
         let turn = c.turn;
@@ -449,19 +466,35 @@ mod tests {
     #[test]
     fn every_transition_has_its_turn() {
         let (mut w, s) = (Walls::default(), Config::default());
-        let mut first: Vec<_> = (0..49).map(|_| w.pick_kind(&s)).collect();
+        let mut first: Vec<_> = (0..17).map(|_| w.pick_kind(&s)).collect();
         let next = w.pick_kind(&s);
-        assert_ne!(next, first[48]);
+        assert_ne!(next, first[16]);
         first.sort_unstable();
         first.dedup();
-        assert_eq!(first.len(), 49);
+        assert_eq!(first.len(), 17);
         let shaders = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/transitions");
-        for k in PORTED {
+        for k in PORTED.iter().chain(&SEEING) {
             assert!(shaders.join(format!("{k}.frag")).is_file(), "{k}");
         }
         let mut own = Config::default();
+        own.wallpaper.transition = "diorama".into();
+        assert_eq!(w.pick_kind(&own), "diorama");
         own.wallpaper.transition = "burn".into();
-        assert_eq!(w.pick_kind(&own), "burn");
+        assert!(is_transition(w.pick_kind(&own)), "one that is gone");
+    }
+
+    #[test]
+    fn looks_at_the_pictures_first() {
+        let (mut w, now, mut s) = (Walls::default(), Zoned::now(), with("/a.png"));
+        s.wallpaper.transition = "papercut".into();
+        w.follow(&s, &now, false);
+        let out = w.act(Do::Set("/b.png".into()), &s, &now);
+        assert!(out.iter().any(|e| matches!(e, Effect::See(_, [a, b]) if a.ends_with("a.png") && b.ends_with("b.png"))));
+        let turn = w.change.as_ref().unwrap().turn;
+        w.act(Do::Seen(turn - 1, Default::default()), &s, &now);
+        assert!(w.change.as_ref().unwrap().sight.is_none(), "an old answer");
+        w.act(Do::Seen(turn, Default::default()), &s, &now);
+        assert!(w.change.as_ref().unwrap().sight.is_some());
     }
 
     #[test]

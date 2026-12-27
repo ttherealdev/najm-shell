@@ -735,7 +735,7 @@ fn tiles(look: &Look, ui: &mut Ui<Act>, id: Id, w: f32) -> El<Act> {
         }
         let id = id.with(("tile", wall.path.as_str()));
         let k = ui.glide(id.with("k"), if ui.held(id) { 0.94 } else if ui.hot(id) { 1.04 } else { 1.0 }, m.island());
-        let mut e = stack().sized(wide, H).round(14.0).bg(c.surface_container_highest).scale(k).id(id).click(Act::Wall(crate::wallpaper::Do::Set(wall.path.clone(), (0.5, 0.5))));
+        let mut e = stack().sized(wide, H).round(14.0).bg(c.surface_container_highest).scale(k).id(id).click(Act::Wall(crate::wallpaper::Do::Set(wall.path.clone())));
         if let Some(t) = &wall.thumb {
             e = e.kid(image(Source::File(t.clone()), Fit::Cover).sized(wide, H).round(14.0));
         }

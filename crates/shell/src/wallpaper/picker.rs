@@ -44,7 +44,7 @@ pub enum Do {
 }
 pub enum Out {
     Gone,
-    Chosen(String, (f32, f32)),
+    Chosen(String),
     Layout(&'static str),
     In(u64, Do),
     LookAt(String, Vec<String>),
@@ -260,7 +260,7 @@ impl Picker {
             }
             Do::Apply => {
                 let Some(w) = self.items.get(self.index) else { return vec![] };
-                let mut out = vec![Out::Chosen(w.path.clone(), self.origin(grid, board))];
+                let mut out = vec![Out::Chosen(w.path.clone())];
                 out.extend(self.leave());
                 return out;
             }
@@ -318,17 +318,6 @@ impl Picker {
         (self.leaving, self.shown) = (true, false);
         vec![Out::In(380, Do::Gone)]
     }
-    fn origin(&self, grid: bool, b: Board) -> (f32, f32) {
-        let (w, h) = self.screen;
-        if !grid || w <= 0.0 {
-            return (0.5, 0.56);
-        }
-        let row = (self.index / b.columns).saturating_sub(self.first);
-        let (bw, bh) = b.size();
-        let x = (w - bw) / 2.0 + (self.index % b.columns) as f32 * (b.tile.0 + TILE_GAP) + b.tile.0 / 2.0;
-        let y = (h - bh) / 2.0 + 14.0 + row as f32 * (b.tile.1 + TILE_GAP) + b.tile.1 / 2.0;
-        (x / w, y / h)
-    }
     fn scroll(&mut self, b: Board, to: usize) {
         self.first = to.min(self.items.len().div_ceil(b.columns).saturating_sub(b.rows));
     }
@@ -365,7 +354,7 @@ impl From<Out> for WallEffect {
         match o {
             Out::In(ms, d) => Self::In(ms, WallDo::Picker(d)),
             Out::LookAt(path, args) => Self::LookAt(path, args),
-            Out::Chosen(path, origin) => Self::In(0, WallDo::Set(path, origin)),
+            Out::Chosen(path) => Self::In(0, WallDo::Set(path)),
             Out::Gone => Self::In(0, WallDo::Picker(Do::Gone)),
             Out::Layout(_) => Self::In(0, WallDo::Picker(Do::Layout)),
         }
@@ -661,7 +650,7 @@ mod tests {
     fn choosing_leaves_once() {
         let (mut p, s, now) = with(5);
         let out = p.act(Do::Click(3), &s, &now, 0);
-        assert!(matches!(&out[..], [Out::Chosen(path, _), Out::In(380, Do::Gone)] if path == "/3.png"));
+        assert!(matches!(&out[..], [Out::Chosen(path), Out::In(380, Do::Gone)] if path == "/3.png"));
         assert!(p.act(Do::Apply, &s, &now, 0).is_empty());
         assert!(matches!(p.act(Do::Gone, &s, &now, 0)[..], [Out::Gone]));
     }

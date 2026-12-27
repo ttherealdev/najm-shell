@@ -3,6 +3,7 @@ use crate::act::Act;
 use crate::wallpaper::Do;
 use najm_core::paths;
 use najm_ui::paint::Color;
+use najm_ui::sight::Sight;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -65,6 +66,13 @@ pub fn scheme(args: Vec<String>, news: News) {
 pub fn theme_apps(off: &[String]) {
     let off = off.join(",");
     if off.is_empty() { cli::tell(&["theme", "apply"]) } else { cli::tell(&["theme", "apply", "--skip", &off]) }
+}
+
+pub fn see(turn: u32, files: [PathBuf; 2], news: News) {
+    std::thread::spawn(move || {
+        let sight = files.map(|f| Sight::of(&f).unwrap_or_default());
+        news.send(Act::Wall(Do::Seen(turn, sight.into())));
+    });
 }
 
 pub fn accent(path: String, args: Vec<String>, news: News) {

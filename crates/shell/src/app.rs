@@ -549,6 +549,7 @@ impl Shell {
                         eprintln!("najm: remembering the wallpaper's colours: {e:#}");
                     }
                 }
+                Effect::See(turn, files) => walls::see(turn, files, news),
                 Effect::LookAt(path, args) => walls::accent(path, args, news),
                 Effect::Chosen => {
                     self.launcher(launcher::Do::Close, cx);
@@ -779,7 +780,7 @@ impl Shell {
                 hypr::reload();
             }
             ("window", "menu") => self.act(Act::WinMenu(winmenu::Do::Toggle), cx),
-            ("wallpaper", "set") => self.wall(wallpaper::Do::Set(word(2).into(), (0.5, 0.5)), cx),
+            ("wallpaper", "set") => self.wall(wallpaper::Do::Set(word(2).into()), cx),
             ("wallpaper", "random") => self.wall(wallpaper::Do::Random, cx),
             ("wallpaper", "next") => self.wall(wallpaper::Do::Next, cx),
             ("wallpaper", "get") => return self.settings.wallpaper.path.clone(),
