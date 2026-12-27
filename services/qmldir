@@ -29,3 +29,5 @@ singleton Display Display.qml
 singleton Emoji Emoji.qml
 singleton Tablet Tablet.qml
 singleton Plugins Plugins.qml
+singleton Guard Guard.qml
+singleton Devices Devices.qml

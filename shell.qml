@@ -16,7 +16,7 @@ import "services"
 import "theme"
 
 ShellRoot {
-    readonly property var startServices: [Look, Rgb, Night, Display]
+    readonly property var startServices: [Look, Rgb, Night, Display, Guard, Devices]
 
     readonly property bool gameMode: GameMode.enabled
     readonly property bool capturing: Capture.recording || Capture.replayOn

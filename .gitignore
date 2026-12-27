@@ -3,3 +3,4 @@ cli/target/
 .backup/
 RULES.md*.tmp
 RULES.md
+crates/target/

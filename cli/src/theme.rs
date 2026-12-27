@@ -1,4 +1,5 @@
-use crate::paths::{state, write_atomic};
+use crate::paths::state;
+use crate::put::{dconf, looking, poke, put, would_change};
 use anyhow::{Context, Result};
 use material_colors::blend::harmonize;
 use material_colors::color::Rgb as Argb;
@@ -104,14 +105,14 @@ fn kitty(s: &Scheme) -> Result<()> {
         kv(&format!("color{i}"), c.clone());
     }
     let p = config().join("kitty/najm-colors.conf");
-    write_atomic(&p, t.as_bytes())?;
+    put(&p, t.as_bytes())?;
     let main = config().join("kitty/kitty.conf");
     if main.exists() {
-        ensure_line(&main, "najm-colors.conf", "include najm-colors.conf", false)?;
+        have_last_word(&main, "najm-colors.conf", "include najm-colors.conf", Place::Bottom, |l| l.starts_with("include ") && sets_colours(l))?;
     }
 
-    let _ = Command::new("pkill").args(["-USR1", "-x", "kitty"]).status();
-    let _ = Command::new("pkill").args(["-USR1", "-f", "kitty-wrapped"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    poke("pkill", &["-USR1", "-x", "kitty"]);
+    poke("pkill", &["-USR1", "-f", "kitty-wrapped"]);
     Ok(())
 }
 
@@ -210,14 +211,14 @@ fn zed(s: &Scheme) -> Result<()> {
         "name": "Najm", "author": "najm (from your wallpaper)",
         "themes": [{ "name": "Najm", "appearance": if s.dark { "dark" } else { "light" }, "style": Value::Object(st) }]
     });
-    write_atomic(&config().join("zed/themes/najm.json"), serde_json::to_string_pretty(&theme)?.as_bytes())?;
+    crate::put::put(&config().join("zed/themes/najm.json"), serde_json::to_string_pretty(&theme)?.as_bytes())?;
 
     let sp = config().join("zed/settings.json");
     if let Ok(text) = std::fs::read_to_string(&sp) {
         let want = if s.dark { "\"mode\": \"dark\"" } else { "\"mode\": \"light\"" };
         let other = if s.dark { "\"mode\": \"light\"" } else { "\"mode\": \"dark\"" };
         if text.contains(other) {
-            write_atomic(&sp, text.replacen(other, want, 1).as_bytes())?;
+            crate::put::put(&sp, text.replacen(other, want, 1).as_bytes())?;
         }
     }
     Ok(())
@@ -264,7 +265,7 @@ fn nvim(s: &Scheme) -> Result<()> {
         t.push_str(&format!("  {k} = \"{}\",\n", s.get(k)));
     }
     t.push_str("}\n");
-    write_atomic(&config().join("nvim/lua/najm/palette.lua"), t.as_bytes())?;
+    put(&config().join("nvim/lua/najm/palette.lua"), t.as_bytes())?;
     Ok(())
 }
 
@@ -309,16 +310,12 @@ fn gtk(s: &Scheme) -> Result<()> {
     }
     for d in ["gtk-3.0", "gtk-4.0"] {
         let dir = config().join(d);
-        write_atomic(&dir.join("najm-colors.css"), css.as_bytes())?;
-        let main = dir.join("gtk.css");
-        let text = std::fs::read_to_string(&main).unwrap_or_default();
-        if !text.contains("najm-colors.css") {
-            write_atomic(&main, format!("/* najm: colours follow the wallpaper (najm-colors.css is rewritten on every change) */\n@import url(\"najm-colors.css\");\n{text}").as_bytes())?;
-        }
+        put(&dir.join("najm-colors.css"), css.as_bytes())?;
+        have_last_word(&dir.join("gtk.css"), "najm-colors.css", "@import url(\"najm-colors.css\");", Place::Top, |l| l.starts_with("@import"))?;
     }
 
     let scheme = if s.dark { "'prefer-dark'" } else { "'prefer-light'" };
-    let _ = Command::new("dconf").args(["write", "/org/gnome/desktop/interface/color-scheme", scheme]).status();
+    dconf("/org/gnome/desktop/interface/color-scheme", scheme);
     cursor(s);
     Ok(())
 }
@@ -329,9 +326,9 @@ fn cursor(s: &Scheme) {
     let pick = cfg["look"]["cursor"].as_str().unwrap_or("auto");
     let size = cfg["look"]["cursorSize"].as_u64().unwrap_or(24);
     let theme = if pick == "auto" || pick.is_empty() { if s.dark { "Bibata-Modern-Ice" } else { "Bibata-Modern-Classic" } } else { pick };
-    let _ = Command::new("hyprctl").args(["setcursor", theme, &size.to_string()]).stdout(Stdio::null()).status();
-    let _ = Command::new("dconf").args(["write", "/org/gnome/desktop/interface/cursor-theme", &format!("'{theme}'")]).status();
-    let _ = Command::new("dconf").args(["write", "/org/gnome/desktop/interface/cursor-size", &size.to_string()]).status();
+    poke("hyprctl", &["setcursor", theme, &size.to_string()]);
+    dconf("/org/gnome/desktop/interface/cursor-theme", &format!("'{theme}'"));
+    dconf("/org/gnome/desktop/interface/cursor-size", &size.to_string());
 }
 
 fn browser_profiles() -> Vec<PathBuf> {
@@ -389,17 +386,17 @@ fn zen(s: &Scheme) -> Result<()> {
     );
     for p in browser_profiles() {
         let chrome = p.join("chrome");
-        write_atomic(&chrome.join("najm-colors.css"), css.as_bytes())?;
+        put(&chrome.join("najm-colors.css"), css.as_bytes())?;
         let main = chrome.join("userChrome.css");
         let text = std::fs::read_to_string(&main).unwrap_or_default();
         if !text.contains("najm-colors.css") {
-            write_atomic(&main, format!("@import url(\"najm-colors.css\");\n{text}").as_bytes())?;
+            put(&main, format!("@import url(\"najm-colors.css\");\n{text}").as_bytes())?;
         }
 
         let user = p.join("user.js");
         let ujs = std::fs::read_to_string(&user).unwrap_or_default();
         if !ujs.contains("toolkit.legacyUserProfileCustomizations.stylesheets") {
-            write_atomic(&user, format!("{ujs}user_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);\n").as_bytes())?;
+            put(&user, format!("{ujs}user_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);\n").as_bytes())?;
         }
     }
     Ok(())
@@ -429,7 +426,7 @@ fn strata(s: &Scheme) -> Result<()> {
         a[14],
     );
     let dir = config().join("strata");
-    write_atomic(&dir.join("themes/najm.toml"), t.as_bytes())?;
+    put(&dir.join("themes/najm.toml"), t.as_bytes())?;
 
     let sp = dir.join("settings.toml");
     if let Ok(text) = std::fs::read_to_string(&sp) {
@@ -440,7 +437,7 @@ fn strata(s: &Scheme) -> Result<()> {
             out = format!("theme = \"najm\"\n{out}");
         }
         if out != text.trim_end() {
-            write_atomic(&sp, (out + "\n").as_bytes())?;
+            put(&sp, (out + "\n").as_bytes())?;
         }
     }
     Ok(())
@@ -905,6 +902,10 @@ fn telegram_path() -> PathBuf {
 }
 
 fn telegram(s: &Scheme) -> Result<()> {
+    // Drawing its background takes a while, so when only looking, being there is enough
+    if looking(|| !telegram_path().exists()) {
+        return Ok(());
+    }
     let palette = telegram_palette(s)?;
     let background = telegram_background(s)?;
     let out = zip_stored(&[("colors.tdesktop-theme", palette.as_bytes()), ("background.jpg", &background)]);
@@ -987,7 +988,37 @@ fn strip_lines(path: &Path, needle: &str) -> Result<()> {
         return Ok(());
     }
     let out: Vec<&str> = text.lines().filter(|l| !l.contains(needle)).collect();
-    write_atomic(path, (out.join("\n") + "\n").as_bytes())
+    put(path, (out.join("\n") + "\n").as_bytes())
+}
+
+/// Where a line goes in a file that doesn't have it yet
+#[derive(Clone, Copy)]
+enum Place {
+    Top,
+    Bottom,
+}
+
+/// A config reads top to bottom and the last colours win. Keep `line` after every line that brings in somebody
+/// else's (another shell adds its own when it runs), and leave the file alone when it already is.
+fn have_last_word(path: &Path, needle: &str, line: &str, place: Place, other: impl Fn(&str) -> bool) -> Result<()> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().collect();
+    let ours = lines.iter().position(|l| l.trim() == line);
+    let last_other = lines.iter().rposition(|l| !l.contains(needle) && other(l.trim()));
+    let at = match (ours, last_other) {
+        (Some(ours), Some(other)) if ours < other => other + 1,
+        (Some(_), _) => return Ok(()),
+        (None, Some(other)) => other + 1,
+        (None, None) => if matches!(place, Place::Top) { 0 } else { lines.len() },
+    };
+    let (before, after) = lines.split_at(at);
+    let not_ours = |l: &&&str| l.trim() != line;
+    let out: Vec<&str> = before.iter().filter(not_ours).chain([&line]).chain(after.iter().filter(not_ours)).copied().collect();
+    put(path, (out.join("\n") + "\n").as_bytes())
+}
+fn sets_colours(line: &str) -> bool {
+    let l = line.to_lowercase();
+    ["color", "colour", "theme", "palette", "matugen", "caelestia", "noctalia", "dank", "najm/apps"].iter().any(|w| l.contains(w))
 }
 
 fn ensure_line(path: &Path, needle: &str, line: &str, top: bool) -> Result<()> {
@@ -1000,7 +1031,7 @@ fn ensure_line(path: &Path, needle: &str, line: &str, top: bool) -> Result<()> {
     } else {
         format!("{}{}{line}\n", text, if text.is_empty() || text.ends_with('\n') { "" } else { "\n" })
     };
-    write_atomic(path, out.as_bytes())
+    put(path, out.as_bytes())
 }
 
 fn vesktop_dirs() -> Vec<PathBuf> {
@@ -1072,7 +1103,7 @@ fn vesktop(s: &Scheme) -> Result<()> {
     }
     css.push_str("}\n");
     for d in vesktop_dirs() {
-        write_atomic(&d.join("themes/najm.css"), css.as_bytes())?;
+        put(&d.join("themes/najm.css"), css.as_bytes())?;
         let sp = d.join("settings/settings.json");
         let mut v: Value = std::fs::read_to_string(&sp).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({}));
         let list = v["enabledThemes"].as_array().cloned().unwrap_or_default();
@@ -1080,7 +1111,7 @@ fn vesktop(s: &Scheme) -> Result<()> {
             let mut list = list;
             list.push(json!("najm.css"));
             v["enabledThemes"] = Value::Array(list);
-            write_atomic(&sp, serde_json::to_string_pretty(&v)?.as_bytes())?;
+            put(&sp, serde_json::to_string_pretty(&v)?.as_bytes())?;
         }
     }
     Ok(())
@@ -1109,7 +1140,7 @@ fn swayimg(s: &Scheme) -> Result<()> {
         textbg = argb_hex(&g("surfaceContainerHigh"), 0xc8),
     );
     let dir = config().join("swayimg");
-    write_atomic(&dir.join("najm.lua"), t.as_bytes())?;
+    put(&dir.join("najm.lua"), t.as_bytes())?;
     ensure_line(
         &dir.join("init.lua"),
         "najm.lua",
@@ -1127,7 +1158,7 @@ fn cava(s: &Scheme) -> Result<()> {
         t.push_str(&format!("gradient_color_{} = '{}'\n", i + 1, c));
     }
     let dir = config().join("cava");
-    write_atomic(&dir.join("themes/najm"), t.as_bytes())?;
+    put(&dir.join("themes/najm"), t.as_bytes())?;
     let cfg = dir.join("config");
     let text = std::fs::read_to_string(&cfg).unwrap_or_default();
     if !text.lines().any(|l| l.trim_start().starts_with("theme") && l.contains("najm")) {
@@ -1147,9 +1178,9 @@ fn cava(s: &Scheme) -> Result<()> {
         if !done {
             out.push_str("\n[color]\ntheme = 'najm'\n");
         }
-        write_atomic(&cfg, out.as_bytes())?;
+        put(&cfg, out.as_bytes())?;
     }
-    let _ = Command::new("pkill").args(["-USR1", "-x", "cava"]).status();
+    poke("pkill", &["-USR1", "-x", "cava"]);
     Ok(())
 }
 
@@ -1171,7 +1202,7 @@ fn fuzzel(s: &Scheme) -> Result<()> {
         c(g("primary"), "ff"),
     );
     let dir = config().join("fuzzel");
-    write_atomic(&dir.join("najm-colors.ini"), t.as_bytes())?;
+    put(&dir.join("najm-colors.ini"), t.as_bytes())?;
     let main = dir.join("fuzzel.ini");
     let text = std::fs::read_to_string(&main).unwrap_or_default();
     if !text.contains("najm-colors.ini") {
@@ -1182,7 +1213,7 @@ fn fuzzel(s: &Scheme) -> Result<()> {
         } else {
             format!("[main]\n{line}\n{text}")
         };
-        write_atomic(&main, out.as_bytes())?;
+        put(&main, out.as_bytes())?;
     }
     Ok(())
 }
@@ -1256,6 +1287,29 @@ pub fn apply(only: Option<String>, skip: Option<String>) -> Result<()> {
     Ok(())
 }
 
+/// Put najm's colours back in every app somebody else has changed since. Returns the names of those apps
+/// (an app that is themed for the first time isn't one).
+pub fn reclaim(skip: &[String], dry_run: bool) -> Result<Vec<&'static str>> {
+    let s = Scheme::load()?;
+    let mut back = vec![];
+    for a in APPS.iter().filter(|a| installed(a) && !skip.iter().any(|k| k == a.key)) {
+        match would_change(|| (a.write)(&s)) {
+            Ok(false) => {}
+            Ok(true) if dry_run => back.push(a.name),
+            Ok(true) => {
+                let was_ours = applied(a.key);
+                match (a.write)(&s) {
+                    Ok(()) if was_ours => back.push(a.name),
+                    Ok(()) => {}
+                    Err(e) => eprintln!("{}: {e:#}", a.key),
+                }
+            }
+            Err(e) => eprintln!("{}: {e:#}", a.key),
+        }
+    }
+    Ok(back)
+}
+
 pub fn remove(key: &str) -> Result<()> {
     let c = config();
     let rm = |p: PathBuf| {
@@ -1265,7 +1319,7 @@ pub fn remove(key: &str) -> Result<()> {
         "kitty" => {
             strip_lines(&c.join("kitty/kitty.conf"), "najm-colors.conf")?;
             rm(c.join("kitty/najm-colors.conf"));
-            let _ = Command::new("pkill").args(["-USR1", "-x", "kitty"]).status();
+            poke("pkill", &["-USR1", "-x", "kitty"]);
         }
         "zed" => rm(c.join("zed/themes/najm.json")),
         "nvim" => rm(c.join("nvim/lua/najm/palette.lua")),
@@ -1292,7 +1346,7 @@ pub fn remove(key: &str) -> Result<()> {
                     if let Some(list) = v["enabledThemes"].as_array() {
                         let kept: Vec<Value> = list.iter().filter(|x| x.as_str() != Some("najm.css")).cloned().collect();
                         v["enabledThemes"] = Value::Array(kept);
-                        write_atomic(&sp, serde_json::to_string_pretty(&v)?.as_bytes())?;
+                        put(&sp, serde_json::to_string_pretty(&v)?.as_bytes())?;
                     }
                 }
             }
@@ -1304,7 +1358,7 @@ pub fn remove(key: &str) -> Result<()> {
         "cava" => {
             strip_lines(&c.join("cava/config"), "theme = 'najm'")?;
             rm(c.join("cava/themes/najm"));
-            let _ = Command::new("pkill").args(["-USR1", "-x", "cava"]).status();
+            poke("pkill", &["-USR1", "-x", "cava"]);
         }
         "fuzzel" => {
             strip_lines(&c.join("fuzzel/fuzzel.ini"), "najm-colors.ini")?;
@@ -1328,4 +1382,26 @@ pub fn status() -> Result<()> {
         .collect();
     println!("{}", json!({ "apps": apps, "terminal": follow }));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn our_colours_come_after_everyone_elses() {
+        let f = std::env::temp_dir().join(format!("najm-word-{}.conf", std::process::id()));
+        let run = |text: &str| {
+            std::fs::write(&f, text).unwrap();
+            let rival = |l: &str| l.starts_with("include ") && sets_colours(l);
+            have_last_word(&f, "najm-colors.conf", "include najm-colors.conf", Place::Bottom, rival).unwrap();
+            std::fs::read_to_string(&f).unwrap()
+        };
+        let good = "font Inter\ninclude najm-colors.conf\ninclude my-keys.conf\n";
+        assert_eq!(run(good), good);
+        let taken = "include najm-colors.conf\nfont Inter\ninclude themes/noctalia.conf\nbell no\n";
+        assert_eq!(run(taken), "font Inter\ninclude themes/noctalia.conf\ninclude najm-colors.conf\nbell no\n");
+        assert_eq!(run("background #000\n"), "background #000\ninclude najm-colors.conf\n");
+        std::fs::remove_file(&f).unwrap();
+    }
 }

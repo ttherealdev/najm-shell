@@ -1,0 +1,20 @@
+[package]
+name = "najm-ui"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "najm's toolkit: Wayland surfaces, a GL painter, text, layout and motion"
+
+[dependencies]
+anyhow = "1"
+cosmic-text = "0.19.0"
+glow = "0.16"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+khronos-egl = { version = "6", features = ["static"] }
+libloading = "0.9.1"
+resvg = { version = "0.51.0", default-features = false }
+smithay-client-toolkit = "0.21.1"
+swash = "0.2"
+wayland-client = { version = "0.31.15", features = ["system"] }
+wayland-egl = "0.32.11"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }

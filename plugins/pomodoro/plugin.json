@@ -1,11 +1,17 @@
 {
   "id": "pomodoro",
   "name": "Pomodoro",
-  "version": "1.0",
+  "version": "1.1",
   "author": "TheRealDev",
   "icon": "timer",
   "category": "Everyday",
-  "what": "Focus for 25 minutes, rest for 5. A quick panel tile, launcher commands and a notification when time's up.",
+  "what": "Focus for 25 minutes, rest for 5. A tile, a clock on the bar while it runs, launcher commands and a notification when time's up.",
+  "run": ["./pomodoro.sh"],
+  "tile": { "title": "Pomodoro", "subtitle": "Focus, then a break", "icon": "timer", "do": "focus" },
+  "commands": [
+    { "name": "Focus", "subtitle": "One round, then a break", "icon": "timer", "do": "focus" },
+    { "name": "Take a break", "icon": "coffee", "do": "rest" }
+  ],
   "main": "main.qml",
   "needs": ["notify-send"],
   "settings": [

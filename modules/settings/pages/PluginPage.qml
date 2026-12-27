@@ -24,6 +24,7 @@ ColumnLayout {
     readonly property string busy: Plugins.busy[pid] ?? ""
     readonly property var note: Plugins.notes[pid] ?? null
     readonly property bool ready: (p.missing ?? []).length === 0
+    onPidChanged: sure = false
     // A built-in plugin's own settings page, shown here
     readonly property string own: p.builtin && p.page ? (Pages.all().find(x => x.key === p.page)?.source ?? "") : ""
     readonly property string cleans: !p.builtin ? "its folder, the data it saved and its settings" : {
@@ -33,6 +34,7 @@ ColumnLayout {
                                                                                                          night: "nothing: it keeps no data"
                                                                                                      }[p.id] ?? "what it saved"
     property bool keepData: false
+    property bool sure: false
 
     property real spin: 0
     NumberAnimation on spin {
@@ -110,7 +112,7 @@ ColumnLayout {
                         text: "v" + (page.p.version ?? "1.0")
                     }
                     PluginBadge {
-                        text: page.p.builtin ? "built in" : "community"
+                        text: page.p.builtin ? "part of najm" : "community"
                         strong: !page.p.builtin
                     }
                     PluginBadge {
@@ -139,18 +141,25 @@ ColumnLayout {
                         onClicked: Plugins.install(page.pid)
                     }
                     Switch {
-                        visible: page.p.installed
+                        visible: !!page.p.installed && !page.p.broken
                         enabled: !page.busy
                         checked: !!page.p.enabled
                         onToggled: Plugins.setOn(page.pid, !page.p.enabled)
                     }
+                    PluginBtn {
+                        visible: !!page.p.update
+                        icon: "upgrade"
+                        text: "Update"
+                        strong: true
+                        busy: page.busy === "update"
+                        onClicked: Plugins.update(page.pid)
+                    }
                     Txt {
-                        text: page.busy === "install" ? "Installing…" : page.busy === "uninstall" ? "Removing…" : !page.p.installed ?
-                                                                                                         "Not installed" : !page.ready ?
-                                                                                                         "Needs " + page.p.missing.join(", ") :
-                                                                                                         page.p.enabled ? "On" : "Off"
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: Plugins.state(page.p)
                         font.weight: Font.DemiBold
-                        color: page.p.installed && !page.ready ? Colors.error : page.p.enabled ? Colors.primary : Colors.textOnSurfaceVariant
+                        color: Plugins.trouble(page.p) ? Colors.error : page.p.enabled ? Colors.primary : Colors.textOnSurfaceVariant
                     }
                 }
                 Txt {
@@ -266,6 +275,12 @@ ColumnLayout {
             onClicked: Qt.openUrlExternally("file://" + page.p.dir)
         }
         SettingRow {
+            visible: !!page.p.from
+            icon: "cloud_download"
+            title: "Updates from"
+            subtitle: page.p.from ?? ""
+        }
+        SettingRow {
             visible: !!page.p.homepage
             icon: "open_in_new"
             title: "Homepage"
@@ -276,17 +291,16 @@ ColumnLayout {
         SettingRow {
             icon: "terminal"
             title: "From a terminal"
-            subtitle: "najm plugin " + (page.p.installed ? "uninstall " : "install ") + page.pid
+            subtitle: "najm plugin " + (!page.p.installed ? "install " : page.p.enabled ? "disable " : "enable ") + page.pid
         }
     }
 
     // ── Remove ─────────────────────────────────────────────────────────
     Group {
-        visible: page.p.installed
-        title: "Remove"
-        note: "Uninstalling " + (page.keepData ? "keeps what it saved" : "also cleans up: " + page.cleans)
+        visible: !!page.p.installed
+        title: page.p.builtin ? "Clean up" : "Remove"
         ToggleRow {
-            visible: page.p.dataBytes > 0 || !page.p.builtin
+            visible: !page.p.builtin && page.p.dataBytes > 0
             icon: "inventory_2"
             title: "Keep its data"
             subtitle: "So it's all there if you install it again"
@@ -294,15 +308,26 @@ ColumnLayout {
             onToggled: page.keepData = !page.keepData
         }
         SettingRow {
-            icon: "delete"
-            title: "Uninstall " + page.p.name
-            subtitle: page.p.builtin ? "Switches it off and cleans up; Install brings it back any time" : "Removes it from this computer"
+            icon: page.p.builtin ? "mop" : "delete"
+            title: page.p.builtin ? "Turn it off and clean up" : "Uninstall " + page.p.name
+            subtitle: page.p.builtin ? "Cleans up " + page.cleans + ". Turn it on again any time" : page.keepData ? "Removes its folder and keeps what it saved" : "Removes "
+                                                                                                                 + page.cleans
             PluginBtn {
-                icon: "delete"
-                text: "Uninstall"
+                visible: page.sure
+                icon: "close"
+                text: "Cancel"
+                onClicked: page.sure = false
+            }
+            PluginBtn {
+                icon: page.p.builtin ? "mop" : "delete"
+                text: page.sure ? "Yes, do it" : page.p.builtin ? "Clean up" : "Uninstall"
                 danger: true
                 busy: page.busy === "uninstall"
-                onClicked: Plugins.uninstall(page.pid, page.keepData)
+                onClicked: {
+                    if (page.sure)
+                        Plugins.uninstall(page.pid, page.keepData);
+                    page.sure = !page.sure;
+                }
             }
         }
     }

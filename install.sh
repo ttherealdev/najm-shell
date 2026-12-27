@@ -8,7 +8,7 @@ INSTALL_DIR="${NAJM_SHELL:-$HOME/najm}"
 BRANCH="main"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/najm"
 LOG="$STATE/install.log"
-VERSION="1.1.0"
+VERSION="2.0.0"
 TESTED_HYPRLAND="0.57"
 
 ASSUME_YES=0
@@ -170,14 +170,15 @@ najm() { "$INSTALL_DIR/cli/target/release/najm" "$@"; }
 # bin | Arch package | nixpkgs | what it's for | 1 = can't run without it
 DEPS=(
     "Hyprland|hyprland|hyprland|the window manager|1"
-    "quickshell|quickshell (AUR)|quickshell|draws the shell|1"
     "git|git|git|downloading and updating najm|1"
     "curl|curl|curl|weather and GIFs|1"
     "wl-copy|wl-clipboard|wl-clipboard|the clipboard|1"
     "grim|grim|grim|screenshots|0"
     "swappy|swappy|swappy|editing screenshots|0"
     "gpu-screen-recorder|gpu-screen-recorder (AUR)|gpu-screen-recorder|screen recording|0"
-    "ffmpeg|ffmpeg|ffmpeg|video wallpapers, GIF stickers|0"
+    "ffmpeg|ffmpeg|ffmpeg|thumbnails of videos, GIF stickers|0"
+    "mpv|mpv|mpv|video wallpapers|0"
+    "cava|cava|cava|the bars in the music player|0"
     "hyprpicker|hyprpicker|hyprpicker|the colour picker|0"
     "brightnessctl|brightnessctl|brightnessctl|laptop screen brightness|0"
     "ddcutil|ddcutil|ddcutil|monitor brightness (DDC/CI)|0"
@@ -189,6 +190,15 @@ DEPS=(
     "ydotool|ydotool|ydotool|pasting emoji right away|0"
     "sunshine|sunshine (AUR)|sunshine|plugin: tablet as a screen|0"
     "openrgb|openrgb|openrgb|plugin: RGB lighting|0"
+)
+# What the shell is built against: pkg-config name | Arch package. With Nix, crates/shell.nix brings them.
+LIBS=(
+    "wayland-client|wayland"
+    "wayland-egl|wayland"
+    "xkbcommon|libxkbcommon"
+    "egl|libglvnd"
+    "libpulse|libpulse"
+    "pam|pam"
 )
 FONTS=(
     "inter|inter-font|inter|the shell's text"
@@ -219,10 +229,23 @@ preflight() {
         fi
         in_hyprland || warn "not inside a Hyprland session ${DIM}(fine: the shell starts next time you log in)${R}"
     fi
-    if have quickshell; then info "Quickshell $(quickshell --version 2>/dev/null | head -1 | awk '{print $2}')"; fi
     if have cargo; then info "Rust $(cargo --version | awk '{print $2}')"
     elif have nix-shell; then info "Rust ${DIM}(borrowed from nix-shell for the build)${R}"
     else MISSING_REQ+=("cargo"); MISSING_PKG_ARCH+=("rust"); MISSING_PKG_NIX+=("cargo"); fi
+
+    # Nix brings the libraries for the build by itself
+    if ! have nix-shell; then
+        local l lib pkg
+        if ! have pkg-config; then
+            MISSING_REQ+=("pkg-config"); MISSING_PKG_ARCH+=("pkgconf")
+        else
+            for l in "${LIBS[@]}"; do
+                IFS='|' read -r lib pkg <<<"$l"
+                pkg-config --exists "$lib" 2>/dev/null || { MISSING_REQ+=("$lib (library)"); MISSING_PKG_ARCH+=("$pkg"); }
+            done
+        fi
+        have cc || { MISSING_REQ+=("a C compiler"); MISSING_PKG_ARCH+=("gcc"); }
+    fi
 
     local d bin arch nix why req
     for d in "${DEPS[@]}"; do
@@ -376,7 +399,7 @@ choose() {
 fetch_repo() {
     local here
     here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
-    if [[ -n "$here" && -f "$here/shell.qml" ]]; then
+    if [[ -n "$here" && -f "$here/crates/Cargo.toml" ]]; then
         INSTALL_DIR="$here"
         info "using this copy: ${DIM}$INSTALL_DIR${R}"
         [[ $MODE == update && -d "$INSTALL_DIR/.git" ]] && pull_repo
@@ -416,6 +439,14 @@ build_cli() {
     fi
 }
 
+build_shell() {
+    cd "$INSTALL_DIR/crates"
+    if ! have nix-shell; then cargo build --release
+    elif have cargo; then nix-shell shell.nix --run "cargo build --release"
+    else nix-shell -p cargo rustc gcc --run "nix-shell shell.nix --run 'cargo build --release'"
+    fi
+}
+
 link_cli() {
     mkdir -p "$HOME/.local/bin"
     ln -sfn "$INSTALL_DIR/cli/target/release/najm" "$HOME/.local/bin/najm"
@@ -430,9 +461,10 @@ set_plugins() {
 }
 
 start_shell() {
-    najm shell restart >/dev/null 2>&1 || (setsid quickshell -c "$INSTALL_DIR" >/dev/null 2>&1 &)
-    sleep 3
-    najm shell status >/dev/null 2>&1
+    # also ends the old QML shell, if that is the one that runs
+    najm run --rust && najm shell restart
+    sleep 1
+    najm shell status
 }
 
 doctor_summary() {
@@ -454,7 +486,8 @@ install_all() {
     choose
     section "Installing"
     fetch_repo
-    step "Building the najm command (Rust)" build_cli
+    step "Building the najm command" build_cli
+    step "Building the shell (a few minutes the first time)" build_shell
     step "Putting najm in ~/.local/bin" link_cli
     if want hypr; then step "Hyprland config (yours is backed up)" najm hypr install; fi
     if want terminal; then step "Terminal: kitty, fish, starship, fastfetch" najm setup terminal; fi
@@ -477,6 +510,7 @@ update_all() {
     MODE=update
     fetch_repo
     step "Rebuilding the najm command" build_cli
+    step "Rebuilding the shell" build_shell
     step "Putting najm in ~/.local/bin" link_cli
     if in_hyprland && (( ! NO_START )); then
         step "Reloading Hyprland" hyprctl reload

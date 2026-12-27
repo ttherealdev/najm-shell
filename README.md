@@ -4,7 +4,7 @@
 
 **my rice 🍚, wanna eat?**
 
-A Hyprland shell written in Quickshell, with a small Rust CLI doing the heavy lifting.
+A Hyprland shell written in Rust, with its own little toolkit on Wayland and OpenGL.
 The panels melt out of the bar like liquid, and the colours come from your wallpaper.
 
 <img src="docs/screenshots/desktop.png" alt="najm on an empty workspace" width="100%">
@@ -19,6 +19,10 @@ I got tired of bars that look like a strip of buttons glued to the top of the sc
 started building my own. It turned into a whole shell. *Najm* (نجم) means "star" in
 Arabic. It's what I use every day, so it's opinionated, but almost everything can be
 changed from the settings window without touching a file.
+
+It started out in QML with [Quickshell](https://quickshell.org). Version 2 is the same shell, with
+the same look and animations, written again in Rust: about 55 MB of memory instead of 196 MB
+with a picture as the wallpaper, and no CPU at all while nothing moves.
 
 ## What's in it
 
@@ -40,6 +44,9 @@ apps, Zen browser, the Strata file manager, Telegram and the cursor, in light or
 search, unread/read, inline actions and replies where the app supports them, and do not
 disturb. New notifications slide out of the bar and melt back into it.
 
+**Emoji and GIFs** (`Super + .`). Every emoji with skin tones and styles, and GIF search with
+your own Klipy or GIPHY key. A GIF can be copied as itself, a link, a video or a sticker.
+
 **Clipboard** (`Super + V`). History with text, links, images, files and code tabs, a
 preview, and pins for the things you paste every day.
 
@@ -57,13 +64,18 @@ wallpaper & colours, launcher & player, notifications, connections (Wi-Fi, Bluet
 page per device), sound, power & capture, keyboard (layouts, region, every shortcut,
 editable) and default apps.
 
-Also: music player with lyrics, an app tray, screenshots (region / window / screen, with
-editing), screen recording, a lock screen, and a Hyprland config that ships with ~110
-shortcuts.
+**Plugins.** Small programs in any language that add a tile, a bar button, a page or launcher
+commands. They run only while they have something to do, and a broken one can't take the shell
+down with it. [How to write one](docs/plugins.md).
+
+Also: music player with lyrics, an app tray, screenshots (region / window / screen, with a
+magnifier and editing), screen recording and instant replay, night light, a tablet as a second
+screen, RGB lights in the wallpaper's colours, notices when a USB device comes or goes, a lock
+screen, and a Hyprland config that ships with ~110 shortcuts.
 
 ## Install
 
-You need **Hyprland 0.55+** (the Lua config), **Quickshell 0.3+**, **Rust** and **git**.
+You need **Hyprland 0.55+** (the Lua config), **Rust 1.89+** and **git**. The first build takes a few minutes.
 
 ```sh
 git clone https://github.com/ttherealdev/najm-shell ~/najm
@@ -78,13 +90,15 @@ curl -fsSL https://github.com/ttherealdev/najm-shell/raw/main/install.sh | bash
 ```
 
 The installer checks your system, lets you pick what to install (the shell is the only
-required part), builds the CLI and starts the shell. It backs up your Hyprland config
+required part), builds it and starts it. It backs up your Hyprland config
 before touching it. A few flags:
 
 | | |
 |---|---|
 | `./install.sh --yes` | install everything, no questions |
 | `./install.sh --dry-run` | show what it would do and change nothing |
+| `./install.sh --update` | get the latest najm, rebuild and restart it |
+| `./install.sh --doctor` | check your setup, with a fix for each problem |
 | `./install.sh --uninstall` | stop the shell and put your old Hyprland config back |
 
 The log ends up in `~/.local/state/najm/install.log` if something goes wrong.
@@ -99,13 +113,21 @@ The log ends up in `~/.local/state/najm/install.log` if something goes wrong.
 | `grim`, `swappy` | screenshots and editing them |
 | `wl-clipboard` | clipboard history |
 | `libnotify` (`notify-send`) | notifications from scripts |
-| `ffmpeg` | video wallpapers and their thumbnails |
+| `mpv` (its library) | video wallpapers |
+| `ffmpeg` | thumbnails of videos, GIF stickers |
+| `cava` | the bars in the music player |
+| `hyprsunset` | night light |
+| `brightnessctl`, `ddcutil` | screen brightness |
+| `fd` | file search in the launcher |
 | `gpu-screen-recorder` | screen recording |
 | `hyprpicker` | colour picker |
 | `NetworkManager`, `bluez` | Wi-Fi and Bluetooth pages |
 | `dconf` | GTK dark/light and cursor theme |
 
 Fonts: **Inter** for text and **Material Symbols Rounded** for icons.
+
+To build it: `wayland`, `libxkbcommon`, `libglvnd` (EGL), `libpulse`, `pam` and `pkg-config`.
+With Nix, `crates/shell.nix` brings them.
 
 </details>
 
@@ -117,9 +139,10 @@ Fonts: **Inter** for text and **Material Symbols Rounded** for icons.
 ```sh
 cd ~/najm/cli && cargo build --release
 ln -s ~/najm/cli/target/release/najm ~/.local/bin/najm
+cd ~/najm/crates && cargo build --release      # Nix: nix-shell shell.nix --run "cargo build --release"
 najm hypr install        # optional: the Hyprland config, yours is backed up
 najm setup all           # optional: kitty, fish, starship, fastfetch, nvim, strata, telegram
-quickshell -c ~/najm
+najm run
 ```
 
 </details>
@@ -150,9 +173,9 @@ Shortcuts lets you rebind anything.
 
 ## The `najm` CLI
 
-Anything that loops over a lot of data lives in Rust, not QML: the colour engine, fuzzy
+Anything that loops over a lot of data lives in a command of its own: the colour engine, fuzzy
 search, thumbnails, the notification and clipboard database (SQLite), system stats. The
-shell runs the CLI and reads JSON back. You can use it yourself too:
+shell runs it and reads JSON back. You can use it yourself too:
 
 ```sh
 najm wallpaper random          # new wallpaper, everything recolours
@@ -162,6 +185,8 @@ najm hypr bind terminal "SUPER + Return"
 najm apps set browser zen-beta.desktop
 najm shot region               # screenshot
 najm settings glass            # open a settings page directly
+najm plugin install pomodoro   # or a git link
+najm doctor                    # what is missing, and how to fix it
 najm shell restart
 ```
 
@@ -171,23 +196,30 @@ najm shell restart
 
 ```
 ~/najm/                     the shell (this repo)
-├── shell.qml               entry point
-├── Bar.qml, ShellSurface.qml
-├── modules/                bar, launcher, panels, settings, notifications, …
-├── services/               one singleton per data source (audio, network, media, …)
-├── theme/                  colours, sizes, motion
-├── shaders/                the liquid surface
-├── cli/                    the najm binary (Rust)
+├── crates/
+│   ├── shell/              the shell: a folder for each part (bar, launcher, notifs, prefs, …)
+│   │   └── src/services/   where data comes from (audio, network, media, …)
+│   ├── ui/                 the toolkit: Wayland windows, layout, text, animation, drawing
+│   └── core/               settings and plugins, shared with the command
+├── cli/                    the najm command
+├── shaders/                the wallpaper transitions
+├── plugins/                the catalog, and Pomodoro as an example
 ├── hypr/                   the Hyprland config
-└── dotfiles/               kitty, fish, starship, fastfetch, nvim, strata
+├── dotfiles/               kitty, fish, starship, fastfetch, nvim, strata
+└── shell.qml, modules/, …  the first version, in QML
 
 ~/.config/najm/config.json  your settings (the settings window writes this)
 ~/.config/najm/binds.json   your shortcut changes
 ~/.config/najm/hypr.lua     your Hyprland overrides, never overwritten
 ```
 
-If you want to hack on it, read [RULES.md](RULES.md) first. It's short, and it's why the
-shell stays light: nothing loads until you open it, and nothing polls while it's hidden.
+If you want to hack on it: nothing loads until you open it, nothing polls while it's hidden, and
+nothing is drawn while nothing moves. Keep it that way. `cargo test` in `crates/` runs the tests.
+
+### The first version
+
+The QML shell is still here. With Quickshell 0.3+ installed, `najm run --qml` starts it and
+remembers that; `najm run --rust` goes back. Settings, shortcuts and wallpapers are the same for both.
 
 ## NixOS
 
@@ -196,8 +228,7 @@ my other repo:
 
 **→ [ttherealdev/nixos-config](https://github.com/ttherealdev/nixos-config)**
 
-You don't need NixOS for najm. The installer works on any distro with Hyprland and
-Quickshell. But if you're on Nix, that's the easiest way to get every dependency at once.
+You don't need NixOS for najm. The installer works on any distro with Hyprland and Rust. But if you're on Nix, that's the easiest way to get every dependency at once.
 
 ## AI use
 
@@ -205,7 +236,9 @@ I have used AI to help me develop this shell.
 
 ## Thanks
 
-- [Quickshell](https://quickshell.org) for making a shell in QML possible at all
+- [Quickshell](https://quickshell.org), which the first version ran on and without which there would be no najm
+- [smithay-client-toolkit](https://github.com/Smithay/client-toolkit), [cosmic-text](https://github.com/pop-os/cosmic-text) and [resvg](https://github.com/linebender/resvg), which the Rust one stands on
+- skwd-wall / skwd-paper, where most of the wallpaper transitions come from
 - [caelestia](https://github.com/caelestia-dots/shell), where I first saw panels that feel like they belong to the bar
 - [material-colors](https://crates.io/crates/material-colors) for the Material You colour engine
 

@@ -27,7 +27,22 @@ Rectangle {
             return "";
         return i.startsWith("/") ? "file://" + i : i;
     }
+    // najm's own device notifications use its icons, not the icon theme's
+    readonly property string glyph: e.app !== "USB" ? "" : ({
+                                                                "drive-removable-media-usb": "usb",
+                                                                "phone": "smartphone",
+                                                                "input-keyboard": "keyboard",
+                                                                "input-mouse": "mouse",
+                                                                "input-gaming": "sports_esports",
+                                                                "audio-headphones": "headphones",
+                                                                "camera-web": "videocam",
+                                                                "printer": "print",
+                                                                "bluetooth": "bluetooth",
+                                                                "network-wired": "lan"
+                                                            })[e.appIcon || (e.image ?? "").replace("image://icon/", "")] ?? "usb"
     readonly property string appIcon: {
+        if (glyph)
+            return "";
         const i = e.appIcon ?? "";
         if (!i)
             return Quickshell.iconPath((e.app ?? "").toLowerCase(), true);
@@ -299,7 +314,7 @@ Rectangle {
                     anchors.centerIn: parent
                     rotation: -parent.rotation
                     visible: !ic.visible
-                    name: card.critical ? "priority_high" : "notifications"
+                    name: card.critical ? "priority_high" : card.glyph || "notifications"
                     fill: 1
                     font.pixelSize: card.compact ? 14 : 16
                     color: card.toneInk

@@ -50,6 +50,11 @@ pub(crate) fn installed() -> bool {
     linked("hyprland.lua") && linked("najm")
 }
 
+/// najm's config is still there but no longer the one Hyprland reads
+pub(crate) fn replaced() -> bool {
+    linked("najm") && !linked("hyprland.lua")
+}
+
 fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     let st = Command::new("cp").arg("-a").arg(from).arg(to).status()?;
     if !st.success() {

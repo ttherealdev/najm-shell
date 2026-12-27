@@ -5,21 +5,23 @@ import Quickshell.Io
 import "../theme"
 
 // Built-in plugins are parts of najm switched by Config.plugins; community plugins are loaded from their folder.
-// The CLI (najm plugin …) does installing; this lists, runs actions, keeps plugin settings and runs community plugins.
+// The CLI (najm plugin …) installs, updates and removes; this lists, asks it to, and runs community plugins.
 Singleton {
     id: root
     readonly property string cli: Quickshell.shellDir + "/cli/target/release/najm"
 
-    property var list: []
+    // A built-in's switch is a setting of ours: take it from there. The CLI reads the file, which is a moment behind.
+    property var found: []
+    readonly property var list: found.map(p => p.builtin ? Object.assign({}, p, {
+                                                                             enabled: !!Config.plugins[p.id]
+                                                                         }) : p)
     property bool loaded: false
+    readonly property var updates: list.filter(p => p.update)
     function info(id) {
         return list.find(p => p.id === id) ?? null;
     }
     function on(id) {
-        const v = Config.plugins[id];
-        if (v !== undefined)
-            return !!v;
-        return info(id)?.enabled ?? false;
+        return Config.plugins[id] ?? info(id)?.enabled ?? false;
     }
 
     function refresh() {
@@ -36,9 +38,11 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    root.list = JSON.parse(text);
+                    root.found = JSON.parse(text);
                     root.loaded = true;
-                } catch (e) {}
+                } catch (e) {
+                    console.warn("plugins:", e);
+                }
             }
         }
         onExited: if (again) {
@@ -46,76 +50,111 @@ Singleton {
                       running = true;
                   }
     }
-    // Built-in switches can change from anywhere (the CLI, the installer): keep the list in step
-    Connections {
-        target: Config.plugins
-        function onEmojiChanged() {
-            root.refresh();
-        }
-        function onNightChanged() {
-            root.refresh();
-        }
-        function onTabletChanged() {
-            root.refresh();
-        }
-        function onRgbChanged() {
-            root.refresh();
-        }
-    }
 
     // ── Actions ──────────────────────────────────────────────────────────
-    property var busy: ({})          // id -> "install" | "uninstall" | "switch"
+    property var busy: ({})          // id -> "install" | "update" | "uninstall" | "switch"
     property var notes: ({})         // id -> { text, error }
-    property string lastAdded: ""
-    function mark(id, what) {
-        const b = Object.assign({}, busy);
-        if (what)
-            b[id] = what;
-        else
-            delete b[id];
-        busy = b;
+    signal installed(string id)
+
+    function without(map, key) {
+        const m = Object.assign({}, map);
+        delete m[key];
+        return m;
     }
     function note(id, text, error) {
-        const n = Object.assign({}, notes);
-        n[id] = {
-            text,
-            error: !!error
-        };
-        notes = n;
+        notes = Object.assign({}, notes, {
+                                  [id]: {
+                                      text,
+                                      error: !!error
+                                  }
+                              });
+    }
+    // "Error: couldn't download X\n\nCaused by:\n    it's private" -> "couldn't download X: it's private"
+    function reason(text) {
+        const lines = text.split("\n").map(l => l.trim().replace(/^(Error: |\d+: )/, "")).filter(l => l && l !== "Caused by:");
+        return lines.join(": ") || "That didn't work";
+    }
+    Component {
+        id: runner
+        Process {
+            property string subject
+            property string what
+            command: [root.cli, "plugin"]
+            running: true
+            stdout: StdioCollector {
+                id: out
+            }
+            stderr: StdioCollector {
+                id: err
+            }
+            onExited: code => {
+                          root.busy = root.without(root.busy, subject);
+                          if (code === 0) {
+                              const said = root.answer(out.text);
+                              if (said)
+                                  root.note(said.id, said.text, false);
+                              if (said && what === "install")
+                                  root.installed(said.id);
+                          } else
+                              root.note(subject, root.reason(err.text), true);
+                          root.refresh();
+                          destroy();
+                      }
+        }
+    }
+    function answer(text) {
+        try {
+            return JSON.parse(text.trim().split("\n").pop());
+        } catch (e) {
+            return null;
+        }
     }
     function act(id, what, args) {
         if (busy[id])
             return;
-        mark(id, what);
-        const p = Qt.createQmlObject('import Quickshell.Io; Process { stdout: StdioCollector {} stderr: StdioCollector {} }', root);
-        p.command = [cli, "plugin"].concat(args);
-        p.exited.connect(code => {
-                             const out = (p.stdout.text + "\n" + p.stderr.text).trim().split("\n").filter(l => l);
-                             if (code === 0) {
-                                 const added = /^installed (\S+)/.exec(out[0] ?? "");
-                                 if (added)
-                                     root.lastAdded = added[1];
-                                 note(added ? added[1] : id, out.slice(1).join("\n") || (what === "uninstall" ? "Removed" : what === "install" ? "Installed" : ""), false);
-                             } else
-                                 note(id, (out.pop() ?? "Didn't work").replace(/^Error: /, ""), true);
-                             mark(id, "");
-                             refresh();
-                             p.destroy();
-                         });
-        p.running = true;
+        busy = Object.assign({}, busy, {
+                                 [id]: what
+                             });
+        notes = without(notes, id);
+        runner.createObject(root, {
+                                subject: id,
+                                what,
+                                command: [cli, "plugin"].concat(args)
+                            });
     }
-    function install(id) {
-        act(id, "install", ["install", id]);
+    function install(target) {
+        act(target, "install", ["install", target]);
+    }
+    function update(id) {
+        act(id, "update", ["update", id]);
+    }
+    function updateAll() {
+        for (const p of updates)
+            update(p.id);
     }
     function uninstall(id, keepData) {
         act(id, "uninstall", ["uninstall", id].concat(keepData ? ["--keep-data"] : []));
     }
     function setOn(id, value) {
-        if (Config.plugins[id] !== undefined) {
+        if (Config.plugins[id] !== undefined)
             Config.plugins[id] = value;
+        else
+            act(id, "switch", [value ? "enable" : "disable", id]);
+    }
+
+    // Newer versions: asked for when the plugins page is open, a few times a day at most
+    property real checkedAt: 0
+    readonly property bool checking: checker.running
+    function check(now) {
+        if (checker.running || !now && Date.now() - checkedAt < 6 * 3600000)
             return;
-        }
-        act(id, "switch", [value ? "enable" : "disable", id]);
+        checkedAt = Date.now();
+        checker.running = true;
+    }
+    Process {
+        id: checker
+        command: [root.cli, "plugin", "check"]
+        onExited: root.refresh()
     }
     function runInTerminal(cmd) {
         const term = (Config.apps.terminalCmd || "kitty").split(" ").filter(w => w);
@@ -128,15 +167,15 @@ Singleton {
         id: settingsFile
         path: Quickshell.env("HOME") + "/.config/najm/plugin-settings.json"
         watchChanges: true
+        printErrors: false
         onFileChanged: reload()
         onLoaded: {
             try {
                 root.settings = JSON.parse(text() || "{}");
             } catch (e) {
-                root.settings = {};
+                console.warn("plugin-settings.json:", e);
             }
         }
-        onLoadFailed: root.settings = {}
     }
     function value(id, key) {
         const mine = settings[id]?.[key];
@@ -145,11 +184,11 @@ Singleton {
         return (info(id)?.settings ?? []).find(s => s.key === key)?.default;
     }
     function setValue(id, key, v) {
-        const all = Object.assign({}, settings);
-        all[id] = Object.assign({}, all[id] ?? {}, {
-                                    [key]: v
-                                });
-        settings = all;
+        settings = Object.assign({}, settings, {
+                                     [id]: Object.assign({}, settings[id] ?? {}, {
+                                                             [key]: v
+                                                         })
+                                 });
         saveSettings.restart();
     }
     Timer {
@@ -173,37 +212,38 @@ Singleton {
             notify: (title, body, icon) => Quickshell.execDetached(["notify-send", "-a", p.name, "-i", icon || p.icon || "dialog-information", title,
                                                                     body || ""]),
             run: cmd => Quickshell.execDetached(cmd),
-            openSettings: () => Bus.openSettings("plugins")
+            openSettings: () => Bus.openSettings("plugin-" + p.id)
         };
     }
-    property var items: ({})
-    readonly property string runningKey: list.filter(p => !p.builtin && p.enabled && p.main && p.dir).map(p => p.id + "@" + p.version).join(",")
+    property var items: ({})         // id -> the running plugin
+    property var stamps: ({})        // id -> which copy of it that is
+    readonly property var wanted: list.filter(p => !p.builtin && p.enabled && p.main && p.dir)
+    readonly property string runningKey: wanted.map(p => p.id + "@" + p.stamp).join(",")
     onRunningKeyChanged: sync()
     function sync() {
-        const want = list.filter(p => !p.builtin && p.enabled && p.main && p.dir);
-        const next = {};
-        for (const id in items) {
-            if (want.some(p => p.id === id))
-                next[id] = items[id];
-            else
-                items[id].destroy();
+        const next = {}, now = {};
+        for (const p of wanted) {
+            now[p.id] = p.stamp;
+            if (items[p.id] && stamps[p.id] === p.stamp)
+                next[p.id] = items[p.id];
         }
-        for (const p of want) {
+        for (const id in items)
+            if (!next[id])
+                items[id].destroy();
+        for (const p of wanted) {
             if (next[p.id])
                 continue;
-            const comp = Qt.createComponent("file://" + p.dir + "/" + p.main);
-            if (comp.status !== Component.Ready) {
-                note(p.id, comp.errorString().trim(), true);
-                continue;
-            }
-            const obj = comp.createObject(root, {
-                                              api: api(p)
-                                          });
+            // the stamp makes it a new address, or Qt would hand back the version it already knows
+            const comp = Qt.createComponent("file://" + p.dir + "/" + p.main + "?" + p.stamp);
+            const obj = comp.status === Component.Ready ? comp.createObject(root, {
+                                                                                api: api(p)
+                                                                            }) : null;
             if (obj)
                 next[p.id] = obj;
             else
-                note(p.id, "Couldn't start it", true);
+                note(p.id, "It can't start: " + (comp.errorString().trim() || "no object"), true);
         }
+        stamps = now;
         items = next;
     }
 
@@ -235,6 +275,28 @@ Singleton {
         return out;
     }
 
+    // What a plugin is doing, in one line
+    function state(p) {
+        const doing = {
+            install: "Installing…",
+            update: "Updating…",
+            uninstall: "Removing…",
+            switch: "Switching…"
+        }[busy[p.id]];
+        if (doing)
+            return doing;
+        if (p.broken)
+            return "Broken: " + p.broken;
+        if (!p.installed)
+            return "Not installed";
+        if (p.enabled && (p.missing ?? []).length > 0)
+            return "Needs " + p.missing.join(", ");
+        return p.enabled ? "On" : "Off";
+    }
+    function trouble(p) {
+        return !busy[p.id] && (!!p.broken || p.enabled && (p.missing ?? []).length > 0);
+    }
+
     function size(b) {
         return b < 1024 ? b + " B" : b < 1048576 ? Math.round(b / 1024) + " KB" : (b / 1048576).toFixed(1) + " MB";
     }
@@ -248,7 +310,8 @@ Singleton {
             return JSON.stringify(root.list.map(p => ({
                                                           id: p.id,
                                                           enabled: p.enabled,
-                                                          installed: p.installed
+                                                          installed: p.installed,
+                                                          running: !!root.items[p.id]
                                                       })));
         }
     }

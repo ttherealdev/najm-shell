@@ -4,13 +4,16 @@ mod cli;
 mod color;
 mod config;
 mod db;
+mod devices;
 mod doctor;
 mod fuzzy;
 mod gif;
+mod guard;
 mod hypr;
 mod keyboard;
 mod paths;
 mod plugin;
+mod put;
 mod rgb;
 mod setup;
 mod shell;
@@ -22,7 +25,7 @@ mod weather;
 
 use anyhow::Result;
 use clap::Parser;
-use cli::{AppsCmd, ClipCmd, ConfigCmd, PluginCmd, HyprCmd, KeyboardCmd, NotifCmd, RgbCmd, SysCmd, ThemeCmd};
+use cli::{AppsCmd, ClipCmd, ConfigCmd, DevicesCmd, PluginCmd, HyprCmd, KeyboardCmd, NotifCmd, RgbCmd, SysCmd, ThemeCmd};
 use cli::{Cli, Cmd, DbCmd, RecCmd, ShotCmd, ShotFlags, WallCmd};
 
 fn shot_opts(f: &ShotFlags) -> capture::ShotOpts {
@@ -66,6 +69,8 @@ fn main() -> Result<()> {
             PluginCmd::List => plugin::list(),
             PluginCmd::Install { target } => plugin::install(&target),
             PluginCmd::Uninstall { id, keep_data } => plugin::uninstall(&id, keep_data),
+            PluginCmd::Update { id } => plugin::update(id),
+            PluginCmd::Check => plugin::check(),
             PluginCmd::Enable { id } => plugin::enable(&id, true),
             PluginCmd::Disable { id } => plugin::enable(&id, false),
             PluginCmd::Deps { id } => plugin::deps(&id),
@@ -74,6 +79,15 @@ fn main() -> Result<()> {
             ConfigCmd::Get { key } => config::get(key),
             ConfigCmd::Set { key, value } => config::set(&key, &value),
             ConfigCmd::Path => config::path(),
+            ConfigCmd::Check => config::check(),
+            ConfigCmd::History => config::history(),
+            ConfigCmd::Restore { version } => config::restore(version),
+            ConfigCmd::Snapshot => najm_core::store::snapshot(),
+        },
+        Cmd::Guard { dry_run } => guard::run(dry_run),
+        Cmd::Devices { cmd } => match cmd {
+            DevicesCmd::List => devices::list(),
+            DevicesCmd::Watch { no_removed, no_inputs } => devices::watch(!no_removed, !no_inputs),
         },
         Cmd::Gif { how, url, id, mp4, title } => gif::run(&how, &url, id, mp4, title),
         Cmd::Weather { refresh, guess } => {
@@ -182,7 +196,12 @@ fn main() -> Result<()> {
             None => shell::ipc("wallpaper", &action, &[]),
         },
         Cmd::Install => shell::install(),
-        Cmd::Run => shell::start(),
+        Cmd::Run { rust, qml } => {
+            if rust || qml {
+                shell::choose(rust)?;
+            }
+            shell::start()
+        }
         Cmd::Kill => shell::kill(),
     }
 }

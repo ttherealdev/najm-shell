@@ -17,11 +17,10 @@ Rectangle {
     implicitHeight: 38
     radius: 19
     opacity: enabled ? 1 : 0.5
-    color: danger ? (btnMouse.containsMouse ? Colors.error : Colors.errorContainer) : strong ? (btnMouse.containsMouse ? Qt.lighter(Colors.primary, 1.1) :
-                                                                                                                     Colors.primary) :
-                                                                                                btnMouse.containsMouse ? Colors.surfaceContainerHighest :
-                                                                                                                         Colors.surfaceContainerHigh
-    readonly property color ink: danger ? (btnMouse.containsMouse ? Colors.surface : Colors.textOnErrorContainer) : strong ? Colors.textOnPrimary :
+    readonly property bool hot: btnMouse.containsMouse
+    color: danger ? (hot ? Colors.error : Colors.errorContainer) : strong ? (hot ? Qt.lighter(Colors.primary, 1.1) : Colors.primary) : hot ? Colors.secondaryContainer :
+                                                                                                                                 Colors.surfaceContainerHighest
+    readonly property color ink: danger ? (hot ? Colors.surface : Colors.textOnErrorContainer) : strong ? Colors.textOnPrimary :
                                                                                                                        Colors.textOnSurface
     Behavior on color {
         ColorAnimation {
@@ -33,6 +32,8 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 6
         Icon {
+            id: btnIcon
+            visible: name !== ""
             anchors.verticalCenter: parent.verticalCenter
             name: btn.busy ? "progress_activity" : btn.icon
             font.pixelSize: 18
@@ -43,6 +44,7 @@ Rectangle {
                 to: 360
                 duration: 900
                 loops: Animation.Infinite
+                onStopped: btnIcon.rotation = 0
             }
         }
         Txt {

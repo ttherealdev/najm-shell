@@ -17,7 +17,9 @@ Item {
     readonly property var entries: Notifs.popups.map(k => Notifs.find(k)).filter(e => e)
     readonly property bool shown: entries.length > 0 && !blocked
 
-    readonly property int w: 400
+    // Growing out of an island, the surface is as wide as that island (a long window title makes it wide):
+    // the cards have to fill it, not stop at their usual width
+    readonly property real w: cut && island ? Math.max(400, Math.min(island.width, width - Theme.frame.size * 2)) : 400
     property int h: Math.max(60, stack.implicitHeight + 12)
     Behavior on h {
         enabled: panel.visible

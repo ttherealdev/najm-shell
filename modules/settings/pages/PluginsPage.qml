@@ -10,477 +10,288 @@ import "../../../theme"
 ColumnLayout {
     id: page
     property var host
-    spacing: Theme.spacing.xl
+    spacing: Theme.spacing.lg
 
-    Component.onCompleted: Plugins.refresh()
-
-    property string query: ""
-    property string filter: "all"
-    property string open: ""
-    property bool keepData: false
-
-    readonly property var shown: Plugins.list.filter(p => {
-                                                         const q = query.trim().toLowerCase();
-                                                         if (q && !(p.name + " " + (p.what ?? "") + " " + (p.category ?? "") + " " + (p.author ?? "")).toLowerCase().includes(q))
-                                                             return false;
-                                                         if (filter === "on")
-                                                             return p.enabled;
-                                                         if (filter === "installed")
-                                                             return p.installed;
-                                                         if (filter === "available")
-                                                             return !p.installed;
-                                                         if (filter === "community")
-                                                             return !p.builtin;
-                                                         return true;
-                                                     })
-    readonly property int onCount: Plugins.list.filter(p => p.enabled).length
-    readonly property int availableCount: Plugins.list.filter(p => !p.installed).length
-
-    property real spin: 0
-    NumberAnimation on spin {
-        from: 0
-        to: 360
-        duration: 30000
-        loops: Animation.Infinite
-        running: page.visible
+    Component.onCompleted: {
+        Plugins.refresh();
+        Plugins.check(false);
+    }
+    Connections {
+        target: Plugins
+        function onInstalled(id) {
+            page.fresh = id;
+            field.text = "";
+            page.filter = "all";
+        }
     }
 
-    // ── Header ───────────────────────────────────────────────────────────
+    property string filter: "all"
+    property string fresh: ""
+    readonly property string query: field.text.trim()
+    // A git link or a folder in the search field is something to install, not to search for
+    readonly property bool isLink: /^(https?:\/\/|ssh:\/\/|git@|~\/|\/)\S/.test(query)
+
+    readonly property var filters: [
+        {
+            key: "all",
+            name: "All",
+            icon: "apps",
+            has: () => true
+        },
+        {
+            key: "on",
+            name: "On",
+            icon: "toggle_on",
+            has: p => p.enabled
+        },
+        {
+            key: "off",
+            name: "Off",
+            icon: "toggle_off",
+            has: p => p.installed && !p.enabled
+        },
+        {
+            key: "updates",
+            name: "Updates",
+            icon: "upgrade",
+            has: p => !!p.update
+        },
+        {
+            key: "more",
+            name: "Get more",
+            icon: "add_circle",
+            has: p => !p.installed
+        }
+    ]
+    function matches(p) {
+        const text = [p.name, p.what, p.category, p.author, ...(p.adds ?? [])].join(" ").toLowerCase();
+        return query.toLowerCase().split(/\s+/).every(w => text.includes(w));
+    }
+    readonly property var shown: {
+        const has = filters.find(f => f.key === filter).has;
+        const name = p => p.name.toLowerCase().startsWith(query.toLowerCase()) ? 0 : 1;
+        const found = Plugins.list.filter(p => has(p) && (isLink || matches(p)));
+        return (query && !isLink ? found.sort((a, b) => name(a) - name(b)) : found).map(p => p.id);
+    }
+
+    // ── Search ───────────────────────────────────────────────────────────
     Rectangle {
         Layout.fillWidth: true
-        implicitHeight: head.implicitHeight + 48
-        radius: Theme.radius.large
-        color: Colors.surfaceContainer
-        ColumnLayout {
-            id: head
+        implicitHeight: 56
+        radius: 28
+        color: Colors.surfaceContainerHigh
+        border.width: field.activeFocus ? 2 : 0
+        border.color: Colors.primary
+        RowLayout {
             anchors {
-                left: parent.left
-                right: parent.right
-                top: parent.top
-                margins: 24
+                fill: parent
+                leftMargin: 20
+                rightMargin: 8
             }
-            spacing: 18
-            RowLayout {
-                spacing: 20
-                MaterialShape {
-                    implicitSize: 76
-                    width: 76
-                    height: 76
-                    shape: MaterialShape.Puffy
-                    rotation: page.spin
-                    color: Colors.primaryContainer
-                    Icon {
-                        anchors.centerIn: parent
-                        rotation: -parent.rotation
-                        name: "extension"
-                        fill: 1
-                        font.pixelSize: 36
-                        color: Colors.textOnPrimaryContainer
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Txt {
-                        text: "Plugins"
-                        font.pixelSize: 26
-                        font.weight: Font.Bold
-                    }
-                    Txt {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: page.onCount + " on" + (page.availableCount ? " · " + page.availableCount + " more to install" : "")
-                              + ". A plugin that's off is gone: no page, no tile, nothing running."
-                        color: Colors.textOnSurfaceVariant
-                    }
-                }
+            spacing: 12
+            Icon {
+                name: page.isLink ? "link" : "search"
+                font.pixelSize: 22
+                color: Colors.primary
             }
-            // Search
-            Rectangle {
+            Input {
+                id: field
                 Layout.fillWidth: true
-                implicitHeight: 46
-                radius: 23
-                color: Colors.surfaceContainerHigh
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 12
-                    spacing: 10
-                    Icon {
-                        name: "search"
-                        font.pixelSize: 20
-                        color: Colors.primary
-                    }
-                    Input {
-                        Layout.fillWidth: true
-                        text: page.query
-                        onTextChanged: page.query = text
-                        Txt {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: !parent.text
-                            text: "Search plugins"
-                            color: Colors.textOnSurfaceVariant
-                        }
-                    }
+                font.pixelSize: Theme.font.large
+                Keys.onEscapePressed: event => {
+                                          event.accepted = text !== "";
+                                          text = "";
+                                      }
+                onAccepted: if (page.isLink)
+                                Plugins.install(page.query)
+                Txt {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !parent.text
+                    text: "Search, or paste a git link to install"
+                    font.pixelSize: Theme.font.large
+                    color: Colors.textOnSurfaceVariant
                 }
             }
-            // Filters
-            Flow {
-                Layout.fillWidth: true
-                spacing: 8
-                Repeater {
-                    model: [["all", "All", "apps"], ["on", "On", "toggle_on"], ["installed", "Installed", "download_done"], ["available", "Available",
-                                                                                                                                "add_circle"],
-                        ["community", "Community", "groups"]]
-                    PluginChip {
-                        required property var modelData
-                        icon: modelData[2]
-                        text: modelData[1]
-                        on: page.filter === modelData[0]
-                        onClicked: page.filter = modelData[0]
-                    }
-                }
+            PluginBtn {
+                icon: "refresh"
+                text: Plugins.checking ? "Looking…" : "Check for updates"
+                busy: Plugins.checking
+                onClicked: Plugins.check(true)
             }
         }
     }
 
-    // ── The plugins ────────────────────────────────────────────────────
+    Flow {
+        Layout.fillWidth: true
+        spacing: 8
+        Repeater {
+            model: page.filters
+            PluginChip {
+                required property var modelData
+                readonly property int count: Plugins.list.filter(modelData.has).length
+                visible: modelData.key !== "updates" || count > 0 || on
+                icon: modelData.icon
+                text: modelData.name + "  " + count
+                on: page.filter === modelData.key
+                onClicked: page.filter = modelData.key
+            }
+        }
+    }
+
+    // ── Install what was pasted ──────────────────────────────────────────
+    Rectangle {
+        id: paste
+        readonly property bool busy: !!Plugins.busy[page.query]
+        readonly property var note: Plugins.notes[page.query] ?? null
+        visible: page.isLink
+        Layout.fillWidth: true
+        implicitHeight: pasteRow.implicitHeight + 36
+        radius: Theme.radius.large
+        color: Colors.surfaceContainerHigh
+        RowLayout {
+            id: pasteRow
+            anchors {
+                left: parent.left
+                right: parent.right
+                verticalCenter: parent.verticalCenter
+                margins: 18
+            }
+            spacing: 14
+            Icon {
+                name: "download"
+                font.pixelSize: 26
+                color: Colors.primary
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 3
+                Txt {
+                    Layout.fillWidth: true
+                    elide: Text.ElideMiddle
+                    text: page.query.replace(/^(https?|ssh):\/\//, "")
+                    font.pixelSize: Theme.font.large
+                    font.weight: Font.Bold
+                }
+                Txt {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: paste.note?.text ?? "A plugin runs with your rights, like any program. Install ones you trust."
+                    font.pixelSize: Theme.font.small
+                    color: paste.note?.error ? Colors.error : Colors.textOnSurfaceVariant
+                }
+            }
+            PluginBtn {
+                icon: "download"
+                text: paste.busy ? "Installing…" : "Install"
+                strong: true
+                busy: paste.busy
+                onClicked: Plugins.install(page.query)
+            }
+        }
+    }
+
+    // ── Updates ──────────────────────────────────────────────────────────
+    Rectangle {
+        visible: Plugins.updates.length > 0
+        Layout.fillWidth: true
+        implicitHeight: 64
+        radius: 32
+        color: Colors.primaryContainer
+        RowLayout {
+            anchors {
+                fill: parent
+                leftMargin: 22
+                rightMargin: 13
+            }
+            spacing: 12
+            Icon {
+                name: "upgrade"
+                font.pixelSize: 24
+                color: Colors.textOnPrimaryContainer
+            }
+            Txt {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: "New version of " + Plugins.updates.map(p => p.name).join(", ")
+                font.weight: Font.DemiBold
+                color: Colors.textOnPrimaryContainer
+            }
+            PluginBtn {
+                icon: "upgrade"
+                text: Plugins.updates.length > 1 ? "Update all" : "Update"
+                strong: true
+                busy: Plugins.updates.some(p => Plugins.busy[p.id])
+                onClicked: Plugins.updateAll()
+            }
+        }
+    }
+
+    // ── The plugins ──────────────────────────────────────────────────────
     GridLayout {
+        id: grid
+        visible: page.shown.length > 0
         Layout.fillWidth: true
         columns: width > 760 ? 2 : 1
         columnSpacing: 10
         rowSpacing: 10
-
         Repeater {
-            model: page.shown
-            Rectangle {
-                id: card
-                required property var modelData
-                readonly property var p: modelData
-                readonly property bool expanded: page.open === p.id
-                readonly property string busy: Plugins.busy[p.id] ?? ""
-                readonly property var note: Plugins.notes[p.id] ?? null
-                readonly property bool ready: p.missing.length === 0
-                Layout.fillWidth: true
-                Layout.columnSpan: expanded ? parent.columns : 1
-                Layout.alignment: Qt.AlignTop
-                implicitHeight: col.implicitHeight + 36
-                radius: Theme.radius.large
-                color: p.enabled ? Colors.surfaceContainerHigh : Colors.surfaceContainer
-                border.width: expanded ? 2 : p.enabled ? 1 : 0
-                border.color: expanded ? Colors.primary : Qt.alpha(Colors.primary, 0.35)
-                Behavior on implicitHeight {
-                    Anim {
-                        type: "island"
-                    }
-                }
-                Behavior on color {
-                    ColorAnimation {
-                        duration: Theme.anim.fast
-                    }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: page.open = card.expanded ? "" : card.p.id
-                }
-
-                ColumnLayout {
-                    id: col
-                    anchors {
-                        left: parent.left
-                        right: parent.right
-                        top: parent.top
-                        margins: 18
-                    }
-                    spacing: 12
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 14
-                        MaterialShape {
-                            implicitSize: 54
-                            width: 54
-                            height: 54
-                            shape: card.busy ? MaterialShape.SoftBurst : card.p.enabled ? MaterialShape.Cookie9Sided : MaterialShape.Circle
-                            rotation: card.busy ? page.spin * 6 : card.p.enabled ? page.spin : 0
-                            color: card.p.enabled ? Colors.primary : card.p.installed ? Colors.surfaceContainerHighest : Colors.secondaryContainer
-                            animationDuration: Theme.anim.island
-                            Icon {
-                                anchors.centerIn: parent
-                                rotation: -parent.rotation
-                                name: card.busy ? "hourglass_top" : card.p.icon ?? "extension"
-                                fill: card.p.enabled ? 1 : 0
-                                font.pixelSize: 26
-                                color: card.p.enabled ? Colors.textOnPrimary : card.p.installed ? Colors.textOnSurfaceVariant :
-                                                                                                  Colors.textOnSecondaryContainer
-                            }
-                        }
-                        ColumnLayout {
-                            spacing: 3
-                            RowLayout {
-                                spacing: 8
-                                Txt {
-                                    text: card.p.name
-                                    font.pixelSize: Theme.font.large
-                                    font.weight: Font.Bold
-                                }
-                                PluginBadge {
-                                    text: "v" + (card.p.version ?? "1.0")
-                                }
-                                PluginBadge {
-                                    text: card.p.builtin ? "built in" : "community"
-                                    strong: !card.p.builtin
-                                }
-                            }
-                            Txt {
-                                text: card.busy === "install" ? "Installing…" : card.busy === "uninstall" ? "Removing…" : !card.p.installed ?
-                                                                                                                         "Not installed" : !card.ready ?
-                                                                                                                         "Needs " + card.p.missing.join(
-                                                                                                                             ", ") : card.p.enabled ?
-                                                                                                                         "On" : "Off"
-                                font.pixelSize: Theme.font.small
-                                font.weight: Font.DemiBold
-                                color: card.p.installed && !card.ready ? Colors.error : card.p.enabled ? Colors.primary : Colors.textOnSurfaceVariant
-                            }
-                        }
-                        Item {
-                            Layout.fillWidth: true
-                        }
-                        PluginBtn {
-                            visible: !card.p.installed
-                            icon: "download"
-                            text: "Install"
-                            strong: true
-                            busy: card.busy === "install"
-                            onClicked: Plugins.install(card.p.id)
-                        }
-                        Switch {
-                            visible: card.p.installed
-                            enabled: !card.busy
-                            checked: card.p.enabled
-                            onToggled: Plugins.setOn(card.p.id, !card.p.enabled)
-                        }
-                    }
-
-                    Txt {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: card.expanded ? 10 : 2
-                        elide: Text.ElideRight
-                        text: card.p.what ?? ""
-                        color: Colors.textOnSurfaceVariant
-                    }
-
-                    // What it adds
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        visible: (card.p.adds ?? []).length > 0
-                        Repeater {
-                            model: card.expanded ? card.p.adds ?? [] : (card.p.adds ?? []).slice(0, 2)
-                            PluginBadge {
-                                required property string modelData
-                                text: modelData
-                                big: true
-                            }
-                        }
-                        PluginBadge {
-                            visible: !card.expanded && (card.p.adds ?? []).length > 2
-                            text: "+" + ((card.p.adds ?? []).length - 2)
-                            big: true
-                        }
-                    }
-
-                    Txt {
-                        Layout.fillWidth: true
-                        visible: !!card.note && !card.busy
-                        wrapMode: Text.WordWrap
-                        text: card.note?.text ?? ""
-                        font.pixelSize: Theme.font.small
-                        color: card.note?.error ? Colors.error : Colors.primary
-                    }
-
-                    // ── Details ──────────────────────────────────────────
-                    ColumnLayout {
-                        visible: card.expanded
-                        Layout.fillWidth: true
-                        spacing: 14
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 1
-                            color: Colors.outlineVariant
-                            opacity: 0.5
-                        }
-
-                        PluginSection {
-                            title: "Needs"
-                            visible: card.p.needs.length + card.p.optional.length > 0
-                        }
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            visible: card.p.needs.length + card.p.optional.length > 0
-                            Repeater {
-                                model: card.p.needs
-                                PluginNeed {
-                                    required property var modelData
-                                    bin: modelData.bin
-                                    have: modelData.have
-                                }
-                            }
-                            Repeater {
-                                model: card.p.optional
-                                PluginNeed {
-                                    required property var modelData
-                                    bin: modelData.bin
-                                    have: modelData.have
-                                    why: modelData.why
-                                }
-                            }
-                        }
-                        PluginInstallBox {
-                            p: card.p
-                        }
-
-                        PluginSection {
-                            title: "Good to know"
-                        }
-                        PluginFact {
-                            icon: "person"
-                            text: (card.p.author ?? "Unknown") + (card.p.category ? " · " + card.p.category : "")
-                        }
-                        PluginFact {
-                            visible: !!card.p.network
-                            icon: "public"
-                            text: card.p.network ?? ""
-                        }
-                        PluginFact {
-                            icon: "folder"
-                            text: card.p.dataBytes > 0 ? "Keeps " + Plugins.size(card.p.dataBytes) + " of its own data" : "Keeps no data of its own"
-                        }
-                        PluginFact {
-                            visible: !!card.p.dir
-                            icon: "folder_code"
-                            text: (card.p.dir ?? "").replace(Quickshell.env("HOME"), "~")
-                        }
-
-                        // Settings of a community plugin, drawn from its plugin.json
-                        PluginSection {
-                            title: "Settings"
-                            visible: card.p.installed && ((card.p.settings ?? []).length > 0 || !!card.p.page)
-                        }
-                        Repeater {
-                            model: card.p.installed ? card.p.settings ?? [] : []
-                            PluginSetting {
-                                required property var modelData
-                                s: modelData
-                                pid: card.p.id
-                                host: page.host
-                            }
-                        }
-
-                        // Actions
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            PluginBtn {
-                                visible: !!card.p.page && card.p.enabled
-                                icon: "tune"
-                                text: "Open its settings"
-                                onClicked: page.host ? page.host.jump(card.p.page, "") : Bus.openSettings(card.p.page)
-                            }
-                            PluginBtn {
-                                icon: "open_in_full"
-                                text: "Plugin page"
-                                onClicked: page.host ? page.host.jump("plugin-" + card.p.id, "") : Bus.openSettings("plugin-" + card.p.id)
-                            }
-                            PluginBtn {
-                                visible: !!card.p.homepage
-                                icon: "open_in_new"
-                                text: "Homepage"
-                                onClicked: Qt.openUrlExternally(card.p.homepage)
-                            }
-                            Item {
-                                Layout.fillWidth: true
-                            }
-                            Row {
-                                visible: card.p.installed && card.p.dataBytes > 0
-                                spacing: 6
-                                Switch {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    checked: page.keepData
-                                    onToggled: page.keepData = !page.keepData
-                                }
-                                Txt {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "Keep its data"
-                                    font.pixelSize: Theme.font.small
-                                    color: Colors.textOnSurfaceVariant
-                                }
-                            }
-                            PluginBtn {
-                                visible: card.p.installed
-                                icon: "delete"
-                                text: "Uninstall"
-                                danger: true
-                                busy: card.busy === "uninstall"
-                                onClicked: Plugins.uninstall(card.p.id, page.keepData)
-                            }
-                        }
-                    }
-                }
+            model: ScriptModel {
+                values: page.shown
             }
+            PluginCard {
+                required property string modelData
+                required property int index
+                pid: modelData
+                order: index
+                host: page.host
+                fresh: page.fresh === modelData
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+            }
+        }
+        // keeps a lone card at half width
+        Item {
+            visible: grid.columns > 1 && page.shown.length % 2 === 1
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
         }
     }
 
-    Txt {
+    // ── Nothing to show ──────────────────────────────────────────────────
+    Item {
         visible: page.shown.length === 0 && Plugins.loaded
-        Layout.alignment: Qt.AlignHCenter
-        text: "No plugins match"
-        color: Colors.textOnSurfaceVariant
-    }
-
-    // ── Add one that isn't in the list ─────────────────────────────────
-    Group {
-        title: "Add a plugin"
-        note: "A git link, or a folder with a plugin.json (docs/plugins.md shows how to make one)"
-        SettingRow {
-            icon: "link"
-            title: "From a link or folder"
-            subtitle: Plugins.notes["link"]?.text ?? "https://github.com/someone/najm-plugin  ·  ~/code/my-plugin"
-            extra: RowLayout {
-                width: parent ? parent.width : 400
-                spacing: 8
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 42
-                    radius: 21
-                    color: Colors.surfaceContainerHighest
-                    Input {
-                        id: link
-                        anchors.fill: parent
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 10
-                        onAccepted: if (text.trim())
-                                        Plugins.act("link", "install", ["install", text.trim()])
-                        Txt {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: !parent.text
-                            text: "Paste a link"
-                            color: Colors.textOnSurfaceVariant
-                        }
-                    }
+        Layout.fillWidth: true
+        implicitHeight: nothing.implicitHeight + 96
+        ColumnLayout {
+            id: nothing
+            anchors.centerIn: parent
+            spacing: 12
+            MaterialShape {
+                Layout.alignment: Qt.AlignHCenter
+                implicitSize: 84
+                width: 84
+                height: 84
+                shape: MaterialShape.Puffy
+                color: Colors.surfaceContainerHigh
+                Icon {
+                    anchors.centerIn: parent
+                    name: page.query ? "search_off" : "extension"
+                    font.pixelSize: 38
+                    color: Colors.textOnSurfaceVariant
                 }
-                PluginBtn {
-                    icon: "download"
-                    text: "Install"
-                    strong: true
-                    busy: (Plugins.busy["link"] ?? "") !== ""
-                    enabled: link.text.trim() !== ""
-                    onClicked: Plugins.act("link", "install", ["install", link.text.trim()])
-                }
+            }
+            Txt {
+                Layout.alignment: Qt.AlignHCenter
+                text: page.query ? "No plugin matches “" + page.query + "”" : page.filter === "updates" ? "Everything is up to date" : "Nothing here"
+                font.pixelSize: Theme.font.large
+                font.weight: Font.DemiBold
+            }
+            Txt {
+                Layout.alignment: Qt.AlignHCenter
+                visible: page.query !== ""
+                text: "Have its git link? Paste it above."
+                color: Colors.textOnSurfaceVariant
             }
         }
     }

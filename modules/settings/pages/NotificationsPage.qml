@@ -101,6 +101,31 @@ ColumnLayout {
     }
 
     Group {
+        title: "USB devices"
+        note: "With buttons to open or eject a drive"
+        ToggleRow {
+            icon: "usb"
+            title: "Tell me when I plug something in"
+            checked: Config.devices.usb
+            onToggled: Config.devices.usb = !Config.devices.usb
+        }
+        ToggleRow {
+            visible: Config.devices.usb
+            icon: "usb_off"
+            title: "And when I unplug it"
+            checked: Config.devices.usbRemoved
+            onToggled: Config.devices.usbRemoved = !Config.devices.usbRemoved
+        }
+        ToggleRow {
+            visible: Config.devices.usb
+            icon: "keyboard"
+            title: "Keyboards and mice too"
+            checked: Config.devices.usbInputs
+            onToggled: Config.devices.usbInputs = !Config.devices.usbInputs
+        }
+    }
+
+    Group {
         title: "Volume & brightness pop-up"
         note: "A small level that melts out of the frame when you change them"
         ToggleRow {

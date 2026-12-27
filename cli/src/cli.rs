@@ -53,7 +53,17 @@ pub enum Cmd {
     Monitor,
     #[command(about = "Check your setup: programs, fonts, Hyprland, config, crashes, with a fix for each problem")]
     Doctor,
-    #[command(about = "Plugins: list, install ID|GIT-URL|FOLDER, uninstall, enable, disable, deps")]
+    #[command(about = "After another shell ran: put back what it changed (settings, app colours, cursor)")]
+    Guard {
+        #[arg(long, help = "Only say what is no longer najm's")]
+        dry_run: bool,
+    },
+    #[command(about = "USB devices: list them, or be told when one is plugged in")]
+    Devices {
+        #[command(subcommand)]
+        cmd: DevicesCmd,
+    },
+    #[command(about = "Plugins: list, install ID|GIT-URL|FOLDER, update, uninstall, enable, disable, deps")]
     Plugin {
         #[command(subcommand)]
         cmd: PluginCmd,
@@ -150,8 +160,13 @@ pub enum Cmd {
         #[command(subcommand)]
         cmd: RecCmd,
     },
-    #[command(about = "Start the shell (detached)")]
-    Run,
+    #[command(alias = "start", about = "Start the shell (detached): the one used last, or the one asked for")]
+    Run {
+        #[arg(long, help = "Use the Rust shell from now on")]
+        rust: bool,
+        #[arg(long, conflicts_with = "rust", help = "Use the QML shell from now on")]
+        qml: bool,
+    },
     #[command(about = "Stop the shell")]
     Kill,
 }
@@ -527,6 +542,30 @@ pub enum ConfigCmd {
     Set { key: String, value: String },
     #[command(about = "Where config.json is")]
     Path,
+    #[command(about = "Repair config.json if something damaged, deleted or reset it (the shell does this when it starts)")]
+    Check,
+    #[command(about = "Earlier versions of your settings, and what is different in each")]
+    History,
+    #[command(about = "Go back to an earlier version (1 = the one before now; see `najm config history`)")]
+    Restore {
+        #[arg(default_value_t = 1)]
+        version: usize,
+    },
+    #[command(about = "Keep the settings as they are now as a version (the shell does this after a change)")]
+    Snapshot,
+}
+
+#[derive(Subcommand)]
+pub enum DevicesCmd {
+    #[command(about = "USB devices plugged in now (JSON)")]
+    List,
+    #[command(about = "Send a notification when a USB device is plugged in or removed, until stopped")]
+    Watch {
+        #[arg(long, help = "Not when one is removed")]
+        no_removed: bool,
+        #[arg(long, help = "Not for keyboards and mice")]
+        no_inputs: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -541,6 +580,10 @@ pub enum PluginCmd {
         #[arg(long)]
         keep_data: bool,
     },
+    #[command(about = "Get the newest version of one plugin, or of every plugin that has one")]
+    Update { id: Option<String> },
+    #[command(about = "Look for newer versions")]
+    Check,
     #[command(about = "Switch an installed plugin on")]
     Enable { id: String },
     #[command(about = "Switch a plugin off (it stays installed)")]

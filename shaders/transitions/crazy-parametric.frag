@@ -12,9 +12,9 @@ layout(binding = 2) uniform sampler2D u_tex_new;
 #define v_uv qt_TexCoord0
 #define frag fragColor
 
-const float a = 4;
-const float b = 1;
-const float amplitude = 120;
+const float a = 4.0;
+const float b = 1.0;
+const float amplitude = 120.0;
 const float smoothness = 0.1;
 
 vec4 transition(vec2 uv) {

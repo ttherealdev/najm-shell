@@ -68,16 +68,17 @@ pub fn run_doctor() -> Result<()> {
     println!("\x1b[1;36mnajm doctor\x1b[0m  \x1b[2mchecking your setup…\x1b[0m");
 
     head("Core");
-    match run("quickshell", &["--version"]) {
-        Some(v) if !v.is_empty() => t.ok(&format!("Quickshell {}", v.split_whitespace().nth(1).unwrap_or(&v))),
-        _ => t.bad("Quickshell isn't installed", &install_hint("quickshell")),
+    if crate::shell::rust_shell().is_file() {
+        t.ok("the shell is built");
+    } else {
+        t.bad("the shell isn't built", "run ./install.sh --update from the repo");
     }
     match hypr::hyprctl(&["version"]) {
         Some(v) if !v.is_empty() => t.ok(&v.split_whitespace().take(2).collect::<Vec<_>>().join(" ")),
         _ => t.warn("Hyprland isn't running here", "start a Hyprland session, then run `najm doctor` again"),
     }
     let shell = paths::shell_dir();
-    if shell.join("shell.qml").exists() {
+    if shell.join("crates/Cargo.toml").exists() {
         t.ok(&format!("the shell lives in {}", shell.display()));
     } else {
         t.bad(&format!("no shell found in {}", shell.display()), "clone najm there, or set NAJM_SHELL to where it is");
@@ -89,9 +90,10 @@ pub fn run_doctor() -> Result<()> {
     } else {
         t.bad("`najm` isn't installed in ~/.local/bin", "run ./install.sh from the repo");
     }
-    match run("qs", &["list", "--all"]) {
-        Some(out) if out.contains("Instance") => t.ok("the shell is running"),
-        _ => t.warn("the shell isn't running", "najm shell"),
+    if crate::shell::running() {
+        t.ok("the shell is running");
+    } else {
+        t.warn("the shell isn't running", "najm run");
     }
 
     head("Programs");
@@ -223,38 +225,41 @@ pub fn run_doctor() -> Result<()> {
         }
     }
 
-    head("Stability");
-    let crashes = home().join(".cache/quickshell/crashes");
-    let week = SystemTime::now().checked_sub(Duration::from_secs(7 * 86400)).unwrap_or(SystemTime::UNIX_EPOCH);
-    let mut recent = 0;
-    let mut pipewire = 0;
-    if let Ok(entries) = std::fs::read_dir(&crashes) {
-        for e in entries.flatten() {
-            let report = if e.path().is_dir() { e.path().join("report.txt") } else { e.path() };
-            if report.file_name().and_then(|n| n.to_str()) != Some("report.txt") {
-                continue;
-            }
-            let fresh = std::fs::metadata(&report).and_then(|m| m.modified()).map(|m| m > week).unwrap_or(false);
-            if !fresh {
-                continue;
-            }
-            recent += 1;
-            if std::fs::read_to_string(&report).map(|s| s.contains("pw_proxy_destroy")).unwrap_or(false) {
-                pipewire += 1;
+    // only the old shell crashes there
+    if have("quickshell") {
+        head("Stability");
+        let crashes = home().join(".cache/quickshell/crashes");
+        let week = SystemTime::now().checked_sub(Duration::from_secs(7 * 86400)).unwrap_or(SystemTime::UNIX_EPOCH);
+        let mut recent = 0;
+        let mut pipewire = 0;
+        if let Ok(entries) = std::fs::read_dir(&crashes) {
+            for e in entries.flatten() {
+                let report = if e.path().is_dir() { e.path().join("report.txt") } else { e.path() };
+                if report.file_name().and_then(|n| n.to_str()) != Some("report.txt") {
+                    continue;
+                }
+                let fresh = std::fs::metadata(&report).and_then(|m| m.modified()).map(|m| m > week).unwrap_or(false);
+                if !fresh {
+                    continue;
+                }
+                recent += 1;
+                if std::fs::read_to_string(&report).map(|s| s.contains("pw_proxy_destroy")).unwrap_or(false) {
+                    pipewire += 1;
+                }
             }
         }
-    }
-    if recent == 0 {
-        t.ok("no Quickshell crashes this week");
-    } else {
-        t.warn(
-            &format!(
-                "{recent} Quickshell crash{} this week{}",
-                if recent == 1 { "" } else { "es" },
-                if pipewire > 0 { format!(" ({pipewire} in its PipeWire code, a Quickshell bug)") } else { String::new() }
-            ),
-            "a newer Quickshell may fix it; reports are in ~/.cache/quickshell/crashes",
-        );
+        if recent == 0 {
+            t.ok("no Quickshell crashes this week");
+        } else {
+            t.warn(
+                &format!(
+                    "{recent} Quickshell crash{} this week{}",
+                    if recent == 1 { "" } else { "es" },
+                    if pipewire > 0 { format!(" ({pipewire} in its PipeWire code, a Quickshell bug)") } else { String::new() }
+                ),
+                "a newer Quickshell may fix it; reports are in ~/.cache/quickshell/crashes",
+            );
+        }
     }
 
     println!();

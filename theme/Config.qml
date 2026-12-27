@@ -25,6 +25,7 @@ Singleton {
     readonly property alias sound: data.sound
     readonly property alias notifs: data.notifs
     readonly property alias clip: data.clip
+    readonly property alias devices: data.devices
     readonly property alias keyboard: data.keyboard
     readonly property alias look: data.look
     readonly property alias apps: data.apps
@@ -163,6 +164,11 @@ Singleton {
                                              privacy: false,
                                              showImages: true
                                          },
+                                         devices: {
+                                             usb: true,
+                                             usbRemoved: true,
+                                             usbInputs: true
+                                         },
                                          clip: {
                                              enabled: true,
                                              max: 300
@@ -262,13 +268,59 @@ Singleton {
                 data[group][key] = defaults[group][key];
     }
 
-    Process {
-        id: mkdir
-        command: ["mkdir", "-p", root.dir]
-        onExited: {
-            file.writeAdapter();
-            root.ready = true;
+    // The file is only ever written once it has been read. If it can't be read, the CLI repairs it from the last
+    // good version (najm-core's store); writing our own defaults over it would lose everything.
+    readonly property string cli: Quickshell.shellDir + "/cli/target/release/najm"
+    property bool healthy: false
+    property int repairs: 0
+    function readable(text) {
+        try {
+            const v = JSON.parse(text);
+            return v !== null && typeof v === "object";
+        } catch (e) {
+            return false;
         }
+    }
+    function loaded(ok) {
+        healthy = ok;
+        if (ok) {
+            repairs = 0;
+            ready = true;
+        } else if (repairs < 3)
+            repairSoon.restart();
+    }
+    // Someone may be halfway through writing it: look again before calling it damaged
+    Timer {
+        id: repairSoon
+        interval: root.ready ? 1000 : 60
+        onTriggered: {
+            root.repairs++;
+            if (root.ready && root.repairs === 1)
+                file.reload();
+            else if (root.ready)
+                file.writeAdapter();
+            else
+                repair.running = true;
+        }
+    }
+    Process {
+        id: repair
+        command: [root.cli, "config", "check"]
+        onExited: file.reload()
+    }
+    function save() {
+        saveSoon.stop();
+        if (healthy)
+            file.writeAdapter();
+    }
+    Timer {
+        id: keepSoon
+        interval: 3000
+        onTriggered: keep.running = true
+    }
+    Process {
+        id: keep
+        command: [root.cli, "config", "snapshot"]
     }
 
     FileView {
@@ -277,8 +329,12 @@ Singleton {
         watchChanges: true
         onFileChanged: reload()
         onAdapterUpdated: saveSoon.restart()
-        onLoadFailed: error => mkdir.running = true
-        onLoaded: root.ready = true
+        onLoadFailed: root.loaded(false)
+        onLoaded: root.loaded(root.readable(text()))
+        onSaved: {
+            root.healthy = true;
+            keepSoon.restart();
+        }
 
         JsonAdapter {
             id: data
@@ -507,6 +563,11 @@ Singleton {
                 property string units: "metric"
                 property bool inBar: true
             }
+            property JsonObject devices: JsonObject {
+                property bool usb: true
+                property bool usbRemoved: true
+                property bool usbInputs: true
+            }
             property JsonObject clip: JsonObject {
                 property bool enabled: true
                 property int max: 300
@@ -585,12 +646,14 @@ Singleton {
                 v = value;
             }
             data[section][name] = v;
+            // whoever asked may read the file next
+            root.save();
             return "ok";
         }
     }
     Timer {
         id: saveSoon
         interval: 250
-        onTriggered: file.writeAdapter()
+        onTriggered: root.save()
     }
 }
