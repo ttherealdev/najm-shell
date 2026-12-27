@@ -1,5 +1,3 @@
-//! Letters and icons. Text is shaped once and remembered while it is on screen; every letter is drawn once into an atlas.
-
 use crate::gl::Renderer;
 use crate::paint::{Color, Painter, Rect, Texture};
 use cosmic_text::{
@@ -27,15 +25,11 @@ pub struct Type {
     pub size: f32,
     pub weight: u16,
     pub face: Face,
-    /// Every digit equally wide, so a clock doesn't shiver
     pub tabular: bool,
     pub line_height: f32,
-    /// Extra room between letters, in pixels
     pub spacing: f32,
-    /// 1 = one line, cut with "…"; 0 = as many as it needs
     pub lines: usize,
     pub centered: bool,
-    /// `<b>`, `<i>`, `<a href>` and `&amp;` mean something
     pub marked: bool,
 }
 impl Type {
@@ -52,14 +46,11 @@ struct Letter {
     x: f32,
     baseline: f32,
 }
-/// Text laid out: what to draw and how big it is
 pub struct Shaped {
     pub w: f32,
     pub h: f32,
-    /// It reads from right to left, so it starts at the right
     pub rtl: bool,
     letters: Vec<Letter>,
-    /// Where the caret goes before each byte of the text (single line)
     carets: Vec<(usize, f32)>,
 }
 impl Shaped {
@@ -73,15 +64,12 @@ impl Shaped {
 
 #[derive(Clone, Copy)]
 struct Spot {
-    /// In the atlas, in pixels
     at: [u16; 2],
     size: [u16; 2],
-    /// From the pen to its top left
     offset: [i16; 2],
     emoji: bool,
 }
 
-/// A stretch of text that looks the same all along
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Run {
     pub text: String,
@@ -90,7 +78,6 @@ pub struct Run {
     pub link: Option<String>,
 }
 
-/// The little HTML notifications may use. What it doesn't know is left out, never shown as tags.
 pub fn markup(s: &str) -> Vec<Run> {
     let mut out = vec![Run::default()];
     let mut rest = s;
@@ -110,7 +97,6 @@ pub fn markup(s: &str) -> Vec<Run> {
             rest = &entity[hit.map_or(0, |(name, _)| name.len())..];
             continue;
         }
-        // "a < b" is not a tag
         let Some(end) = rest.find('>').filter(|_| rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/')) else {
             push(&mut out, "<");
             rest = &rest[1..];
@@ -132,7 +118,6 @@ pub fn markup(s: &str) -> Vec<Run> {
         rest = &rest[end + 1..];
     }
     out.last_mut().expect("never empty").text.push_str(rest);
-    // spaces in a row are one, as in HTML; line breaks stay, because people write them
     let mut space = false;
     for r in &mut out {
         r.text.retain(|c| {
@@ -143,17 +128,14 @@ pub fn markup(s: &str) -> Vec<Run> {
     out.retain(|r| !r.text.is_empty());
     out
 }
-/// Without the markup
 pub fn plain(s: &str) -> String {
     markup(s).into_iter().map(|r| r.text).collect()
 }
 
-/// A texture filled shelf by shelf
 struct Atlas {
     texture: Texture,
     side: i32,
     one_channel: bool,
-    /// (top, height, used width)
     shelves: Vec<(i32, i32, i32)>,
 }
 impl Atlas {
@@ -179,13 +161,10 @@ fn emoji_font() -> String {
     let said = std::process::Command::new("fc-match").args(["-f", "%{family[0]}", "emoji"]).output();
     said.ok().and_then(|o| String::from_utf8(o.stdout).ok()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Noto Color Emoji".into())
 }
-/// How much smaller than their nominal size the pictures of a bitmap font are drawn: they are as high as the
-/// line they were made for, like Qt has them. 1 for fonts that are drawn.
 fn picture_size(system: &FontSystem, family: &str) -> f32 {
     let wanted = fontdb::Query { families: &[Family::Name(family)], ..Default::default() };
     let read = |data: &[u8], index: u32| -> Option<f32> {
         let table = swash::FontRef::from_index(data, index as usize)?.table(swash::tag_from_bytes(b"CBLC"))?;
-        // the first of its sizes starts after 8 bytes: ascent and descent are bytes 16 and 17 of it, its nominal size is byte 45
         let (up, down, nominal) = (*table.get(24)? as i8, *table.get(25)? as i8, *table.get(53)?);
         let high = up as f32 - down as f32;
         (high > 0.0).then_some(nominal as f32 / high)
@@ -193,17 +172,14 @@ fn picture_size(system: &FontSystem, family: &str) -> f32 {
     let db = system.db();
     db.query(&wanted).and_then(|id| db.with_face_data(id, read)?).unwrap_or(1.0)
 }
-/// A picture unless something says otherwise
 fn is_emoji(c: char) -> bool {
     const SINGLE: &str = "⌚⌛⏩⏪⏫⏬⏰⏳◽◾☔☕♈♉♊♋♌♍♎♏♐♑♒♓♿⚓⚡⚪⚫⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛺⛽✅✊✋✨❌❎❓❔❕❗➕➖➗➰➿⬛⬜⭐⭕";
     matches!(c, '\u{1F1E6}'..='\u{1F1FF}' | '\u{1F300}'..='\u{1FAFF}' | '🀄' | '🃏' | '🆎' | '🆑'..='🆚') || (('⌚'..='⭕').contains(&c) && SINGLE.contains(c))
 }
-/// "Show the sign before me as a picture"
 const PICTURE: char = '\u{FE0F}';
 fn may_be_emoji(c: char) -> bool {
     c == PICTURE || is_emoji(c)
 }
-/// Cut text where emoji begin and end. Joiners, skin tones and flags' tags stay with their emoji.
 fn split_emoji(s: &str) -> Vec<(&str, bool)> {
     let mut out: Vec<(usize, bool)> = vec![];
     let mut chars = s.char_indices().peekable();
@@ -224,7 +200,6 @@ struct IconKey {
     name: &'static str,
     size: u32,
     fill: u8,
-    /// Quarter pixels
     sub: [u8; 2],
 }
 
@@ -245,11 +220,8 @@ pub struct Fonts {
     icon_spots: HashMap<IconKey, Option<Spot>>,
     shaped: HashMap<Key, (Rc<Shaped>, u64)>,
     frame: u64,
-    /// The system's emoji font, once there is an emoji
     emoji_font: Option<(String, f32)>,
-    /// The one that was asked for
     emoji_wish: Option<String>,
-    /// The atlas was full and started again: what was drawn from it is wrong
     pub restarted: bool,
     pub scale: f32,
 }
@@ -289,7 +261,6 @@ impl Fonts {
         }
     }
 
-    /// Call after every frame: text not on screen for a while is forgotten
     pub fn tidy(&mut self) {
         self.frame += 1;
         if self.frame.is_multiple_of(256) {
@@ -298,7 +269,6 @@ impl Fonts {
         }
     }
 
-    /// Draw emoji with this font from now on; an empty name is the system's
     pub fn use_emoji(&mut self, family: &str) {
         let new = if family.is_empty() { None } else { Some(family.to_string()) };
         if self.emoji_wish != new {
@@ -308,7 +278,6 @@ impl Fonts {
     }
 
     pub fn shape(&mut self, text: &str, t: &Type, width: Option<f32>) -> Rc<Shaped> {
-        // A line that is allowed to be as wide as it likes is the same however much room there is
         let numbers = [t.size.to_bits(), t.line_height.to_bits(), t.spacing.to_bits(), width.map_or(u32::MAX, f32::to_bits)];
         let key: Key = (text.into(), numbers, t.weight, t.face, [t.tabular, t.centered, t.marked], t.lines);
         if let Some((s, seen)) = self.shaped.get_mut(&key) {
@@ -321,7 +290,6 @@ impl Fonts {
     }
 
     fn lay_out(&mut self, text: &str, t: &Type, width: Option<f32>) -> Shaped {
-        // Qt's line height for Inter: ascent 0.96875 + descent 0.2412, rounded up
         let natural = (t.size * 1.21).ceil();
         let line = natural * t.line_height;
         let mut b = Buffer::new_empty(Metrics::new(t.size, line));
@@ -330,7 +298,7 @@ impl Fonts {
         if t.lines > 0 && width.is_some() {
             b.set_ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(t.lines)));
         }
-        // half a pixel of grace: a width that came from measuring this very text has to be enough for it
+        // NOTE: Half a pixel of grace: a width measured from this very text has to be enough for it.
         b.set_size(width.map(|w| w.max(0.0) + 0.5), None);
         let mut features = FontFeatures::new();
         if t.tabular {
@@ -351,7 +319,6 @@ impl Fonts {
             vec![(text, attrs.clone())]
         };
         if styled.iter().any(|(s, _)| s.chars().any(may_be_emoji)) {
-            // Text fonts have some of them too, in black and white, and would be asked first
             let (emoji, size) = match self.emoji_font.clone() {
                 Some(f) => f,
                 None => {
@@ -393,7 +360,6 @@ impl Fonts {
 
     pub fn draw(&mut self, r: &Renderer, p: &mut Painter, s: &Shaped, x: f32, y: f32, color: Color, link: Color) {
         let scale = self.scale;
-        // Straight text sits on whole pixels and is drawn sharp; turned or stretched text just goes where it goes
         let straight = p.at.0[..4] == [1.0, 0.0, 0.0, 1.0];
         let (ox, oy) = if straight { (p.at.0[4], p.at.0[5]) } else { (0.0, 0.0) };
         for l in &s.letters {
@@ -407,12 +373,10 @@ impl Fonts {
         }
     }
 
-    /// An icon by its Material Symbols name, in the middle of `at`
     pub fn icon(&mut self, r: &Renderer, p: &mut Painter, name: &'static str, at: Rect, size: f32, fill: f32, color: Color) {
         let (scale, straight) = (self.scale, p.at.0[..4] == [1.0, 0.0, 0.0, 1.0]);
         let (ox, oy) = if straight { (p.at.0[4], p.at.0[5]) } else { (0.0, 0.0) };
         let (cx, cy) = at.centre();
-        // The pen: the em square's bottom left
         let (px, py) = ((cx - size / 2.0 + ox) * scale, (cy + size / 2.0 + oy) * scale);
         let quarter = |v: f32| ((v * 4.0).round() as i32).rem_euclid(4) as u8;
         let whole = |v: f32| ((v * 4.0).round() as i32).div_euclid(4);
@@ -422,7 +386,6 @@ impl Fonts {
         p.glyph(Rect::new(x, y, spot.size[0] as f32 / scale, spot.size[1] as f32 / scale), self.uv(&spot), Some(color));
     }
 
-    /// A one-colour drawing from an SVG path on a `canvas`-sized square
     pub fn vector(&mut self, r: &Renderer, p: &mut Painter, path: &'static str, canvas: f32, at: Rect, size: f32, color: Color) {
         let (scale, straight) = (self.scale, p.at.0[..4] == [1.0, 0.0, 0.0, 1.0]);
         let (ox, oy) = if straight { (p.at.0[4], p.at.0[5]) } else { (0.0, 0.0) };
@@ -442,7 +405,6 @@ impl Fonts {
             }
         };
         let Some(spot) = spot else { return };
-        // unlike letters, a path's y points down
         let (x, y) = ((px.floor() + spot.offset[0] as f32) / scale - ox, (py.floor() - spot.offset[1] as f32) / scale - oy);
         p.glyph(Rect::new(x, y, spot.size[0] as f32 / scale, spot.size[1] as f32 / scale), self.uv(&spot), Some(color));
     }
@@ -472,7 +434,6 @@ impl Fonts {
         spot
     }
 
-    /// Icons are ligatures: the letters of the name become one glyph
     fn icon_glyph(&mut self, name: &'static str) -> Option<u16> {
         if let Some(g) = self.icons.as_ref()?.glyphs.get(name) {
             return *g;
@@ -508,7 +469,6 @@ impl Fonts {
         let place = match atlas.place(w, h) {
             Some(p) => p,
             None => {
-                // Full: a bigger one while that is reasonable, and either way start again
                 let side = (atlas.side * 2).min(4096);
                 let next = Atlas::new(r, side, atlas.one_channel);
                 r.drop_texture(std::mem::replace(atlas, next).texture);

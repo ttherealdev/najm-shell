@@ -1,6 +1,3 @@
-//! Quick settings: the power profile, shortcuts, the tiles and the brightness
-
-
 use crate::act::Act;
 use crate::app::Look;
 use crate::controls::{Level, Tile, pairs};
@@ -24,7 +21,6 @@ fn top(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     } else {
         let all = [("power-saver", "Saver", "energy_savings_leaf"), ("balanced", "Balanced", "balance"), ("performance", "Performance", "bolt")];
         let there: Vec<_> = all.into_iter().filter(|p| links.profiles.iter().any(|l| l == p.0)).collect();
-        // The chosen one takes the room the others leave
         let track = ui.place(id.with("profiles")).map_or(200.0, |r| r.w);
         let wide = (track - 8.0 - (there.len() as f32 - 1.0) * 42.0).max(40.0);
         let mut group = row().fill_w().h(44.0).pad_xy(4.0, 0.0).gap(2.0).middle().round(22.0).bg(c.surface_container_high).id(id.with("profiles"));
@@ -34,7 +30,6 @@ fn top(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
             let bg = if on { c.primary } else { c.surface_container_highest.fade(if ui.hot(id) { 1.0 } else { 0.0 }) };
             let bg = ui.tint(id.with("bg"), bg, m.medium_ms());
             let x = ui.glide(id.with("x"), if on { 12.0 } else { 10.5 }, m.island());
-            // with a battery beside it there may be no room for its name
             let seen = ui.glide(id.with("name"), if on && wide > 60.0 { 1.0 } else { 0.0 }, m.fast());
             let label = text(name, Type { weight: BOLD, ..BODY }, c.on_primary).max_w((w - 50.0).max(0.0)).opacity(seen);
             let symbol = icon(symbol, 19.0, if on { 1.0 } else { 0.0 }, if on { c.on_primary } else { c.text_quiet });
@@ -65,7 +60,6 @@ fn top(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     bar
 }
 
-/// The names of the shortcuts, over everything else on the page
 fn tips(look: &Look, ui: &mut Ui<Act>, id: Id) -> Vec<El<Act>> {
     let mut out = vec![];
     for name in ["System monitor", "Wallpapers", "Settings"] {

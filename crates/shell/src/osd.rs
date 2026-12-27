@@ -1,5 +1,3 @@
-//! What shows for a moment when the volume, the brightness or the keyboard's language changes: `modules/Osd.qml`
-
 use crate::act::Act;
 use crate::app::Look;
 use crate::panel::{Drawer, From, Hang};
@@ -14,9 +12,7 @@ use najm_ui::text::{DEMI, Type};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Say {
     pub icon: &'static str,
-    /// Shown when there is no number to show
     pub label: String,
-    /// 1 is 100 %
     pub level: Option<f32>,
     pub off: bool,
 }
@@ -25,14 +21,12 @@ pub struct Osd {
     say: Option<Say>,
     shown: bool,
     turn: u32,
-    /// The first values after the start are no news
     awake: bool,
 }
 impl Osd {
     pub fn wake(&mut self) {
         self.awake = true;
     }
-    /// How long until it goes, and the number to give back then
     pub fn show(&mut self, s: &Settings, say: Say) -> Option<(u64, u32)> {
         if !self.awake || !s.enabled {
             return None;
@@ -44,13 +38,11 @@ impl Osd {
     pub fn hide(&mut self, turn: u32) {
         self.shown &= turn != self.turn;
     }
-    /// Something else is where it would be
     pub fn blocked(&mut self) {
         self.shown = false;
     }
 }
 
-/// What there is to say about a change of the sound
 pub fn heard(old: &Audio, new: &Audio) -> Option<Say> {
     let (a, b) = (old.level(), new.level());
     if old.output == new.output && a != b {

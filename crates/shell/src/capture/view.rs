@@ -1,5 +1,3 @@
-//! What choosing looks like: `modules/capture/CaptureOverlay.qml`
-
 use super::{Capture, Do, Spot, act, ratio};
 use crate::act::Act;
 use crate::app::{Look, Shape};
@@ -44,7 +42,6 @@ pub fn view(look: &Look, ui: &mut Ui<Act>, s: &Capture) -> El<Act> {
         ground.click(act(Do::Take(pick)))
     };
 
-    // Everything but the hole is dark
     let dim = Color::BLACK.alpha(0.5 * t.min(1.0));
     let h = pick.unwrap_or_default();
     let mut edge = |name, v: f32| if conf.mode == "window" { ui.glide(id.with(name), v, m.emphasized()) } else { v };
@@ -104,7 +101,6 @@ pub fn view(look: &Look, ui: &mut Ui<Act>, s: &Capture) -> El<Act> {
     all.kid(hint.float((0.5, 0.0), (0.0, 24.0 - (1.0 - t) * 40.0))).kid(tools(look, ui, id, s, pick).opacity(t.min(1.0) * (0.25 + 0.75 * seen)).float((0.5, 1.0), (0.0, -32.0 + (1.0 - t) * 80.0)))
 }
 
-/// What is under the pointer, six times as large
 fn loupe(look: &Look, ui: &Ui<Act>, still: &std::path::Path, (x, y): (f32, f32), scale: f32) -> Vec<El<Act>> {
     const ZOOM: f32 = 6.0;
     const D: f32 = 132.0;
@@ -112,7 +108,6 @@ fn loupe(look: &Look, ui: &Ui<Act>, still: &std::path::Path, (x, y): (f32, f32),
     let at = ((x + 28.0).min(size.0 - D - 8.0), (y + 28.0).min(size.1 - D - 8.0));
     let middle = (at.0 + D / 2.0, at.1 + D / 2.0);
     let px = |v: f32| (v * ui.fonts.scale).round().max(1.0) as u32;
-    // The whole picture, that large, so that the pointer's place is in the middle of the circle; and only the circle of it is seen
     let circle = move |_| {
         let step = std::f32::consts::TAU / 48.0;
         (0..48).map(|i| (i as f32 * step).sin_cos()).map(|(s, c)| (middle.0 + c * (D / 2.0 - 1.0), middle.1 + s * (D / 2.0 - 1.0))).collect()
@@ -210,7 +205,6 @@ fn tools(look: &Look, ui: &mut Ui<Act>, id: Id, s: &Capture, pick: Option<Spot>)
     bar.kid(space(6.0, 1.0)).kid(go).kid(close)
 }
 
-/// The seconds that are left, in the middle of the screen
 pub fn countdown(look: &Look, ui: &mut Ui<Act>, left: u32) -> El<Act> {
     let id = Id::new(("countdown", left));
     let k = ui.glide_in(id, 0.6, 1.0, look.m.island());

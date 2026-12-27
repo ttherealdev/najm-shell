@@ -1,5 +1,3 @@
-//! The tray: apps' icons, and the menu of one of them
-
 use crate::act::Act;
 use crate::app::Look;
 use crate::services::tray::{self as service, Entry, Item, Mark};
@@ -19,12 +17,10 @@ pub struct Tray {
 struct Menu {
     of: (String, String),
     entries: Arc<[Entry]>,
-    /// The parts of it that are folded out
     open: Vec<i32>,
 }
 #[derive(Clone, Debug)]
 pub enum Do {
-    /// Show all of them, or only the first
     More,
     Fold(i32),
     Choose(i32),
@@ -71,7 +67,6 @@ fn cell(i: &Item) -> Id {
     Id::new(("tray", &i.key))
 }
 fn face(look: &Look, i: &Item, size: f32) -> El<Act> {
-    // Its own folder first: that is why it names one
     let own = || {
         let dir = std::path::Path::new(&i.theme);
         let names = i.icons.iter().flat_map(|n| [format!("{n}.svg"), format!("{n}.png"), format!("hicolor/scalable/apps/{n}.svg"), format!("hicolor/48x48/apps/{n}.png")]);
@@ -129,7 +124,6 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> Option<El<Act>> {
     Some(line)
 }
 
-/// The name of the one under the pointer, or the menu that is open
 pub fn over(look: &Look, ui: &mut Ui<Act>) -> Option<El<Act>> {
     let (c, t) = (&look.c, &look.s.tray);
     let whole = |e: El<Act>| stack().fill_w().fill_h().kid(e);

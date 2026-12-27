@@ -1,5 +1,3 @@
-//! Notifications: what there is, what pops up, what sleeps. The views are in `card`, `popups` and `sheet`.
-
 mod card;
 pub mod popups;
 pub mod sheet;
@@ -15,38 +13,27 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Something about notifications: from the server, or from the user
 #[derive(Clone, Debug)]
 pub enum Do {
-    // ── The server ──
     Arrived(Arc<Incoming>),
-    /// The app took it back
     Closed(u32),
-    /// What was kept from before, from the database
     History(Arc<Vec<Value>>),
-    /// The database's number for a new one
     Kept(u64, i64),
 
-    // ── One card ──
-    /// Its time on screen is over
     Expired(u64),
     View(u64),
     Invoke(u64, String),
     Copy(u64),
     Copied(u64),
-    /// Show the choices of when to bring it back
     Later(u64),
     Reply(u64),
     ReplyText(u64, String),
     SendReply(u64),
     StopReply(u64),
     Pulled(u64, f32, bool),
-    /// Start it on its way out, and what then
     Leave(u64, After),
-    /// It is out
     Left(u64),
 
-    // ── The centre ──
     Toggle,
     Close,
     Search,
@@ -57,7 +44,6 @@ pub enum Do {
     ReadAll,
     Filter(String),
     Mute(String),
-    /// Asked for, then sure
     Clear,
     Unarm,
     Cleared,
@@ -71,7 +57,6 @@ pub enum Do {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum After {
     Dismiss,
-    /// Bring it back at this second
     Snooze(i64),
     Answer,
 }
@@ -83,7 +68,6 @@ pub enum Quiet {
     Always,
 }
 
-/// The part of a notification that only works while its app still listens
 #[derive(Clone, Debug)]
 pub struct Live {
     pub id: u32,
@@ -99,26 +83,22 @@ pub struct Entry {
     pub live: Option<Live>,
     pub app: String,
     pub icon: Option<Source>,
-    /// najm's own ones (USB) have an icon from its font
     pub glyph: Option<&'static str>,
     pub picture: Option<Source>,
     pub summary: String,
     pub body: String,
-    /// Seconds since 1970
     pub time: i64,
     pub urgency: u8,
     timeout: i32,
     pub read: bool,
 }
 
-/// What a card is doing
 #[derive(Clone, Debug, Default)]
 pub struct Card {
     later: bool,
     reply: Option<String>,
     copied: bool,
     leaving: Option<After>,
-    /// Dragged this far to the right
     pull: f32,
     held: bool,
 }
@@ -133,7 +113,6 @@ pub struct Notifs {
     pub sheet: Sheet,
 }
 
-/// The state of the centre
 #[derive(Default)]
 pub struct Sheet {
     pub open: bool,
@@ -152,7 +131,6 @@ pub struct Sheet {
 pub fn now() -> i64 {
     najm_core::files::now() as i64
 }
-/// Today at `hour`, or tomorrow if that has passed
 pub fn next_at(hour: i8, always_tomorrow: bool) -> i64 {
     let t = jiff::Zoned::now();
     let at = |d: jiff::civil::Date| d.at(hour, 0, 0, 0).to_zoned(t.time_zone().clone()).map_or(0, |z| z.timestamp().as_second());
@@ -160,11 +138,8 @@ pub fn next_at(hour: i8, always_tomorrow: bool) -> i64 {
     if today > now() && !always_tomorrow { today } else { t.date().tomorrow().map_or(today, at) }
 }
 
-/// What has to happen outside this module
 pub enum Effect {
-    /// Change a setting
     Set(&'static str, Value),
-    /// Look again after this many milliseconds
     In(u64, Do),
 }
 
@@ -185,7 +160,6 @@ impl Notifs {
     pub fn unread(&self) -> usize {
         self.list.iter().filter(|e| !e.read).count()
     }
-    /// The card that is being answered
     pub fn replying(&self) -> Option<u64> {
         self.cards.iter().find(|(_, c)| c.reply.is_some() && c.leaving.is_none()).map(|(k, _)| *k)
     }
@@ -203,7 +177,6 @@ impl Notifs {
     fn unpop(&mut self, key: u64) {
         self.popups.retain(|k| *k != key);
     }
-    /// Apps with how many each has, the busiest first
     fn apps(&self) -> Vec<(&str, usize)> {
         let mut all: Vec<(&str, usize)> = vec![];
         for e in &self.list {
@@ -216,7 +189,6 @@ impl Notifs {
         all
     }
 
-    /// Forget one, here, in the database and at its app
     fn dismiss(&mut self, key: u64) {
         let Some(i) = self.list.iter().position(|e| e.key == key) else { return };
         let e = self.list.remove(i);
@@ -265,7 +237,6 @@ impl Notifs {
             self.pop(key, s);
         }
     }
-    /// Bring back what has slept long enough. Called every minute.
     pub fn wake_due(&mut self, s: &Settings) {
         let due: Vec<u64> = self.snoozed.iter().filter(|(_, until)| *until <= now()).map(|(e, _)| e.key).collect();
         due.into_iter().for_each(|k| self.wake(k, s));
@@ -293,7 +264,6 @@ impl Notifs {
             timeout: n.timeout,
             read: false,
         };
-        // The same number from the same app is a new version of the one we have
         let old = self.list.iter().position(|x| x.app == e.app && x.live.as_ref().is_some_and(|l| l.id == n.id));
         match old.map(|i| self.list.remove(i)) {
             Some(old) => (e.key, e.kept) = (old.key, old.kept),
@@ -329,7 +299,6 @@ impl Notifs {
             Do::Closed(id) => {
                 let Some(e) = self.list.iter().find(|e| e.live.as_ref().is_some_and(|l| l.id == id)).cloned() else { return out };
                 self.unpop(e.key);
-                // What is kept stays, only without its buttons
                 if s.history && e.kept.is_some() {
                     self.change(e.key, |e| e.live = None);
                 } else {
@@ -488,7 +457,6 @@ impl Notifs {
     }
 }
 
-/// Do not disturb is on right now
 pub fn quiet(s: &Settings) -> bool {
     s.dnd && (s.dnd_until <= 0.0 || (now() * 1000) as f64 <= s.dnd_until)
 }

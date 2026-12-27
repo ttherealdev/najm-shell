@@ -1,5 +1,3 @@
-//! Small things used all over
-
 use crate::act::Act;
 use crate::app::{Look, Shape};
 use crate::theme::{BODY, SMALL};
@@ -8,7 +6,6 @@ use najm_ui::el::{El, FieldLook, Ui, icon, row, stack, text};
 use najm_ui::paint::Color;
 use najm_ui::text::{DEMI, MEDIUM, Type};
 
-/// A round button on the bar: an icon, a label, or whatever is put in it
 pub struct BarButton {
     pub id: Id,
     pub icon: Option<&'static str>,
@@ -51,7 +48,6 @@ impl BarButton {
     }
 }
 
-/// A small button with a word, an icon, or both
 pub struct Pill {
     pub id: Id,
     pub text: String,
@@ -76,7 +72,6 @@ impl Pill {
     }
 }
 
-/// The little round ones on a card
 pub fn round_button(look: &Look, ui: &mut Ui<Act>, id: Id, name: &'static str, on: bool) -> El<Act> {
     let c = &look.c;
     let bg = if on { c.secondary_container } else { c.surface_container_highest.fade(if ui.hot(id) { 1.0 } else { 0.0 }) };
@@ -84,13 +79,11 @@ pub fn round_button(look: &Look, ui: &mut Ui<Act>, id: Id, name: &'static str, o
     stack().sized(28.0, 28.0).round(14.0).bg(bg).centered().id(id).kid(icon(name, 16.0, 0.0, c.text_quiet))
 }
 
-/// `components/IconButton.qml`
 pub struct IconButton {
     pub id: Id,
     pub icon: &'static str,
     pub filled: bool,
     pub tonal: bool,
-    /// Nothing behind it until the pointer comes. Without any of the three it has a quiet background.
     pub ghost: bool,
     pub size: f32,
     pub icon_size: f32,
@@ -119,7 +112,6 @@ impl IconButton {
     }
 }
 
-/// Somewhere to type, with a way to empty it again: `components/Input.qml`
 pub fn input(look: &Look, ui: &mut Ui<Act>, id: Id, text: &str, how: FieldLook, edit: impl Fn(String) -> Act + 'static) -> El<Act> {
     let c = &look.c;
     let empty = (!text.is_empty()).then(|| edit(String::new()));
@@ -131,7 +123,6 @@ pub fn input(look: &Look, ui: &mut Ui<Act>, id: Id, text: &str, how: FieldLook, 
     }))
 }
 
-/// A shape that turns slowly behind something that doesn't
 pub fn spinning(ui: &mut Ui<Act>, id: Id, shape: Shape, size: f32, color: Color, inside: El<Act>) -> El<Act> {
     let turn = ui.cycle(24_000.0) * 360.0;
     let plate = ui.shape(id, shape, size, color, Tween::new(550.0, ISLAND));

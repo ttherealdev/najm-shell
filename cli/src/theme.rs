@@ -902,7 +902,6 @@ fn telegram_path() -> PathBuf {
 }
 
 fn telegram(s: &Scheme) -> Result<()> {
-    // Drawing its background takes a while, so when only looking, being there is enough
     if looking(|| !telegram_path().exists()) {
         return Ok(());
     }
@@ -991,15 +990,12 @@ fn strip_lines(path: &Path, needle: &str) -> Result<()> {
     put(path, (out.join("\n") + "\n").as_bytes())
 }
 
-/// Where a line goes in a file that doesn't have it yet
 #[derive(Clone, Copy)]
 enum Place {
     Top,
     Bottom,
 }
 
-/// A config reads top to bottom and the last colours win. Keep `line` after every line that brings in somebody
-/// else's (another shell adds its own when it runs), and leave the file alone when it already is.
 fn have_last_word(path: &Path, needle: &str, line: &str, place: Place, other: impl Fn(&str) -> bool) -> Result<()> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
@@ -1287,8 +1283,6 @@ pub fn apply(only: Option<String>, skip: Option<String>) -> Result<()> {
     Ok(())
 }
 
-/// Put najm's colours back in every app somebody else has changed since. Returns the names of those apps
-/// (an app that is themed for the first time isn't one).
 pub fn reclaim(skip: &[String], dry_run: bool) -> Result<Vec<&'static str>> {
     let s = Scheme::load()?;
     let mut back = vec![];

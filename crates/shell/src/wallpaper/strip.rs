@@ -1,5 +1,3 @@
-//! Wallpapers in a row, for choosing one without leaving the launcher (or under the clock)
-
 use super::Do as WallDo;
 use crate::act::Act;
 use crate::app::Look;
@@ -11,17 +9,13 @@ use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub enum Do {
-    /// Look for this: words of a name, "animated", "still"
     Find(String),
     Step(i32),
     Jump(usize),
     First,
     Last,
-    /// The pointer moved over them
     Over,
-    /// It came onto this one, or left it
     On(usize, bool),
-    /// It is still there
     Held(u32),
     LookSoon(u32),
     Apply(Option<usize>),
@@ -61,7 +55,6 @@ impl Strip {
         let name = name.join(" ");
         let kind = all.iter().filter(|w| video.is_none_or(|v| v == w.video)).cloned();
         self.items = crate::launcher::rank(&name, kind, |w, look| look(&w.name));
-        // With nothing to look for it starts at the one in use
         let at = self.items.iter().position(|w| w.path == used).filter(|_| self.words.is_empty());
         self.index = at.unwrap_or(0);
     }
@@ -109,12 +102,10 @@ pub fn act(d: Do) -> Act {
     Act::Wall(WallDo::Strip(d))
 }
 
-/// `dock` makes them swell under the pointer, like a dock does
 pub fn view(look: &Look, ui: &mut Ui<Act>, id: Id, s: &Strip, (w, h): (f32, f32), room: (f32, f32), dock: bool) -> El<Act> {
     let (c, m, gap) = (&look.c, &look.m, if dock { 8.0 } else { 12.0 });
     let step = w + gap;
     let long = s.items.len() as f32 * step - gap;
-    // The chosen one is in the middle, as far as the ends let it
     let to = (s.index as f32 * step + w / 2.0 - room.0 / 2.0).clamp(0.0, (long - room.0).max(0.0));
     let x = ui.glide(id.with("x"), to, Tween::new(300.0 * m.pace, Curve::InOutQuad)).round();
     let pointer = ui.pointer_in(id).map(|p| p.0 + x);
@@ -138,7 +129,6 @@ pub fn view(look: &Look, ui: &mut Ui<Act>, id: Id, s: &Strip, (w, h): (f32, f32)
         let mut card = stack().sized(w, h).round(radius).bg(c.surface_container_highest).edge(rim, c.primary).id(id);
         if let Some(t) = &wall.thumb {
             let (iw, ih) = (w - inset * 2.0, h - inset * 2.0);
-            // loaded once, however much it swells
             let source = Source::File(t.clone());
             let there = ui.ready(&source, Some(((w * 1.5) as u32, (h * 1.5) as u32)), Fit::Cover);
             let seen = ui.glide(id.with("seen"), if there { 1.0 } else { 0.0 }, m.fast());
@@ -152,7 +142,6 @@ pub fn view(look: &Look, ui: &mut Ui<Act>, id: Id, s: &Strip, (w, h): (f32, f32)
         let marks = marks.kids((wall.path == look.s.settings.wallpaper.path).then(|| dot(c.primary, "check", 0.0, c.on_primary)));
         card = card.kid(marks.float((0.0, 1.0), (7.0, -7.0)));
         card = card.click(act(Do::Apply(Some(i)))).enter(act(Do::On(i, true))).leave(act(Do::On(i, false)));
-        // in a dock they grow upwards
         let up = if dock { (size - 1.0) * h / 2.0 } else { 0.0 };
         cards.push((near, card.scale(size).shift(0.0, -up).float((0.0, 0.0), (left - x, room.1 - h - 4.0))));
     }

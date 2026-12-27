@@ -1,5 +1,3 @@
-//! What plugins look like: always like the rest of najm, whatever they say
-
 use super::{Do, Piece, Plugins, act, sign};
 use crate::act::Act;
 use crate::app::Look;
@@ -13,7 +11,6 @@ use najm_ui::paint::{Painter, Rect};
 use najm_ui::text::{BOLD, DEMI, Type};
 use serde_json::{Value, json};
 
-/// Their buttons on the bar
 pub fn bar(look: &Look, ui: &mut Ui<Act>) -> Vec<El<Act>> {
     let s: &Plugins = &look.s.plugins;
     let mut out = vec![];
@@ -38,7 +35,6 @@ pub fn bar(look: &Look, ui: &mut Ui<Act>) -> Vec<El<Act>> {
     out
 }
 
-/// The page of the one that is looked at
 pub fn page(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     let (c, s) = (&look.c, &look.s.plugins);
     let Some((p, sheet)) = s.all.iter().find(|p| p.program.id == s.page).and_then(|p| Some((p, p.shown.page.as_ref()?))) else {
@@ -102,7 +98,6 @@ pub fn page(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
                 col().fill_w().gap(4.0).kids((!title.is_empty() || !words.is_empty()).then(|| label(title, words))).kid(line)
             }
             Piece::Image { path, height } => {
-                // a name on its own is a file of the plugin's
                 let file = p.program.dir.join(path);
                 image(Source::File(file), Fit::Contain).fill_w().h(height.clamp(16.0, 480.0)).round(14.0)
             }

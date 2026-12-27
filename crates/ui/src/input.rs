@@ -1,20 +1,14 @@
-//! Keys, and what they do to a line of text
-
-/// A key that was pressed
 #[derive(Clone, Debug, PartialEq)]
 pub struct Key {
     pub sym: Sym,
-    /// What it types, if it types something
     pub text: Option<String>,
     pub ctrl: bool,
     pub shift: bool,
     pub alt: bool,
-    /// Super
     pub logo: bool,
 }
 pub use smithay_client_toolkit::seat::keyboard::Keysym as Sym;
 
-/// A text field: the text, the caret, and the other end of what is selected
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Line {
     pub text: String,
@@ -22,15 +16,12 @@ pub struct Line {
     pub anchor: usize,
 }
 
-/// What a key did to a field
 #[derive(Clone, Debug, PartialEq)]
 pub enum Done {
-    /// Nothing: somebody else may want it
     Nothing,
     Moved,
     Changed,
     Copy(String),
-    /// Copied, and the text is gone
     Cut(String),
     Paste,
 }
@@ -89,7 +80,6 @@ impl Line {
             Sym::Delete | Sym::KP_Delete => self.delete(self.after(k.ctrl)),
             Sym::Left if !k.shift && !picked.is_empty() => self.go(picked.start, false),
             Sym::Right if !k.shift && !picked.is_empty() => self.go(picked.end, false),
-            // At the end there is nowhere to go, but maybe somewhere else to
             Sym::Left if self.caret == 0 && !k.shift => Done::Nothing,
             Sym::Right if self.caret == self.text.len() && !k.shift => Done::Nothing,
             Sym::Left => self.go(self.before(k.ctrl), k.shift),

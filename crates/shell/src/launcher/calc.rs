@@ -1,6 +1,3 @@
-//! The calculator in the launcher: `2^10/3`, `sqrt(2)`, `5!`, `(1+2)3`
-
-/// What it comes to, if it is maths
 pub fn evaluate(src: &str) -> Option<f64> {
     if src.len() > 300 {
         return None;
@@ -10,7 +7,6 @@ pub fn evaluate(src: &str) -> Option<f64> {
     (p.at == p.all.len() && v.is_finite()).then_some(v)
 }
 
-/// Is somebody calculating? "7" and "vim 9" aren't sums. A "=" in front says so in any case.
 pub fn asked(query: &str) -> Option<f64> {
     let q = query.trim();
     let (forced, src) = q.strip_prefix('=').map_or((false, q), |s| (true, s));
@@ -45,7 +41,6 @@ fn tokens(src: &str) -> Option<Vec<Token>> {
                 }
                 i += 1;
             }
-            // 2e3 is a number, 2e is two times e
             if matches!(s.get(i), Some('e' | 'E')) {
                 let sign = matches!(s.get(i + 1), Some('+' | '-')) as usize;
                 if digit(i + 1 + sign) {
@@ -73,7 +68,6 @@ fn tokens(src: &str) -> Option<Vec<Token>> {
     }
     Some(out)
 }
-/// The comma at `i` has exactly three digits behind it: 1,000
 fn thousands(s: &[char], i: usize) -> bool {
     (1..4).all(|k| s.get(i + k).is_some_and(char::is_ascii_digit)) && !s.get(i + 4).is_some_and(|c| c.is_ascii_alphanumeric())
 }
@@ -163,7 +157,6 @@ impl Parser {
             }
         }
     }
-    /// 2(3), 2pi and (1)(2) mean "times"
     fn goes_on(&self) -> bool {
         match self.all.get(self.at) {
             Some(Token::Sign('(') | Token::Name(_)) => true,
@@ -217,7 +210,6 @@ impl Parser {
     }
 }
 
-/// Twelve digits at most. `plain` is for pasting: no spaces between thousands.
 pub fn format(v: f64, plain: bool) -> String {
     let r: f64 = format!("{v:.11e}").parse().unwrap_or(v);
     if r.abs() >= 1e15 || r != 0.0 && r.abs() < 1e-6 {

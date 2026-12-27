@@ -1,5 +1,3 @@
-//! Screenshots and recordings: choosing what is taken, and what goes on while it is
-
 mod view;
 
 pub use view::{countdown, view};
@@ -23,7 +21,6 @@ impl Spot {
         x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
     }
 }
-/// The monitor in use, and the windows on it from front to back
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
     pub output: String,
@@ -35,19 +32,15 @@ pub struct Scene {
 
 #[derive(Clone, Debug)]
 pub enum Do {
-    /// In this mode, or the last one; a film or a picture
     Open(Option<&'static str>, bool),
     Ready(Arc<Scene>, Option<String>),
     Close,
     Mode(&'static str),
     Video(bool),
-    /// The pointer is held here
     Drag(f32, f32),
     Drop,
     Nudge(f32, f32, bool),
-    /// Take this, or what is chosen
     Take(Option<Spot>),
-    /// All of the monitor, without asking
     Now(String),
     Film(String),
     Tick(u32),
@@ -68,9 +61,7 @@ pub enum Effect {
 }
 #[derive(Clone, Copy)]
 enum Hold {
-    /// From this corner
     Corner(f32, f32),
-    /// By this far from its own corner
     Move(f32, f32),
 }
 enum Next {
@@ -95,7 +86,6 @@ pub struct Capture {
     pub video: bool,
     scene: Arc<Scene>,
     still: Option<PathBuf>,
-    /// Whether that has the pointer on it
     cursor: bool,
     chosen: Option<Spot>,
     hold: Option<Hold>,
@@ -188,7 +178,6 @@ impl Capture {
             Do::Drop => {
                 let moved = matches!(self.hold.take(), Some(Hold::Move(..)));
                 self.chosen = self.chosen.filter(|c| c.w > 1.0 && c.h > 1.0);
-                // two clicks inside take it
                 if self.let_go.replace(Instant::now()).is_some_and(|t| moved && t.elapsed() < Duration::from_millis(400)) {
                     return self.act(Do::Take(None), s, countdown);
                 }
@@ -205,7 +194,6 @@ impl Capture {
                 let Some(p) = part.or(self.chosen).or(whole.then_some(all)).filter(|p| p.w >= 2.0 && p.h >= 2.0) else { return out };
                 let (k, at, output) = (self.scene.scale, self.scene.at, self.scene.output.clone());
                 let p = Spot { x: p.x.round(), y: p.y.round(), w: p.w.round(), h: p.h.round() };
-                // what was on the screen before this came up is there already
                 let frozen = self.still.is_some() && s.delay == 0 && self.cursor == s.cursor;
                 (self.open, self.still) = (false, None);
                 if self.video {
@@ -310,7 +298,6 @@ mod tests {
         let part = Some(Spot { w: 50.0, h: 50.0, ..Spot::default() });
         c.still = Some("x.png".into());
         assert!(matches!(c.act(Do::Take(part), &s, 0)[..], [Effect::Shoot(_, _, true)]));
-        // the pointer was asked for only after it froze
         c.still = Some("x.png".into());
         s.cursor = true;
         assert!(matches!(c.act(Do::Take(part), &s, 0)[..], [Effect::Shoot(_, _, false)]));

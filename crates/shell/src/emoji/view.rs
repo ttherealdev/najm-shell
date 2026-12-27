@@ -1,5 +1,3 @@
-//! What the picker looks like: `modules/emoji/EmojiPicker.qml`
-
 use super::{Do, Picker, Row, SECTIONS, Tab, WAYS, act, places, usual_way};
 use crate::act::Act;
 use crate::app::{Look, Shape};
@@ -76,8 +74,6 @@ fn top(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Picker) -> El<Act> {
     all
 }
 
-// ── Emoji ───────────────────────────────────────────────────────────────
-
 fn emoji_page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Picker, (w, h): (f32, f32)) -> El<Act> {
     let grid = w - 52.0 - 200.0 - 24.0;
     let columns = ((grid / 52.0) as usize).max(6);
@@ -124,7 +120,6 @@ fn signs(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Picker, tops: &[f32], long: 
     if p.shown.is_empty() && p.emojis.is_some() {
         return stack().centered().kid(text(format!("No emoji for “{}”", p.query), BODY, c.text_quiet));
     }
-    // Bring the chosen one into view when it is another, and a section when it is asked for
     let still = Tween::new(0.0, Curve::Linear);
     if ui.now_at(id.with("last")).is_some_and(|l| l != p.current as f32) {
         let top = tops.get(p.row_of(p.current)).copied().unwrap_or(0.0);
@@ -201,8 +196,6 @@ fn preview(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Picker) -> El<Act> {
     all.kid(space(1.0, 0.0).fill_h()).kid(keys(look, &[("↵", "copy"), ("⇧↵", "copy, stay"), ("Tab", "GIFs"), ("^T", "skin tone")]))
 }
 
-// ── GIFs ────────────────────────────────────────────────────────────────
-
 fn pill(look: &Look, ui: &mut Ui<Act>, id: Id, sign: &'static str, name: &str, strong: bool, d: Do) -> El<Act> {
     let c = &look.c;
     let bg = if strong { c.primary } else if ui.hot(id) { c.surface_container_highest } else { c.surface_container_high };
@@ -238,7 +231,6 @@ fn gif_page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Picker, (w, h): (f32, f32
         ui.reveal(list, q.y, q.y + q.h + 8.0);
     }
     ui.glide(id.with("last gif"), p.gif as f32, Tween::new(0.0, Curve::Linear));
-    // more before the end is reached
     if !p.gifs.is_empty() && from + h > long - 400.0 && !p.loading && !p.next.is_empty() {
         ui.emit(act(Do::MoreGifs));
     }
@@ -297,7 +289,6 @@ fn gif_page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Picker, (w, h): (f32, f32
         page = page.kid(line.float((0.5, 1.0), (0.0, 0.0)));
     }
     if let Some(q) = p.menu.and_then(|i| at.get(i)) {
-        // beside it where there is room, and never outside
         const W: f32 = 290.0;
         const H: f32 = WAYS.len() as f32 * 48.0 + 10.0;
         let right = q.x + q.w + 8.0;

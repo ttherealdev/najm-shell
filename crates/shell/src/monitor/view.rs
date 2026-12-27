@@ -1,5 +1,3 @@
-//! What the monitor looks like: `modules/monitor/MonitorWindow.qml`
-
 use super::{Do, Monitor, Past, Sort, act, percent, remarks};
 use crate::act::Act;
 use crate::app::{Look, Shape};
@@ -46,8 +44,6 @@ fn heat_ink(look: &Look, degrees: f32) -> Color {
     if degrees >= 85.0 { look.c.error } else if degrees >= 70.0 { look.c.tertiary } else { look.c.primary }
 }
 
-// ── On the left ─────────────────────────────────────────────────────────
-
 fn rail(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, turn: f32) -> El<Act> {
     let (c, t) = (&look.c, &look.m);
     let now = m.now.as_deref();
@@ -92,9 +88,6 @@ fn rail(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, turn: f32) -> El<Act
     all.kid(space(1.0, 0.0).fill_h()).kid(glance).kid(every)
 }
 
-// ── Pieces ──────────────────────────────────────────────────────────────
-
-/// A line that is full up to `k`
 fn track(k: f32, h: f32, tint: Color, back: Color) -> El<Act> {
     let full = move |p: &mut najm_ui::paint::Painter, r: Rect| {
         let w = r.w * k.clamp(0.0, 1.0);
@@ -111,7 +104,6 @@ fn card(look: &Look, sign: &'static str, title: &str, note: impl Into<String>) -
     col().fill_w().fill_h().pad_all(16.0).gap(10.0).round(26.0).bg(c.surface_container).kid(row().fill_w().gap(10.0).middle().kid(plate).kid(title).kid(filler()).kid(note))
 }
 
-/// Three quarters of a circle
 fn ring(look: &Look, ui: &mut Ui<Act>, id: Id, value: f32, color: Color, words: String, label: String) -> El<Act> {
     let c = &look.c;
     let k = ui.glide(id, value, Tween::new(600.0, Curve::OutCubic)) / 100.0;
@@ -130,10 +122,8 @@ fn ring(look: &Look, ui: &mut Ui<Act>, id: Id, value: f32, color: Color, words: 
     stack().sized(132.0, 132.0).centered().kid(draw(arc).sized(132.0, 132.0)).kid(words)
 }
 
-/// Lines that come in from the right, `slots` numbers wide
 struct Graph<'a> {
     lines: [Option<(&'a Past, Color)>; 2],
-    /// What reaches the top; the highest there is if it is 0
     top: f32,
     slots: usize,
     grid: bool,
@@ -168,7 +158,6 @@ fn graph(past: &Past, color: Color) -> Graph<'_> {
     Graph { lines: [Some((past, color)), None], top: 100.0, slots: 120, grid: true }
 }
 
-/// What it is on the left, how much on the right, and a line that shows it
 fn bar(look: &Look, ui: &mut Ui<Act>, id: Id, label: &str, value: f32, words: String, tint: Color) -> El<Act> {
     let c = &look.c;
     let k = ui.glide(id, (value / 100.0).clamp(0.0, 1.0), Tween::new(500.0, Curve::OutCubic));
@@ -203,7 +192,6 @@ impl Chip<'_> {
     }
 }
 
-/// The app's own picture, if this is an app
 fn face(look: &Look, name: &str, size: f32) -> Option<El<Act>> {
     let app = apps::of_class(look.s.launcher.apps(), name)?;
     Some(image(look.s.icons.find(&app.icon)?, Fit::Contain).sized(size, size))
@@ -229,8 +217,6 @@ fn process(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Proc, small: bool, (group,
     let line = row().fill_w().h(if small { 42.0 } else { 52.0 }).pad([10.0, 0.0, 16.0, 0.0]).gap(12.0).middle().round(if small { 14.0 } else { 18.0 }).bg(bg).edge(1.0, edge).id(id);
     line.kid(plate).kid(words).kid(busy).kid(right(if small { 80.0 } else { 110.0 }, bytes(p.mem)))
 }
-
-// ── Overview ────────────────────────────────────────────────────────────
 
 fn header(look: &Look, m: &Monitor, s: &Stats) -> El<Act> {
     let c = &look.c;
@@ -280,7 +266,6 @@ fn overview(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, (_, h
     let cpu = cpu.kid(small([Some((&m.past.cpu, ink)), None], 100.0)).kid(quiet(s.cpu.name.clone()));
 
     let used = percent(s.mem.used, s.mem.total);
-    // one digit even above ten: it is the number to look at
     let words = bytes(s.mem.used);
     let mut mem = card(look, "memory_alt", "Memory", bytes(s.mem.total)).gap(8.0).kid(ring(look, ui, id.with("mem"), used, c.secondary, words, format!("{used:.0}% used")));
     mem = mem.kid(bar(look, ui, id.with("cached"), "Cached", percent(s.mem.cached, s.mem.total), bytes(s.mem.cached), c.tertiary));
@@ -310,7 +295,6 @@ fn overview(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, (_, h
     let net = net.kid(small([Some((&m.past.down, c.primary)), Some((&m.past.up, c.tertiary))], 0.0));
     let net = net.kid(quiet(format!("Since start  ↓ {}   ↑ {}", bytes(s.net.rx_total), bytes(s.net.tx_total))));
 
-    // What is below gets the rest of the window, or as much as it needs
     let head = header(look, m, s);
     let top = 110.0 + CARDS + GAP * 2.0;
     let disks_need = 32.0 + 44.0 + s.disks.len() as f32 * 39.0;
@@ -369,8 +353,6 @@ fn overview(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, (_, h
     let page = col().fill_w().gap(GAP).kid(head).kid(cards).kid(row().fill_w().h(rest).gap(GAP).kid(left).kid(top_ones));
     scroll(id.with("overview"), Axis::Y, page).link_ink(c.outline)
 }
-
-// ── Processes ───────────────────────────────────────────────────────────
 
 fn processes(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, (_, h): (f32, f32), turn: f32) -> El<Act> {
     let c = &look.c;
@@ -445,8 +427,6 @@ fn chosen(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, p: &Proc, turn: f3
     let all = all.kid(facts).kid(text("Command", SMALL, c.text_quiet));
     all.kid(stack().fill_w().fill_h().pad_all(10.0).round(14.0).bg(c.surface_container_high).kid(command)).kid(buttons)
 }
-
-// ── Resources ───────────────────────────────────────────────────────────
 
 fn resources(look: &Look, m: &Monitor, s: &Stats) -> El<Act> {
     let (c, past) = (&look.c, &m.past);

@@ -1,6 +1,3 @@
-//! What this computer is connected to and running on: NetworkManager, BlueZ, UPower and the power profiles,
-//! over the system bus
-
 use super::News;
 use crate::act::Act;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
@@ -19,7 +16,6 @@ pub struct Links {
     pub bluetooth: Bluetooth,
     pub battery: Option<Battery>,
     pub on_battery: bool,
-    /// The power profiles there are, and the one in use
     pub profiles: Vec<String>,
     pub profile: String,
 }
@@ -30,22 +26,18 @@ pub struct Wired {
     pub connected: bool,
     pub busy: bool,
     pub address: String,
-    /// Megabits per second
     pub speed: u32,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Wifi {
-    /// There is a card
     pub there: bool,
     pub on: bool,
     pub network: Option<Network>,
-    /// What is in the air, the best first. Only looked for while somebody wants to see it.
     pub around: Vec<Network>,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Network {
     pub name: String,
-    /// 0 to 100
     pub strength: u8,
     pub secured: bool,
     pub known: bool,
@@ -55,7 +47,6 @@ pub struct Network {
 pub struct Bluetooth {
     pub there: bool,
     pub on: bool,
-    /// Paired ones, connected ones first
     pub devices: Vec<Paired>,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -116,7 +107,6 @@ const NM: &str = "org.freedesktop.NetworkManager";
 const NM_PATH: &str = "/org/freedesktop/NetworkManager";
 const BLUEZ: &str = "org.bluez";
 const UPOWER: &str = "org.freedesktop.UPower";
-/// Its new name and its old one
 const PROFILES: [(&str, &str); 2] = [
     ("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"),
     ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles"),
@@ -126,12 +116,9 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 type Props = HashMap<String, OwnedValue>;
 type Managed = HashMap<OwnedObjectPath, HashMap<String, Props>>;
 
-// ── Asking for things ───────────────────────────────────────────────────
-
 #[derive(Clone, Debug)]
 pub enum Do {
     WifiOn(bool),
-    /// Look for networks as long as this is true
     Scan(bool),
     Join(Network),
     LeaveWifi,
@@ -185,7 +172,6 @@ async fn carry_out(bus: &Connection, news: &News, d: Do, links: &Links, scan: &m
             }
         }
         Do::Pair(path, connect) => {
-            // Connecting takes seconds; the news of it comes as a signal
             let (bus, news) = (bus.clone(), news.clone());
             let Ok(path) = OwnedObjectPath::try_from(path) else { return };
             std::thread::spawn(move || {
@@ -206,14 +192,11 @@ async fn carry_out(bus: &Connection, news: &News, d: Do, links: &Links, scan: &m
     }
 }
 
-// ── Finding out ─────────────────────────────────────────────────────────
-
-/// Asking a service that isn't running would start it, or wait for it
+// NOTE: Asking a service that isn't running would start it, or wait for it.
 async fn running(bus: &Connection, service: &str) -> bool {
     let m = bus.call_method(Some("org.freedesktop.DBus"), "/", Some("org.freedesktop.DBus"), "NameHasOwner", &service).await;
     m.is_ok_and(|m| m.body().deserialize::<bool>().unwrap_or(false))
 }
-/// All properties of one interface of one object
 async fn all(bus: &Connection, service: &str, path: &str, interface: &str) -> Props {
     let Ok(path) = ObjectPath::try_from(path) else { return Props::new() };
     let m = bus.call_method(Some(service), path, Some(PROPERTIES), "GetAll", &interface).await;
@@ -237,13 +220,11 @@ async fn access_point(bus: &Connection, path: &str) -> Option<Network> {
     let p = all(bus, NM, path, &format!("{NM}.AccessPoint")).await;
     let name = String::from_utf8(get(&p, "Ssid")?).ok().filter(|n| !n.is_empty())?;
     let flag = |k: &str| get::<u32>(&p, k).unwrap_or(0);
-    // "enhanced open" encrypts without a password
     const OWE: u32 = 0x800 | 0x1000;
     let secured = flag("WpaFlags") != 0 || flag("RsnFlags") & !OWE != 0 && flag("RsnFlags") & OWE == 0 || flag("Flags") & 1 != 0 && flag("RsnFlags") & OWE == 0;
     Some(Network { name, strength: get(&p, "Strength").unwrap_or(0), secured, known: false, connected: false })
 }
 
-/// The names of the Wi-Fi networks there is a password for
 async fn known(bus: &Connection) -> Vec<String> {
     let (path, interface) = (format!("{NM_PATH}/Settings"), format!("{NM}.Settings"));
     let paths: Vec<OwnedObjectPath> = get(&all(bus, NM, &path, &interface).await, "Connections").unwrap_or_default();
@@ -257,7 +238,6 @@ async fn known(bus: &Connection) -> Vec<String> {
 }
 
 async fn network(bus: &Connection, to: &mut Links, scan: bool) {
-    // NMDeviceType and NMDeviceState
     const ETHERNET: u32 = 1;
     const WIFI: u32 = 2;
     const UNAVAILABLE: u32 = 20;
@@ -296,7 +276,6 @@ async fn network(bus: &Connection, to: &mut Links, scan: bool) {
                 let mut best: Vec<Network> = to.wifi.network.iter().cloned().collect();
                 for point in get::<Vec<OwnedObjectPath>>(&w, "AccessPoints").unwrap_or_default() {
                     let Some(n) = access_point(bus, &point).await else { continue };
-                    // One network can have many antennas: the strongest stands for all
                     match best.iter_mut().find(|b| b.name == n.name) {
                         Some(b) => b.strength = b.strength.max(n.strength),
                         None => best.push(Network { known: known.contains(&n.name), ..n }),
@@ -369,7 +348,6 @@ pub fn watch(news: News) {
     }
 }
 
-/// Signals that say something changed
 fn matters(m: &zbus::Message) -> bool {
     let header = m.header();
     let name = header.member().map_or("", |n| n.as_str());
@@ -404,7 +382,6 @@ async fn follow(news: &News) -> zbus::Result<()> {
                 return Ok(());
             }
         }
-        // Somebody waiting for something to happen comes before news
         match select(inbox.next(), streams.next()).await {
             Either::Right((Some(service), _)) => dirty.push(service),
             Either::Right((None, _)) => return Ok(()),
@@ -417,7 +394,6 @@ async fn follow(news: &News) -> zbus::Result<()> {
                 continue;
             }
         }
-        // These services talk a lot at once; let them finish, then ask once
         std::thread::sleep(Duration::from_millis(150));
         while let Some(Some(more)) = streams.next().now_or_never() {
             if !dirty.contains(&more) {

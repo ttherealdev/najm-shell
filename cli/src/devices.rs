@@ -1,5 +1,3 @@
-//! `najm devices`: a notification for every USB device that comes or goes, with Open and Eject for drives.
-
 use anyhow::{Context, Result, bail};
 use najm_core::devices::{self, Change, Device, Kind};
 use serde_json::Value;
@@ -12,11 +10,9 @@ pub fn list() -> Result<()> {
 }
 
 pub fn watch(removed: bool, inputs: bool) -> Result<()> {
-    // Never outlive the shell that started it
     rustix::process::set_parent_process_death_signal(Some(rustix::process::Signal::TERM))?;
     devices::watch(|change| match change {
         Change::Added(d) if inputs || !d.kind.is_input() => {
-            // A drive's buttons are waited for; the next device shouldn't have to
             std::thread::spawn(move || added(&d));
         }
         Change::Removed(d) if removed && (inputs || !d.kind.is_input()) => {
@@ -26,7 +22,6 @@ pub fn watch(removed: bool, inputs: bool) -> Result<()> {
     })
 }
 
-/// Show a notification; with buttons, wait and return the one that was pressed
 fn notify(title: &str, body: &str, icon: &str, buttons: &[(&str, &str)]) -> Option<String> {
     let mut c = Command::new("notify-send");
     c.args(["-a", "USB", "-i", icon, "--transient"]);
@@ -66,7 +61,6 @@ struct Volume {
     mounted: Option<String>,
 }
 
-/// A drive takes a moment to become a disk with readable partitions. A card reader without a card never does.
 fn wait_for_drive(port: &str) -> Option<Drive> {
     let mut last = None;
     for _ in 0..12 {
@@ -87,7 +81,6 @@ fn read_drive(disk: &str) -> Option<Drive> {
 
 fn parse_drive(disk: &str, v: &Value) -> Option<Drive> {
     let bytes = v["size"].as_u64().filter(|b| *b > 0)?;
-    // the file system can be on the disk itself or on its partitions
     let parts = std::iter::once(v).chain(v["children"].as_array().into_iter().flatten()).filter(|p| p["fstype"].is_string());
     let text = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(String::from);
     let mut drive = Drive { disk: disk.into(), bytes, label: None, volumes: vec![] };
@@ -111,7 +104,6 @@ fn udisks(action: &str, device: &str) -> Result<String> {
 }
 
 fn open(d: &Drive) -> Result<()> {
-    // it may have been mounted by something else while the notification was up
     let now = read_drive(&d.disk).context("It isn't there any more")?;
     let volume = now.volumes.first().context("There is nothing readable on it")?;
     let at = match &volume.mounted {

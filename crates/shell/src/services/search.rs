@@ -1,5 +1,3 @@
-//! Files by name, with `fd`
-
 use super::News;
 use crate::act::Act;
 use std::path::PathBuf;
@@ -14,7 +12,6 @@ impl Found {
     pub fn name(&self) -> String {
         self.path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())
     }
-    /// The folder it is in, short
     pub fn place(&self) -> String {
         let dir = self.path.parent().map_or(String::new(), |p| p.to_string_lossy().into_owned());
         let home = najm_core::paths::home();
@@ -34,7 +31,6 @@ impl Found {
             _ => "draft",
         }
     }
-    /// The start of a name is worth more than its middle, and a short way more than a long one
     fn worth(&self, q: &str) -> f32 {
         let name = self.name().to_lowercase();
         let fits = if name.starts_with(q) { 3.0 } else if name.contains(q) { 2.0 } else { 1.0 };
@@ -44,7 +40,6 @@ impl Found {
 
 const NOT_IN: [&str; 8] = [".git", "node_modules", ".cache", ".local/share/Trash", "target", ".npm", ".cargo", ".rustup"];
 
-/// Every word has to be in the name
 pub fn files(query: String, news: News) {
     std::thread::spawn(move || {
         let escaped = |w: &str| w.chars().flat_map(|c| (!c.is_alphanumeric() && c.is_ascii()).then_some('\\').into_iter().chain([c])).collect::<String>();
@@ -61,7 +56,6 @@ pub fn files(query: String, news: News) {
         c.arg("--").arg(first).arg(najm_core::paths::home());
         let out = c.stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
         let lines = String::from_utf8_lossy(&out);
-        // fd ends folders with a slash
         let mut found: Vec<Found> = lines.lines().map(|l| Found { path: l.trim_end_matches('/').into(), folder: l.ends_with('/') }).collect();
         let q = query.to_lowercase();
         found.sort_by(|a, b| b.worth(&q).total_cmp(&a.worth(&q)));

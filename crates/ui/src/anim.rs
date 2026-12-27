@@ -1,6 +1,3 @@
-//! Motion. A value is asked for by name every frame with where it should be; it gets there by itself.
-//! That is QML's `Behavior`: a new target starts from wherever the value is now, with the full duration.
-
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -28,13 +25,10 @@ pub enum Curve {
     InOutCubic,
     InOutQuad,
     InOutSine,
-    /// Goes past the end by this much and comes back (Qt's `Easing.OutBack`)
     OutBack(f32),
-    /// A cubic from (0,0) to (1,1) through two control points
     Bezier(f32, f32, f32, f32),
 }
 
-/// The curves najm uses
 pub const STANDARD: Curve = Curve::Bezier(0.2, 0.0, 0.0, 1.0);
 pub const EMPHASIZED: Curve = Curve::Bezier(0.05, 0.7, 0.1, 1.0);
 pub const EMPHASIZED_ACCEL: Curve = Curve::Bezier(0.3, 0.0, 0.8, 0.15);
@@ -61,7 +55,6 @@ impl Curve {
             }
             Self::Bezier(x1, y1, x2, y2) => {
                 let along = |a: f32, b: f32, p: f32| 3.0 * (1.0 - p).powi(2) * p * a + 3.0 * (1.0 - p) * p * p * b + p.powi(3);
-                // x only grows between 0 and 1, so halving always finds it
                 let (mut lo, mut hi) = (0.0, 1.0);
                 for _ in 0..20 {
                     let mid = (lo + hi) / 2.0;
@@ -88,21 +81,18 @@ impl Tween {
     }
 }
 
-/// Up to four numbers that move together: a length, a point, a colour
 pub type Value = [f32; 4];
 
 struct Moving {
     from: Value,
     to: Value,
     now: Value,
-    /// Seconds since the target changed
     since: f64,
     tween: Tween,
     done: bool,
     seen: u64,
 }
 
-/// Every value in motion on one surface
 #[derive(Default)]
 pub struct Motion {
     values: HashMap<Id, Moving>,
@@ -112,18 +102,15 @@ pub struct Motion {
 }
 
 impl Motion {
-    /// Start a frame at `time` (seconds)
     pub fn begin(&mut self, time: f64) {
         self.time = time;
         self.frame += 1;
         self.moving = false;
     }
-    /// End it: what nobody asked for is gone, and starts fresh if it comes back
     pub fn end(&mut self) {
         let frame = self.frame;
         self.values.retain(|_, v| v.seen == frame);
     }
-    /// Something still moves, so there has to be another frame
     pub fn moving(&self) -> bool {
         self.moving
     }
@@ -134,7 +121,6 @@ impl Motion {
     pub fn to(&mut self, id: Id, target: Value, tween: Tween) -> Value {
         self.from(id, target, target, tween)
     }
-    /// Like [`Self::to`], but the first time it is seen it comes from `start`
     pub fn from(&mut self, id: Id, start: Value, target: Value, tween: Tween) -> Value {
         let (time, frame) = (self.time, self.frame);
         let v = self.values.entry(id).or_insert_with(|| Moving {
@@ -165,7 +151,6 @@ impl Motion {
     pub fn peek(&self, id: Id) -> Option<Value> {
         self.values.get(&id).map(|v| v.now)
     }
-    /// Put it there at once
     pub fn jump(&mut self, id: Id, to: Value) {
         if let Some(v) = self.values.get_mut(&id) {
             (v.from, v.to, v.now, v.done) = (to, to, to, true);
@@ -173,8 +158,6 @@ impl Motion {
     }
 }
 
-/// What gives a panel its jelly: it stretches along the way it moves and wobbles back.
-/// `components/JellyBody.qml`, number for number.
 #[derive(Clone, Copy, Debug)]
 pub struct Jelly {
     m: [f32; 3],
@@ -192,14 +175,12 @@ impl Jelly {
     const DAMPING: f32 = 16.0;
     const MAX_STRETCH: f32 = 0.35;
 
-    /// The 2×2 matrix as it is now
     pub fn matrix(&self) -> [f32; 4] {
         [self.m[0], self.m[1], self.m[1], self.m[2]]
     }
     pub fn rest(&mut self) {
         *self = Self::default();
     }
-    /// The body's centre is at `at` now, `dt` seconds after last time. True while it still wobbles.
     pub fn follow(&mut self, at: (f32, f32), dt: f32, amount: f32) -> bool {
         let Some(last) = self.last.replace(at) else { return true };
         if !(0.001..=0.1).contains(&dt) || amount <= 0.0 {
@@ -248,7 +229,7 @@ mod tests {
             near(c.at(0.0), 0.0);
             near(c.at(1.0), 1.0);
         }
-        near(Curve::Bezier(0.25, 0.1, 0.25, 1.0).at(0.5), 0.8024); // CSS "ease"
+        near(Curve::Bezier(0.25, 0.1, 0.25, 1.0).at(0.5), 0.8024);
         near(ISLAND.at(0.5), 0.5 * 0.5 * (2.2 * -0.5 + 1.2) + 1.0);
         assert!((1..100).any(|i| EXPRESSIVE.at(i as f32 / 100.0) > 1.0), "the expressive curve overshoots");
     }

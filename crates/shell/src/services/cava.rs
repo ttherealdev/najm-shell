@@ -1,5 +1,3 @@
-//! How loud each pitch is right now, from cava. It runs only while somebody looks at it.
-
 use super::{Helper, News};
 use crate::act::Act;
 use crate::player::Do;

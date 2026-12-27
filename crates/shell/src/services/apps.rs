@@ -1,5 +1,3 @@
-//! The apps there are, from their desktop files, and starting them
-
 use super::News;
 use crate::act::Act;
 use std::collections::{HashMap, HashSet};
@@ -18,9 +16,7 @@ pub struct App {
     pub keywords: Vec<String>,
     pub categories: Vec<String>,
     pub icon: String,
-    /// What its windows call themselves, if that isn't its id
     pub class: String,
-    /// The program and its arguments
     pub command: Vec<String>,
     pub terminal: bool,
     pub folder: String,
@@ -32,13 +28,11 @@ fn folders() -> Vec<PathBuf> {
     std::iter::once(own).chain(dirs.split(':').filter(|d| !d.is_empty()).map(PathBuf::from)).map(|d| d.join("applications")).collect()
 }
 
-/// Read them again if something was installed or removed since the last time.
-/// Asked for whenever the launcher opens, so nothing has to watch the folders in between.
 pub fn refresh(news: News) {
     type Seen = Vec<(PathBuf, Option<SystemTime>)>;
     static LAST: Mutex<Option<Seen>> = Mutex::new(None);
     std::thread::spawn(move || {
-        // On NixOS a folder never changes: its name leads to another one
+        // NOTE: On NixOS a folder never changes: its name leads to another one.
         let seen: Seen = folders().into_iter().filter_map(|d| Some((d.canonicalize().ok()?, d.metadata().ok()?.modified().ok()))).collect();
         let Ok(mut last) = LAST.lock() else { return };
         if last.as_ref() != Some(&seen) {
@@ -59,7 +53,6 @@ fn all(folders: &[PathBuf]) -> Vec<Arc<App>> {
                 if path.is_dir() {
                     todo.push(path);
                 } else if let Some(id) = id(root, &path)
-                    // The first folder wins, even if what it says is "hide this one"
                     && seen.insert(id.clone())
                     && let Ok(text) = std::fs::read_to_string(&path)
                 {
@@ -71,13 +64,11 @@ fn all(folders: &[PathBuf]) -> Vec<Arc<App>> {
     out.sort_by_cached_key(|a| a.name.to_lowercase());
     out
 }
-/// `kde/okular.desktop` is called "kde-okular"
 fn id(root: &Path, file: &Path) -> Option<String> {
     let name = file.strip_prefix(root).ok()?.to_str()?;
     Some(name.strip_suffix(".desktop")?.replace('/', "-"))
 }
 
-/// One desktop file; nothing if it isn't something to start from a menu
 fn parse(text: &str, locale: &str) -> Option<App> {
     let entry: HashMap<&str, &str> = text
         .lines()
@@ -119,7 +110,6 @@ fn parse(text: &str, locale: &str) -> Option<App> {
     })
 }
 
-/// The app a window belongs to, by what the window calls itself
 pub fn of_class<'a>(all: &'a [Arc<App>], class: &str) -> Option<&'a App> {
     let same = |a: &str| a.eq_ignore_ascii_case(class);
     fn last(a: &str) -> &str {
@@ -149,7 +139,6 @@ fn unescape(s: &str) -> String {
     out
 }
 
-/// `Exec` cut into words. Codes for files to open are left out: there are none.
 fn command(exec: &str, name: &str, icon: &str) -> Vec<String> {
     let mut words: Vec<(String, bool)> = vec![];
     let (mut word, mut quoted, mut any, mut was_quoted) = (String::new(), false, false, false);
@@ -198,7 +187,6 @@ fn command(exec: &str, name: &str, icon: &str) -> Vec<String> {
     out
 }
 
-/// Start it, apart from the shell. An app for the terminal gets one.
 pub fn start(a: &App, terminal: &str) {
     let mut words = a.command.clone();
     if a.terminal {
@@ -209,7 +197,6 @@ pub fn start(a: &App, terminal: &str) {
     let folder = Some(PathBuf::from(&a.folder)).filter(|f| f.is_dir()).unwrap_or_else(najm_core::paths::home);
     let child = Command::new(program).args(args).current_dir(folder).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
     match child {
-        // someone has to be told when it ends, or it stays around as a zombie
         Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
         Err(e) => eprintln!("najm: {} doesn't start: {e}", a.name),
     }

@@ -1,5 +1,4 @@
-// `najm config`: read and change ~/.config/najm/config.json by "section.key".
-// While the shell runs it makes the change itself, so the file isn't written from two places.
+// NOTE: While the shell runs it makes the change itself, so the file is never written from two places.
 
 use anyhow::{Context, Result, bail};
 use najm_core::store;

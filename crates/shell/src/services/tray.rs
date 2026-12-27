@@ -1,6 +1,3 @@
-//! Icons that apps put in the tray (StatusNotifierItem), and their menus (DBusMenu). najm keeps the list itself,
-//! unless somebody else already does.
-
 use super::News;
 use crate::act::Act;
 use futures_channel::mpsc::{UnboundedSender, unbounded};
@@ -17,20 +14,15 @@ use zbus::{Connection, MatchRule, MessageStream, interface};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Item {
-    /// Its service and its path on the bus
     pub key: (String, String),
     pub title: String,
     pub hint: String,
     pub passive: bool,
-    /// It wants to be looked at
     pub attention: bool,
-    /// Icon names, best first, and where else to look for them
     pub icons: Vec<String>,
     pub theme: String,
-    /// A picture it sent itself, with a number that changes when the picture does
     pub picture: Option<(u64, Arc<Pixels>)>,
     menu: Option<String>,
-    /// It has nothing but its menu
     pub only_menu: bool,
 }
 impl Item {
@@ -63,7 +55,6 @@ pub enum Do {
     Scroll(Item, i32),
     OpenMenu(Item),
     Choose(Item, i32),
-    /// The list of items is another
     Listed,
 }
 static ORDERS: OnceLock<UnboundedSender<Do>> = OnceLock::new();
@@ -80,7 +71,6 @@ const MENU: &str = "com.canonical.dbusmenu";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 type Props = HashMap<String, OwnedValue>;
 
-/// The list apps sign up to
 #[derive(Default)]
 struct Watcher {
     items: Vec<String>,
@@ -89,7 +79,6 @@ struct Watcher {
 impl Watcher {
     async fn register_status_notifier_item(&mut self, service: &str, #[zbus(header)] header: Header<'_>, #[zbus(signal_emitter)] out: SignalEmitter<'_>) {
         let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
-        // Some say where they are on the bus, some only which path they have there
         let name = if service.starts_with('/') { format!("{sender}{service}") } else { service.to_string() };
         if !self.items.contains(&name) {
             self.items.push(name.clone());
@@ -119,7 +108,6 @@ impl Watcher {
     async fn status_notifier_host_registered(out: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
-/// ":1.42/StatusNotifierItem" is a service and a path; a service alone has the usual path
 fn split(name: &str) -> (String, String) {
     match name.split_once('/') {
         Some((s, p)) => (s.into(), format!("/{p}")),
@@ -130,7 +118,6 @@ fn split(name: &str) -> (String, String) {
 fn get<T: TryFrom<OwnedValue>>(p: &Props, name: &str) -> Option<T> {
     T::try_from(p.get(name)?.try_clone().ok()?).ok()
 }
-/// The biggest picture that isn't absurd. It comes as ARGB with the bytes the other way round.
 fn picture(p: &Props, name: &str) -> Option<(u64, Arc<Pixels>)> {
     let all: Vec<(i32, i32, Vec<u8>)> = get(p, name)?;
     let fine = |x: &&(i32, i32, Vec<u8>)| (1..=512).contains(&x.0) && (1..=512).contains(&x.1) && x.2.len() == (x.0 * x.1 * 4) as usize;
@@ -166,7 +153,6 @@ async fn look(bus: &Connection, name: &str) -> Option<Item> {
     })
 }
 
-/// One line of a menu: a number, what is said about it, and what is under it
 fn entry(v: &Value<'_>, deep: u32) -> Option<Entry> {
     let v = if let Value::Value(inner) = v { inner } else { v };
     let Value::Structure(s) = v else { return None };
@@ -177,7 +163,6 @@ fn entry(v: &Value<'_>, deep: u32) -> Option<Entry> {
         return None;
     }
     let on = get::<i32>(&p, "toggle-state") == Some(1);
-    // "_File" has its F underlined; "__" is a real one
     let label = get::<String>(&p, "label").unwrap_or_default().replace("__", "\u{0}").replace('_', "").replace('\u{0}', "_");
     Some(Entry {
         id: *id,
@@ -195,7 +180,7 @@ fn entry(v: &Value<'_>, deep: u32) -> Option<Entry> {
 
 async fn menu(bus: &Connection, i: &Item) -> Option<Vec<Entry>> {
     let (service, path) = (i.key.0.as_str(), i.menu.as_deref()?);
-    // Many fill it only when they are told that it opens
+    // NOTE: Many apps fill the menu only when they are told that it opens.
     let _ = bus.call_method(Some(service), path, Some(MENU), "AboutToShow", &0i32).await;
     let none: [&str; 0] = [];
     let m = bus.call_method(Some(service), path, Some(MENU), "GetLayout", &(0i32, -1i32, &none[..])).await.ok()?;
@@ -243,7 +228,6 @@ async fn follow(news: &News) -> zbus::Result<()> {
     let _ = ORDERS.set(orders);
     let bus = Connection::session().await?;
     bus.object_server().at(WATCHER_PATH, Watcher::default()).await?;
-    // Without the name somebody else keeps the list, and we only read it
     let flags = zbus::fdo::RequestNameFlags::DoNotQueue;
     let ours = matches!(bus.request_name_with_flags(WATCHER, flags.into()).await, Ok(zbus::fdo::RequestNameReply::PrimaryOwner));
     let me = format!("org.kde.StatusNotifierHost-{}", std::process::id());
@@ -297,7 +281,6 @@ async fn follow(news: &News) -> zbus::Result<()> {
                     again = true;
                     continue;
                 }
-                // An app that is gone takes its icon with it, whether it says so or not
                 let (name, _, new): (String, String, String) = m.body().deserialize()?;
                 if new.is_empty() && items.iter().any(|i| i.key.0 == name) {
                     if ours {

@@ -1,5 +1,3 @@
-//! What you set things with: sliders, switches, tiles and rows to pick from
-
 use crate::act::Act;
 use crate::app::Look;
 use crate::theme::{BODY, SMALL};
@@ -10,15 +8,12 @@ use najm_ui::images::{Fit, Source};
 use najm_ui::paint::{Color, Rect};
 use najm_ui::text::{BOLD, DEMI, MEDIUM, Type};
 
-/// `components/Slider.qml`: a thick track with a gap around its handle
 pub struct Slider {
     pub id: Id,
-    /// 0 to 1
     pub value: f32,
     pub tint: Color,
     pub track: f32,
     pub height: f32,
-    /// A small line at this place: where 100 % is when there is more
     pub mark: Option<f32>,
 }
 impl Slider {
@@ -27,7 +22,6 @@ impl Slider {
         const GAP: f32 = 5.0;
         let id = self.id;
         let held = ui.held(id);
-        // Under the hand it is where the hand is; otherwise it glides
         let t = if held { Tween::new(0.0, Curve::Linear) } else { Tween::new(380.0, EXPRESSIVE) };
         let at = ui.glide(id.with("at"), self.value.clamp(0.0, 1.0), t);
         let swell = ui.glide(id.with("swell"), if held { 1.0 } else { 0.0 }, Tween::new(420.0, SPRING));
@@ -50,7 +44,6 @@ impl Slider {
                 let (o, i) = (outer.min(left / 2.0), inner.min(left / 2.0));
                 p.boxed(Rect::new(r.x + from, top, left, th), [i, o, o, i], rest, None);
             }
-            // where it ends
             let dot = r.w - outer - 2.0;
             if dot - from > outer {
                 p.boxed(Rect::new(r.x + dot, r.y + r.h / 2.0 - 2.0, 4.0, 4.0), [2.0; 4], tint, None);
@@ -65,7 +58,6 @@ impl Slider {
     }
 }
 
-/// A volume or a brightness: an icon that turns it off, its name, how much, and the slider
 pub struct Level {
     pub id: Id,
     pub icon: &'static str,
@@ -81,7 +73,6 @@ impl Level {
         let (id, c, max, value) = (self.id, &look.c, self.max, self.value);
         let mut button = IconButton { tonal: !self.muted, ..IconButton::new(id.with("icon"), self.icon) }.build(look, ui);
         if let Some(i) = self.image {
-            // the app's own picture instead of a symbol
             button = stack().sized(40.0, 40.0).round(20.0).bg(if self.muted { Color::CLEAR } else { c.secondary_container }).centered().id(id.with("icon"));
             button = button.kid(image(i, Fit::Contain).sized(22.0, 22.0).opacity(if self.muted { 0.45 } else { 1.0 }));
         }
@@ -109,7 +100,6 @@ impl Level {
     }
 }
 
-/// `modules/settings/Switch.qml`
 pub fn switch(look: &Look, ui: &mut Ui<Act>, id: Id, on: bool, act: Act) -> El<Act> {
     let (c, m) = (&look.c, &look.m);
     let (hot, held) = (ui.hot(id), ui.held(id));
@@ -127,7 +117,6 @@ pub fn switch(look: &Look, ui: &mut Ui<Act>, id: Id, on: bool, act: Act) -> El<A
     stack().sized(52.0, 32.0).round(16.0).bg(bg).edge(2.0, edge).id(id).click(act).kid(glow).kid(knob)
 }
 
-/// `modules/quick/Tile.qml`: the left half switches it, the right half opens more about it
 pub struct Tile {
     pub id: Id,
     pub icon: &'static str,
@@ -160,7 +149,6 @@ impl Tile {
     }
 }
 
-/// `modules/quick/PickRow.qml`: one of several
 pub struct Pick {
     pub id: Id,
     pub icon: &'static str,
@@ -168,7 +156,6 @@ pub struct Pick {
     pub subtitle: String,
     pub active: bool,
     pub busy: bool,
-    /// At the end of the row: a word, or a lock
     pub trailing: String,
     pub locked: bool,
     pub height: f32,
@@ -200,7 +187,6 @@ impl Pick {
     }
 }
 
-/// `modules/quick/MiniHead.qml`: what a small page is about, with its switch and the way to its settings
 pub struct Head<'a> {
     pub icon: &'static str,
     pub title: &'a str,
@@ -223,19 +209,16 @@ impl Head<'_> {
     }
 }
 
-/// One word, small
 pub fn small_pill(look: &Look, ui: &mut Ui<Act>, id: Id, name: &str) -> El<Act> {
     let c = &look.c;
     let bg = ui.tint(id.with("bg"), if ui.hot(id) { c.secondary_container } else { c.surface_container_high }, look.m.fast_ms());
     row().h(26.0).pad_xy(10.0, 0.0).middle().round(13.0).bg(bg).id(id).kid(text(name, Type { weight: BOLD, ..SMALL }, c.text))
 }
 
-/// Two in a row, all equally wide
 pub fn pairs(gap: f32, all: Vec<El<Act>>) -> El<Act> {
     let mut rows = col().fill_w().gap(gap);
     let mut all = all.into_iter();
     while let Some(first) = all.next() {
-        // a lone last one stays half as wide
         let second = all.next().unwrap_or_else(|| stack().fill_w());
         rows = rows.kid(row().fill_w().gap(gap).side(Side::Center).kid(first).kid(second));
     }

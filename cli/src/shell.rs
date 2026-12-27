@@ -6,14 +6,12 @@ use std::process::{Command, Stdio};
 pub fn rust_shell() -> PathBuf {
     shell_dir().join("crates/target/release/najm-shell")
 }
-/// The Rust shell, if that is the one that runs
 fn rust() -> Option<PathBuf> {
     let shell = rust_shell();
     let on = Command::new(&shell).args(["ipc", "shell", "status"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     on.is_ok_and(|s| s.success()).then_some(shell)
 }
 
-/// Something to tell whichever shell runs
 pub fn call(target: &str, function: &str) -> Command {
     let mut c;
     if let Some(shell) = rust() {
@@ -46,11 +44,9 @@ fn qml_running() -> bool {
         .unwrap_or(false)
 }
 
-/// Which one `najm run` starts is remembered here
 fn choice() -> PathBuf {
     najm_core::paths::state().join("shell")
 }
-/// From now on it is the Rust shell, or the QML one. The other stops.
 pub fn choose(new: bool) -> Result<()> {
     if new && !rust_shell().is_file() {
         anyhow::bail!("the Rust shell isn't built yet: cd {}/crates && nix-shell shell.nix --run \"cargo build --release\"", shell_dir().display());
@@ -67,19 +63,17 @@ pub fn start() -> Result<()> {
     if running() {
         return Ok(());
     }
-    // Before anything reads the settings: another shell, or a crash, may have left them damaged or reset
+    // NOTE: Must run before anything reads the settings: another shell or a crash may have damaged them.
     let checked = najm_core::store::check()?;
     if checked.restored > 0 {
         println!("config.json was {:?}: put {} settings back", checked.status, checked.restored);
     }
-    // the Rust one, unless the other was asked for
     let new = !std::fs::read_to_string(choice()).is_ok_and(|c| c.trim() == "qml");
     if new && rust_shell().is_file() {
         detached(Command::new("setsid").arg(rust_shell()))?;
         if soon(|| rust().is_some()) {
             return Ok(());
         }
-        // Better the old one than none
         eprintln!("najm: the Rust shell didn't come up, starting the QML one");
         let _ = Command::new("pkill").args(["-x", "najm-shell"]).status();
     }
@@ -89,7 +83,6 @@ fn detached(c: &mut Command) -> Result<()> {
     c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
     Ok(())
 }
-/// Whether it is so within a few seconds
 fn soon(yes: impl Fn() -> bool) -> bool {
     (0..40).any(|_| {
         std::thread::sleep(std::time::Duration::from_millis(100));

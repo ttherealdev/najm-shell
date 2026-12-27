@@ -1,10 +1,5 @@
-//! Keeping `config.json` safe.
-//!
-//! The file belongs to the user, and other programs (or a crash) can damage it. So:
-//! * a file najm can't read is never written over: the last good one comes back, the bad one is kept;
-//! * a file that suddenly has nearly everything at its default was wiped, not edited: same treatment;
-//! * every change re-reads the file first, so two writers don't undo each other;
-//! * the last [`KEEP`] versions stay in `~/.local/state/najm/config-history`.
+// NOTE: A file najm can't read, or one that was suddenly wiped, is never written over: it is kept aside
+// and the last good one comes back.
 
 use crate::config::{defaults, diff};
 use crate::files::{Lock, now, read_json, write_atomic, write_if_changed, write_json};
@@ -17,9 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const KEEP: usize = 20;
-/// Changes closer together than this are one version (a slider being dragged, a page being set up)
 const SAME_SITTING: u64 = 600;
-/// This many settings going back to default at once, from outside, is a wipe
 const WIPED: usize = 8;
 
 pub fn file() -> PathBuf {
@@ -35,24 +28,17 @@ fn last_good() -> PathBuf {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
-    /// The file was fine
     Ok,
-    /// First run: written with the defaults
     Fresh,
-    /// It was gone
     Missing,
-    /// It wasn't valid JSON
     Damaged,
-    /// Something reset it
     Wiped,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Checked {
     pub status: Status,
-    /// How many settings came back
     pub restored: usize,
-    /// Where the file that was replaced is kept
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept: Option<PathBuf>,
     #[serde(skip)]
@@ -72,12 +58,11 @@ fn look(path: &Path) -> Result<Found> {
             _ => Found::Garbage,
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Found::Nothing),
-        // Not readable is not the same as not there: don't touch it
+        // NOTE: Not readable is not the same as not there: don't touch it.
         Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
     }
 }
 
-/// Read the settings, repairing the file first if it needs it. Run before the shell starts.
 pub fn check() -> Result<Checked> {
     let _lock = Lock::take("config")?;
     let good = read_json(&last_good()).filter(Value::is_object);
@@ -92,7 +77,6 @@ pub fn check() -> Result<Checked> {
         Found::Nothing => (Status::Missing, Value::Null),
         Found::Garbage => (Status::Damaged, Value::Null),
     };
-    // Whatever was there is set aside, never thrown away
     let kept = (status != Status::Missing).then(set_aside).transpose()?;
 
     let Some(value) = good else {
@@ -111,7 +95,6 @@ pub fn check() -> Result<Checked> {
 fn repair_note() -> PathBuf {
     history_dir().join("repaired")
 }
-/// The last repair nobody was told about yet. Whoever takes it tells the user.
 pub fn take_repair() -> Option<Checked> {
     let note = serde_json::from_value(read_json(&repair_note())?).ok();
     fs::remove_file(repair_note()).ok()?;
@@ -132,7 +115,6 @@ fn set_aside() -> Result<PathBuf> {
     Ok(to)
 }
 
-/// Note that these settings are good ones
 fn remember(v: &Value) -> Result<()> {
     let text = serde_json::to_string_pretty(v)? + "\n";
     if !write_if_changed(&last_good(), text.as_bytes())? {
@@ -170,12 +152,10 @@ fn stamped(prefix: &str) -> Vec<Version> {
     all
 }
 
-/// Earlier settings, newest first
 pub fn versions() -> Vec<Version> {
     stamped("")
 }
 
-/// The shell saved the file itself: keep that version
 pub fn snapshot() -> Result<()> {
     let _lock = Lock::take("config")?;
     match look(&file())? {
@@ -184,7 +164,6 @@ pub fn snapshot() -> Result<()> {
     }
 }
 
-/// Go back to version `n` (1 = the one before now)
 pub fn restore(n: usize) -> Result<Version> {
     let _lock = Lock::take("config")?;
     let all = versions();
@@ -196,7 +175,6 @@ pub fn restore(n: usize) -> Result<Version> {
     Ok(v)
 }
 
-/// Change settings: `changes` is `{section: {key: value}}`. Everything else in the file stays as it is on disk.
 pub fn merge(changes: &Map<String, Value>) -> Result<Value> {
     let _lock = Lock::take("config")?;
     let mut all = match look(&file())? {

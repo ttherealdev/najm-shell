@@ -1,6 +1,3 @@
-//! What opens from the bar: quick settings, and a page each for the network, Bluetooth, sound, the keyboard and power
-//! on the right; the calendar and the weather under the clock.
-
 pub mod calendar;
 mod home;
 mod pages;
@@ -29,7 +26,6 @@ pub enum Page {
     Calendar,
     Weather,
     Walls,
-    /// What a plugin shows
     Plugin,
 }
 impl Page {
@@ -50,7 +46,6 @@ impl Page {
             _ => return None,
         })
     }
-    /// At least this wide, and this wide when it doesn't grow out of an island
     fn widths(self) -> (f32, f32) {
         match self {
             Self::Quick => (380.0, 400.0),
@@ -60,7 +55,6 @@ impl Page {
             Self::Plugin => (340.0, 380.0),
             Self::Calendar => (380.0, 380.0),
             Self::Weather => (620.0, 620.0),
-            // as much as the screen has
             Self::Walls => (980.0, 980.0),
         }
     }
@@ -76,26 +70,19 @@ impl Page {
 
 #[derive(Clone, Debug)]
 pub enum Do {
-    /// The pointer came onto the island, or left it
     Island(bool),
-    /// It is on the tray, which is on the island but has nothing to do with this
     Tray(bool),
-    /// It is on the button for this page
     Over(Page),
     Panel(bool),
     Press(Page),
     Close,
     Waited(Wait),
-    // timers; a number tells whether it is still the last one
     Settled(u32, Page),
-    /// The power page
     Power(&'static str),
     Disarm(u32),
-    /// Which list of sound devices is open: the outputs or the inputs
     Devices(bool),
     Calendar(calendar::Do),
 }
-/// What has to happen outside this module
 pub enum Effect {
     In(u64, Do),
     Act(Act),
@@ -105,12 +92,10 @@ pub enum Effect {
 pub struct Quick {
     machine: Machine,
     page: Option<Page>,
-    /// New with every page, so each one fades in
     turn: u32,
     on_island: bool,
     on_tray: bool,
     on_panel: bool,
-    /// It was closed with a click while the pointer is still there: hovering doesn't open it again
     spent: bool,
     settle: u32,
     armed: Option<&'static str>,
@@ -125,11 +110,9 @@ impl Quick {
     pub fn page(&self) -> Page {
         self.page.unwrap_or(Page::Quick)
     }
-    /// The page on screen
     pub fn shown(&self) -> Option<Page> {
         self.machine.shown().then(|| self.page())
     }
-    /// It stays until it is closed
     pub fn pinned(&self) -> bool {
         self.machine.pinned()
     }
@@ -159,7 +142,6 @@ impl Quick {
             _ => {}
         }
     }
-    /// A page came on screen
     fn entered(&mut self, out: &mut Vec<Effect>) {
         out.push(Effect::Act(Act::Link(links::Do::Scan(self.page() == Page::Net))));
         match self.page() {
@@ -172,7 +154,6 @@ impl Quick {
             _ => {}
         }
     }
-    /// The pointer is somewhere that matters, or not: wait a moment, then open or close
     fn pointer(&mut self, s: &Settings, out: &mut Vec<Effect>) {
         match self.machine.pointer(self.on_panel || self.on_island && !self.on_tray && !self.spent) {
             Some(Next::ToOpen(w)) if s.popouts != "press" => out.push(Effect::In(s.popout_delay as u64, Do::Waited(w))),
@@ -190,10 +171,8 @@ impl Quick {
                 if !on {
                     self.spent = false;
                 } else if !self.machine.shown() && hovers && !self.spent {
-                    // unless a button says otherwise, which it does right after this
                     self.go(Page::Quick, &mut out);
                 }
-                // Under the clock is not this island's business
                 if !(self.machine.shown() && self.page().under_clock()) {
                     self.pointer(s, &mut out);
                 }
@@ -208,7 +187,6 @@ impl Quick {
                         self.go(page, &mut out);
                     }
                 } else if !self.page().under_clock() {
-                    // Passing over a button on the way to another isn't choosing it
                     self.settle += 1;
                     out.push(Effect::In(110, Do::Settled(self.settle, page)));
                 }
@@ -243,7 +221,6 @@ impl Quick {
                 self.changed(was, &mut out);
             }
             Do::Power(what) => {
-                // What closes everything asks first
                 if matches!(what, "logout" | "reboot" | "off") && self.armed != Some(what) {
                     self.armed = Some(what);
                     self.disarm += 1;
@@ -332,7 +309,6 @@ mod tests {
         assert_eq!((q.shown(), q.pinned()), (Some(Page::Quick), false));
         does(&mut q, Do::Over(Page::Sound));
         assert_eq!(q.shown(), Some(Page::Sound));
-        // into the panel: the island's leaving doesn't close it
         let s = Settings::default();
         let leaving = q.act(Do::Island(false), &s);
         does(&mut q, Do::Panel(true));

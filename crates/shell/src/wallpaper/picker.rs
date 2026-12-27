@@ -1,5 +1,4 @@
-//! The wallpaper picker: slices on a wheel that never ends, straight or slanted, or a grid. Typing looks for a name.
-//! The slice view is adapted from skwd-launch by liixini (MIT): https://github.com/liixini/skwd
+// NOTE: The slice view is adapted from skwd-launch by liixini (MIT): https://github.com/liixini/skwd
 
 use super::{Do as WallDo, colours};
 use crate::act::Act;
@@ -21,18 +20,14 @@ use std::sync::Arc;
 pub enum Do {
     Open,
     Toggle,
-    /// It has been there for a moment: come in
     Shown,
-    /// Leave, and then be gone
     Cancel,
     Gone,
     Move(i32),
-    /// Rows in the grid, single steps on the wheel
     Rows(i32),
     Pages(i32),
     First,
     Last,
-    /// The pointer moved on this one, at this place
     Over(usize),
     Click(usize),
     Wheel(f32),
@@ -43,10 +38,8 @@ pub enum Do {
     Type(String),
     Back,
     Clear,
-    /// The slices have stopped
     Still(u32),
     LookSoon(u32),
-    /// How big the screen is and what is where on it, as the view found it
     Sized(f32, f32),
 }
 pub enum Out {
@@ -87,9 +80,7 @@ pub struct Picker {
     kind: Kind,
     search: String,
     index: usize,
-    /// Where the wheel turns to. It goes on past the end, so it always takes the short way.
     target: i32,
-    /// A new one means: be there at once
     jump: u32,
     moving: bool,
     moves: u32,
@@ -99,7 +90,6 @@ pub struct Picker {
     accent: Option<Color>,
     looks: u32,
     screen: (f32, f32),
-    /// The first row of the grid that is seen
     first: usize,
 }
 
@@ -107,16 +97,13 @@ const GAP: f32 = 10.0;
 const TILE_GAP: f32 = 8.0;
 const TURN_MS: f32 = 420.0;
 
-/// How the wheel is measured on a screen
 #[derive(Clone, Copy)]
 struct Wheel {
     h: f32,
-    /// The one in the middle, and the others
     wide: f32,
     slim: f32,
     skew: f32,
     middle: f32,
-    /// Where between two it is, 0 to 1
     part: f32,
 }
 impl Wheel {
@@ -128,7 +115,6 @@ impl Wheel {
     fn width(&self, dist: f32) -> f32 {
         self.slim + (self.wide - self.slim) * (1.0 - dist.abs()).max(0.0)
     }
-    /// The middle of the one this far from the chosen one
     fn centre(&self, dist: f32) -> f32 {
         let (f, s) = (self.part, self.slim);
         let (w0, w1) = (self.width(-f), self.width(1.0 - f));
@@ -145,7 +131,6 @@ impl Wheel {
         ((self.middle - self.wide / 2.0) / (self.slim + GAP)).ceil() + 2.0
     }
 }
-/// How the grid is measured
 #[derive(Clone, Copy)]
 struct Board {
     columns: usize,
@@ -171,7 +156,6 @@ impl Board {
     }
 }
 
-/// How far from `pos` on a ring of `n`, the short way
 fn around(i: f32, pos: f32, n: usize) -> f32 {
     let n = n.max(1) as f32;
     let d = (i - pos).rem_euclid(n);
@@ -179,7 +163,6 @@ fn around(i: f32, pos: f32, n: usize) -> f32 {
 }
 
 impl Picker {
-    /// The list is new, or what is looked for in it
     pub fn listed(&mut self, all: &Arc<[Wall]>, s: &Config, now: &Zoned) -> Vec<WallEffect> {
         self.all = all.clone();
         let q = self.search.trim().to_lowercase();
@@ -206,7 +189,6 @@ impl Picker {
             self.accent = Some(c);
         }
     }
-    /// The colour this one would give, once the wheel stands still
     fn look(&mut self, _: &Config, _: &Zoned) -> Vec<Out> {
         self.looks += 1;
         vec![Out::In(160, Do::LookSoon(self.looks))]
@@ -330,14 +312,12 @@ impl Picker {
     }
     fn again(&mut self, s: &Config, now: &Zoned) -> Vec<Out> {
         let all = self.all.clone();
-        // only its timers can come out of this
         self.listed(&all, s, now).into_iter().filter_map(|e| if let WallEffect::In(ms, WallDo::Picker(d)) = e { Some(Out::In(ms, d)) } else { None }).collect()
     }
     fn leave(&mut self) -> Vec<Out> {
         (self.leaving, self.shown) = (true, false);
         vec![Out::In(380, Do::Gone)]
     }
-    /// Where on the screen the chosen one is: the new wallpaper opens from there
     fn origin(&self, grid: bool, b: Board) -> (f32, f32) {
         let (w, h) = self.screen;
         if !grid || w <= 0.0 {
@@ -352,7 +332,6 @@ impl Picker {
     fn scroll(&mut self, b: Board, to: usize) {
         self.first = to.min(self.items.len().div_ceil(b.columns).saturating_sub(b.rows));
     }
-    /// Scroll the grid just so far that the chosen one is seen
     fn reveal(&mut self) {
         let b = Board::new(self.screen, self.items.len());
         let row = self.index / b.columns;
@@ -402,7 +381,6 @@ fn white(a: f32) -> Color {
 fn black(a: f32) -> Color {
     Color([0.0, 0.0, 0.0, a])
 }
-/// Qt's `lighter`: more light, and once there is no more, less colour
 fn lighter(c: Color, k: f32) -> Color {
     let [r, g, b, a] = c.0;
     let v = r.max(g).max(b);
@@ -416,8 +394,6 @@ fn lighter(c: Color, k: f32) -> Color {
     }))
     .alpha(a)
 }
-
-// ── What it looks like ──────────────────────────────────────────────────
 
 pub fn view(look: &Look, ui: &mut Ui<Act>, p: &Picker) -> El<Act> {
     let id = Id::new("picker");
@@ -445,12 +421,10 @@ pub fn view(look: &Look, ui: &mut Ui<Act>, p: &Picker) -> El<Act> {
     }
 }
 
-/// Letters with a thin dark rim, to be read on any picture
 fn outlined(s: &str, t: Type, ink: Color, rim: Color) -> El<Act> {
     let around = [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)];
     stack().kids(around.map(|(x, y)| text(s, t, rim).shift(x, y))).kid(text(s, t, ink))
 }
-/// What is looked for, and how many there are
 fn filter(p: &Picker, count: bool) -> Option<El<Act>> {
     if p.search.is_empty() && p.kind == Kind::All {
         return None;
@@ -473,13 +447,11 @@ fn tag(words: &str, r: f32, rim: f32) -> El<Act> {
     row().h(16.0).pad_xy(5.0, 0.0).middle().round(r).bg(black(0.55)).edge(1.0, white(rim)).kid(text(words, ty, white(1.0)))
 }
 
-/// A box whose sides may lean, with round corners. Clockwise from the top left.
 fn slice(r: Rect, skew: f32, radius: f32) -> Vec<(f32, f32)> {
     let (tl, tr, br) = (skew, r.w, r.w - skew);
     let long = skew.hypot(r.h).max(0.001);
     let round = radius.min((tr - tl) / 2.0 - 1.0).min(long / 2.0 - 1.0).max(0.0);
     let (ux, uy) = (-round * skew / long, round * r.h / long);
-    // each corner: where the curve starts, the corner itself, where it ends
     let corners = [
         ((tl + ux, uy), (tl, 0.0), (tl + round, 0.0)),
         ((tr - round, 0.0), (tr, 0.0), (tr + ux, uy)),
@@ -504,7 +476,6 @@ fn wheel(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Picker, layout: Layout, acce
     let drop = ui.glide_in(id.with("drop"), 60.0, if p.shown { 0.0 } else { 60.0 }, Tween::new(420.0, Curve::OutCubic));
     let top = (sh * 0.56 - m.h / 2.0).round() + drop;
     let radius = if layout == Layout::Skewed { 10.0 } else { 18.0 };
-    // The edges fade out, but never the middle
     let clear = ((m.wide / 2.0 + 2.0 * (m.slim + GAP)) / m.middle).min(0.6);
 
     let mut cards: Vec<(f32, El<Act>)> = vec![];
@@ -524,7 +495,6 @@ fn wheel(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Picker, layout: Layout, acce
         let over = if ui.hot(id) { 2.0 } else { 0.0 };
         cards.push((100.0 - (dist.abs() * 4.0).round().min(99.0) + over, e.opacity(fade * seen).float((0.0, 0.0), (centre - width / 2.0, top))));
     }
-    // those in the middle lie on the others
     cards.sort_by(|a, b| a.0.total_cmp(&b.0));
     let filter = filter(p, true).map(|f| f.opacity(seen).float((0.5, 0.0), (0.0, top + m.h + 22.0)));
     cards.into_iter().map(|c| c.1).chain(filter).collect()
@@ -534,7 +504,6 @@ struct Card {
     index: usize,
     on: bool,
     hot: bool,
-    /// 1 in the middle, 0 from the next one on
     focus: f32,
     width: f32,
     wheel: Wheel,
@@ -551,7 +520,6 @@ fn card(look: &Look, ui: &mut Ui<Act>, id: Id, w: &Wall, k: Card) -> El<Act> {
         p.filled(&slice(r, skew, radius), back);
     }).fill_w().fill_h());
 
-    // The picture is always as big as in the middle; a slim card shows its middle part
     let (wide, width) = (k.wheel.wide, k.width);
     let picture = |file: PathBuf, size: (u32, u32)| {
         let line = move |r: Rect| slice(Rect::new(r.x + (r.w - width) / 2.0, r.y, width, r.h), skew, radius);
@@ -593,7 +561,6 @@ fn grid(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Picker, accent: Color, seen: 
     let grown = ui.glide_in(id.with("grown"), 0.96, if p.shown { 1.0 } else { 0.96 }, Tween::new(380.0, Curve::OutCubic));
     let y = ui.glide(id.with("scroll"), p.first as f32 * (th + TILE_GAP), Tween::new(340.0, Curve::OutCubic));
 
-    // A little room around, for the frame of the chosen one
     const ROOM: f32 = 6.0;
     let mut board = stack().sized(bw + ROOM * 2.0, bh + ROOM * 2.0).clip().solid().scroll(|steps| act(Do::Wheel(steps)));
     let mut last = None;
@@ -622,7 +589,6 @@ fn grid(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Picker, accent: Color, seen: 
         }
         tile = tile.kid(stack().sized(tw + 6.0, th + 6.0).edge(2.0, white(1.0)).opacity(ring).float((0.5, 0.5), (0.0, 0.0)));
         let tile = tile.opacity(enter).shift(0.0, (1.0 - enter) * 26.0).float((0.0, 0.0), (ROOM + x, ROOM + top));
-        // its frame lies on its neighbours
         if on { last = Some(tile) } else { board = board.kid(tile) }
     }
     let board = board.kids(last).opacity(seen).scale(grown).float((0.5, 0.5), (0.0, 14.0));

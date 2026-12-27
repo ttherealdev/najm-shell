@@ -1,8 +1,5 @@
-//! najm's shell.
-//!
-//! * `services/` each own one source of data and send what changes as an [`act::Act`];
-//! * [`app`] is the state: it takes acts, one at a time, and says which windows there are;
-//! * `bar/`, … turn the state into elements. They never talk to the outside.
+// NOTE: `services/` send changes as `Act`s, `app` holds the state and takes them one at a time, the rest
+// turns state into elements.
 
 mod act;
 mod app;
@@ -32,11 +29,9 @@ mod wallpaper;
 mod winmenu;
 mod widgets;
 
-/// Set for the process that is the shell; the one without it only watches over that one
 const INNER: &str = "NAJM_SHELL_INNER";
 
-/// Start the shell, and start it again if it dies. If that happens while the session is locked, the new one takes over
-/// the lock, so a mistake in here never leaves somebody in front of a screen they can't unlock.
+// NOTE: The outer process only watches the shell and starts it again if it dies, locked if it was locked.
 fn watch_over() -> anyhow::Result<()> {
     let mut deaths: Vec<std::time::Instant> = vec![];
     loop {
@@ -66,11 +61,11 @@ fn main() -> anyhow::Result<()> {
     if std::env::var_os(INNER).is_none() {
         return watch_over();
     }
-    // SAFETY: nothing else runs yet that could read the environment
+    // NOTE: Safe: nothing else runs yet that could read the environment.
     unsafe { std::env::remove_var(INNER) };
-    // Go when the one that watches goes
     unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) };
-    // A decoded wallpaper is tens of megabytes. Freed, it goes back to the system, not into the allocator's pockets.
+    // NOTE: A decoded wallpaper is tens of megabytes: freed memory goes back to the system, not to the
+    // allocator.
     #[cfg(target_env = "gnu")]
     unsafe {
         libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);

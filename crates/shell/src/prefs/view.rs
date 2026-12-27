@@ -1,5 +1,3 @@
-//! What the settings look like: `modules/settings/SettingsWindow.qml`, `Rail.qml` and the rows
-
 use super::pages::{Group, Kind, Row, Slide, TABS};
 use super::{Do, Prefs, act, in_tab};
 use crate::act::Act;
@@ -27,7 +25,6 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> El<Act> {
     let body = page(look, ui, id, p, inner);
     let view = id.with(("page", p.turn));
 
-    // To the row somebody looked for, once it is known where that is
     if let Some(title) = &p.seek
         && let (Some(r), Some(v)) = (ui.place(id.with(("row", title.as_str()))), ui.place(view))
     {
@@ -35,7 +32,6 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> El<Act> {
         ui.emit(act(Do::There));
     }
     let panel = stack().w(wide).fill_h().round(24.0).clip().bg(c.surface_container_low).kid(scroll(view, Axis::Y, body.pad_all(PAD)).fill_w().fill_h().link_ink(c.outline).id(view));
-    // A bite out of the corner for the button that closes it
     let flare = |at, shift| stack().sized(20.0, 20.0).bg(c.surface).kid(space(20.0, 20.0).radii([0.0, 20.0, 0.0, 0.0]).bg(c.surface_container_low)).float(at, shift);
     let bite = space(NOTCH, NOTCH).radii([0.0, 0.0, 0.0, 30.0]).bg(c.surface).float((1.0, 0.0), (0.0, 0.0));
     let panel = stack().w(wide).fill_h().id(id.with("panel")).kid(panel).kid(bite).kid(flare((1.0, 0.0), (-NOTCH, 0.0))).kid(flare((1.0, 0.0), (0.0, NOTCH))).kid(close(look, ui, id.with("close")));
@@ -53,8 +49,6 @@ fn close(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     let sign = icon("close", 24.0, 0.0, if hot { c.on_error_container } else { c.text });
     stack().sized(56.0, 56.0).centered().scale(k).id(id).click(act(Do::Close)).kid(plate).kid(sign).float((1.0, 0.0), (-2.0, 2.0))
 }
-
-// ── On the left ─────────────────────────────────────────────────────────
 
 fn rail(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs) -> El<Act> {
     let (c, m) = (&look.c, &look.m);
@@ -90,8 +84,6 @@ fn rail(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs) -> El<Act> {
     }
     col().gap(MD).kid(pill).kid(scroll(id.with("rail"), Axis::Y, all).fill_w().fill_h().link_ink(c.outline))
 }
-
-// ── A page ──────────────────────────────────────────────────────────────
 
 fn page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> El<Act> {
     let (c, m, s) = (&look.c, &look.m, &look.s.settings);
@@ -140,7 +132,6 @@ fn page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> El<Act> {
             all = all.kid(group(look, ui, id, p, g, w));
         }
     }
-    // Each new page comes in from its side
     let t = ui.glide_in(id.with(("in", p.turn)), 0.0, 1.0, m.emphasized());
     all.opacity(t).shift(p.from.0 * (1.0 - t), p.from.1 * (1.0 - t))
 }
@@ -223,7 +214,6 @@ fn line(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, r: Row, (first, last):
         Kind::Keys(name, all, changed, free) => Some(keys(look, ui, id, p, name, all, changed, free)),
         Kind::Plain => None,
     };
-    // The text gives way to the control, and wraps
     let mut words = col().fill_w().gap(2.0).pad([4.0 * swell, 0.0, 0.0, 0.0]).kid(text(r.title.as_str(), Type { weight: MEDIUM, ..LARGE }, c.text).fill_w());
     if !r.about.is_empty() {
         words = words.kid(text(r.about, Type { lines: 3, ..SMALL }, c.text_quiet).fill_w());
@@ -241,12 +231,10 @@ fn line(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, r: Row, (first, last):
     let mark = space(4.0, 36.0 * swell.clamp(0.0, 1.0)).round(2.0).bg(c.primary).opacity(swell.clamp(0.0, 1.0)).float((0.0, 0.5), (5.0, 0.0));
     let mut all = stack().fill_w().radii(radii).bg(bg).scale(k).opacity(if r.on { 1.0 } else { 0.5 }).id(id).kid(e).kid(mark);
     if p.glow.as_ref() == Some(&r.title) {
-        // it shines for a while, so the eye finds it
         let t = ui.glide_in(id.with(("glow", p.turn)), 1.0, 0.0, Tween::new(2600.0, Curve::InCubic));
         all = all.edge(3.0 * t, c.primary);
     }
     if !r.on {
-        // nothing in it can be pressed
         return stack().fill_w().kid(all).kid(stack().fill_w().fill_h().solid());
     }
     match press {
@@ -272,7 +260,6 @@ fn segments(look: &Look, ui: &mut Ui<Act>, id: Id, all: Vec<super::pages::Choice
     line
 }
 
-/// Choices that go on in the next line
 fn chips(look: &Look, ui: &mut Ui<Act>, id: Id, all: Vec<super::pages::Choice>) -> El<Act> {
     let (c, m) = (&look.c, &look.m);
     let mut line = flow().fill_w().gap(6.0);
@@ -293,7 +280,7 @@ fn chips(look: &Look, ui: &mut Ui<Act>, id: Id, all: Vec<super::pages::Choice>) 
 
 fn field(look: &Look, ui: &mut Ui<Act>, id: Id, name: &'static str, words: String, hint: String) -> El<Act> {
     let (c, id) = (&look.c, id.with("field"));
-    // a password is typed right away, and must not end up in the search
+    // NOTE: A password is typed right away and must not end up in the search.
     if name == "find.wifi" && !look.s.prefs.searching {
         ui.focus(id);
     }
@@ -321,7 +308,6 @@ fn slide(look: &Look, ui: &mut Ui<Act>, id: Id, s: Slide) -> (El<Act>, El<Act>) 
     (control.kid(value), e.fill_w())
 }
 
-/// "Super" for SUPER, "←" for Left
 fn key_name(k: &str) -> String {
     let known = match k {
         "SUPER" => "Super", "SHIFT" => "Shift", "CTRL" => "Ctrl", "ALT" => "Alt", "TAB" => "Tab", "mouse:272" => "Left drag", "mouse:273" => "Right drag", "mouse_down" => "Scroll down", "mouse_up" => "Scroll up",
@@ -365,8 +351,6 @@ fn keys(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, name: String, all: Vec
     line
 }
 
-// ── Plugins ─────────────────────────────────────────────────────────────
-
 struct Button<'a> {
     icon: &'static str,
     text: &'a str,
@@ -402,7 +386,6 @@ fn is_on(look: &Look, v: &serde_json::Value) -> bool {
         _ => v["enabled"] == true,
     }
 }
-/// What it is doing, in a line, and whether that is trouble
 fn state(look: &Look, p: &Prefs, v: &serde_json::Value) -> (String, bool) {
     let missing: Vec<&str> = v["missing"].as_array().into_iter().flatten().filter_map(|m| m.as_str()).collect();
     let id = word(v, "id");
@@ -527,7 +510,6 @@ fn card(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, v: &serde_json::Value,
     let me = word(v, "id").to_string();
     let id = id.with(("card", me.as_str()));
     let (on, there, busy, hot) = (is_on(look, v), v["installed"] == true, p.busy.contains(&me), ui.hot(id));
-    // They arrive one after the other
     let t = ui.glide_in(id.with(("in", p.turn)), 0.0, 1.0, Tween::new((420.0 + 45.0 * order.min(8) as f32) * m.pace, najm_ui::anim::EXPRESSIVE));
     let bg = ui.tint(id.with("bg"), if hot { c.surface_container_highest } else { c.surface_container_high }, m.fast_ms());
     let turn = ui.glide(id.with("turn"), if hot { 40.0 } else { 0.0 }, m.island());
@@ -550,9 +532,6 @@ fn card(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, v: &serde_json::Value,
     body.kid(head).kid(what).kid(space(1.0, 0.0).fill_h()).kid(foot)
 }
 
-// ── Pictures of what is set ─────────────────────────────────────────────
-
-/// A little bar in one of its styles, on a screen `w` wide
 fn little_bar(c: &crate::theme::Palette, style: &str, w: f32, t: f32, h: f32, dots: bool) -> Vec<El<Act>> {
     let ink = c.surface;
     if style == "band" {
@@ -621,7 +600,6 @@ fn presets(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     all
 }
 
-/// The screen in small: wallpaper, frame, bar and two windows as they are set
 fn screen(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> El<Act> {
     let (c, m, s) = (&look.c, &look.m, &look.s.settings);
     let n = p.now(look.s);
@@ -661,7 +639,6 @@ fn screen(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> El<Act> {
     }
     desk = desk.kids(little_bar(c, &s.bar.style, wide, frame, bar, true));
     if frame > 0.0 {
-        // round inside, square outside
         desk = desk.kid(space(wide + corner, high + corner).round(corner + frame).edge(frame + corner / 2.0, c.surface).float((0.5, 0.5), (0.0, 0.0)));
     }
     let words = if s.look.managed { "Live · najm sets these" } else { "Live · windows from your Hyprland config" };
@@ -669,7 +646,6 @@ fn screen(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> El<Act> {
     stack().w(w).pad_all(14.0).round(24.0).bg(c.surface_container).kid(desk.kid(tag.float((1.0, 1.0), (-10.0 - frame, -10.0 - frame))))
 }
 
-/// What glass looks like on this wallpaper
 fn glass(look: &Look, p: &Prefs, w: f32) -> El<Act> {
     const H: f32 = 220.0;
     let (c, s) = (&look.c, &look.s.settings);
@@ -700,7 +676,6 @@ fn glass(look: &Look, p: &Prefs, w: f32) -> El<Act> {
     all.kid(panel.float((0.0, 0.0), (bar.x, bar.y))).kid(window.float((0.0, 0.0), (win.x, win.y)))
 }
 
-/// When the night light is on, over a day
 fn evening(look: &Look, w: f32) -> El<Act> {
     let (c, s) = (&look.c, look.s);
     let (n, now) = (&s.settings.night, s.warmth());
@@ -735,7 +710,6 @@ fn evening(look: &Look, w: f32) -> El<Act> {
     col().w(w).pad_all(22.0).gap(8.0).round(24.0).bg(c.surface_container).kid(head).kid(space(1.0, 6.0)).kid(strip).kid(hours)
 }
 
-/// Every wallpaper, to press. Only those near what can be seen are made: there may be hundreds.
 fn tiles(look: &Look, ui: &mut Ui<Act>, id: Id, w: f32) -> El<Act> {
     let (c, m, walls) = (&look.c, &look.m, &look.s.walls);
     const H: f32 = 86.0;
@@ -747,7 +721,6 @@ fn tiles(look: &Look, ui: &mut Ui<Act>, id: Id, w: f32) -> El<Act> {
         let say = if walls.listing { "Looking through your folders… (the first time makes thumbnails)" } else { "No pictures or videos in your folders yet" };
         return row().w(w).h(90.0).centered().round(24.0).bg(c.surface_container_high).kid(text(say, BODY, c.text_quiet));
     }
-    // More than three rows scroll by themselves
     let rows = (walls.list.len() as f32 / columns).ceil();
     let long = rows * (H + GAP) - GAP;
     let high = long.min(4.0 * (H + GAP) - GAP);
@@ -778,14 +751,12 @@ fn tiles(look: &Look, ui: &mut Ui<Act>, id: Id, w: f32) -> El<Act> {
     stack().w(w).pad_all(16.0).round(24.0).bg(c.surface_container_high).kid(view)
 }
 
-/// The colours there are now
 fn palette(look: &Look, w: f32) -> El<Act> {
     let (c, s) = (&look.c, &look.s.settings.colors);
     let from = if !s.preset.is_empty() { s.preset.replace('-', " ") } else if !s.source.is_empty() { format!("Your colour {}", s.source) } else { "From the wallpaper".into() };
     let all = [c.primary, c.secondary, c.tertiary, c.primary_container, c.secondary_container, c.surface_container_highest];
     let mut dots = row();
     for (i, tone) in all.into_iter().enumerate() {
-        // each a little over the one before it
         let dot = space(52.0, 52.0).round(26.0).bg(tone).edge(3.0, c.surface_container);
         dots = dots.kid(if i == 0 { dot } else { dot.pad([0.0; 4]) });
     }
@@ -795,7 +766,6 @@ fn palette(look: &Look, w: f32) -> El<Act> {
     row().w(w).h(96.0).pad_xy(20.0, 0.0).gap(20.0).middle().round(24.0).bg(c.surface_container).kid(dots).kid(filler()).kid(words)
 }
 
-/// The screens as they stand next to each other
 fn desk(look: &Look, p: &Prefs, w: f32) -> El<Act> {
     let c = &look.c;
     let now = p.monitor(&look.s.focused_output()).map(|m| m["name"].clone());
@@ -825,7 +795,6 @@ fn desk(look: &Look, p: &Prefs, w: f32) -> El<Act> {
     all
 }
 
-/// The computer's screen and the tablet's, as they stand
 fn beside(look: &Look, w: f32) -> El<Act> {
     const K: f32 = 0.085;
     let (c, s) = (&look.c, look.s);
@@ -847,9 +816,6 @@ fn beside(look: &Look, w: f32) -> El<Act> {
     stack().sized(w, 230.0).centered().round(24.0).bg(c.surface_container).kid(both)
 }
 
-// ── Search ──────────────────────────────────────────────────────────────
-
-/// `title` with what was looked for in it standing out
 fn marked(title: &str, q: &str) -> String {
     let clean = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;");
     let low = title.to_lowercase();
@@ -861,10 +827,8 @@ fn marked(title: &str, q: &str) -> String {
     }
 }
 
-/// A sheet that grows out of the pill over the whole panel: `modules/settings/SearchPalette.qml`
 fn search(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs) -> Vec<El<Act>> {
     let (c, m, id) = (&look.c, &look.m, id.with("search"));
-    // It overshoots a little when it opens, and doesn't when it goes
     let how = if p.searching { Tween::new(560.0 * m.pace, Curve::Bezier(0.3, 1.18, 0.4, 1.0)) } else { Tween::new(300.0 * m.pace, Curve::Bezier(0.4, 0.0, 0.6, 1.0)) };
     let t = ui.glide(id.with("t"), if p.searching { 1.0 } else { 0.0 }, how);
     let (Some(a), Some(b)) = (ui.place(Id::new("prefs").with("pill")), ui.place(Id::new("prefs").with("panel"))) else { return vec![] };
@@ -909,14 +873,12 @@ fn search(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs) -> Vec<El<Act>> {
     let sheet = sheet.kid(head).kid(rule).kid(below.opacity(((t - 0.45) / 0.55).clamp(0.0, 1.0)));
     let mut all = vec![shade];
     if p.searching {
-        // a click beside it ends it
         all.push(stack().sized(ui.size.0, ui.size.1).click(act(Do::Stop)));
     }
     all.push(sheet.float((0.0, 0.0), (mix(a.x, b.x), mix(a.y, b.y))));
     all
 }
 
-/// Every page, to go there without a word
 fn places(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     let (c, m) = (&look.c, &look.m);
     let mut all = flow().fill_w().gap(8.0);
@@ -949,7 +911,6 @@ fn found(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, q: &str, hits: Vec<su
         if on {
             under = Some(y);
         }
-        // New ones pop in; those that stay glide to where they belong
         let at = ui.glide(id.with("y"), y, slow);
         let seen = ui.glide_in(id.with("seen"), 0.0, 1.0, Tween::new(200.0, Curve::Linear));
         let k = ui.glide_in(id.with("k"), 0.94, 1.0, Tween::new(320.0, Curve::OutBack(1.7)));

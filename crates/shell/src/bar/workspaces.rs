@@ -6,7 +6,6 @@ use najm_ui::el::{El, Ui, stack};
 
 const SLOT: f32 = 28.0;
 const PAD: f32 = 2.0;
-/// The tail of the indicator takes this much longer than its head
 const TRAIL: f32 = 1.5;
 
 const FOCUS: [Shape; 16] = [
@@ -45,7 +44,6 @@ pub fn track(look: &Look, ui: &mut Ui<Act>, output: Option<&hypr::Output>) -> El
         track = track.id(id).scroll(move |steps| Act::Workspace((focused + if steps < 0.0 { 1 } else { -1 }).clamp(1, count)));
     }
 
-    // Used ones sit on a plate, neighbours on one together
     for n in 1..=count {
         let (left, right) = (n > 1 && used(n) && used(n - 1), n < count && used(n) && used(n + 1));
         let key = id.with(("plate", n));
@@ -58,7 +56,6 @@ pub fn track(look: &Look, ui: &mut Ui<Act>, output: Option<&hypr::Output>) -> El
         track = track.kid(plate.opacity(seen).float((0.0, 0.0), (x, PAD)));
     }
 
-    // The indicator: its head goes ahead, its tail comes after, and it gets thinner while it is long
     let at = PAD + (focused - 1) as f32 * SLOT;
     let (head, tail) = (m.spatial(1.0), m.spatial(TRAIL));
     let forward = ui.now_at(id.with("start")).is_none_or(|start| at > start);

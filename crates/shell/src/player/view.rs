@@ -1,5 +1,3 @@
-//! What the player looks like: `modules/MediaDrawer.qml` and `modules/player/`
-
 use super::{Do, Music, act};
 use crate::act::Act;
 use crate::app::{Look, Shape};
@@ -21,11 +19,9 @@ const ART: f32 = 230.0;
 const STAGE: f32 = PAD + 44.0;
 const STAGE_H: f32 = ART + 60.0;
 
-/// What the parts of the card share
 struct Card<'a> {
     look: &'a Look<'a>,
     m: &'a Music,
-    /// The colours of the picture
     c: Palette,
     id: Id,
 }
@@ -62,7 +58,6 @@ fn at(x: f32, y: f32, e: El<Act>) -> El<Act> {
 
 fn card(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
     let (c, m) = (&k.c, k.m);
-    // Only the right corners are round: the left ones lie outside
     let mut back = stack().sized(W + R, H - 2.0).round(R - 1.0).clip().bg(c.surface_container);
     if let Some(a) = &m.art {
         back = back.kid(image(Source::Blurred(a.clone()), Fit::Cover).fill_w().fill_h().opacity(0.55));
@@ -81,8 +76,6 @@ fn card(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
         .kid(at(PAD, progress, song(ui, k)))
         .kid(at(PAD, progress + 38.0, dock(ui, k, H - progress - 38.0 - 18.0)))
 }
-
-// ── The line on top: who plays ──────────────────────────────────────────
 
 fn glass(ui: &mut Ui<Act>, k: &Card, name: &'static str, on: bool, act: Act) -> El<Act> {
     let (id, c, m) = (k.id.with(("glass", name)), &k.c, &k.look.m);
@@ -126,9 +119,6 @@ fn header(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
         .kid(glass(ui, k, "close", false, act(Do::Close)))
 }
 
-// ── The picture and the names ───────────────────────────────────────────
-
-/// How long ago the song changed while somebody was looking, in milliseconds
 fn since_change(ui: &mut Ui<Act>, k: &Card) -> Option<f32> {
     const LONG: f32 = 760.0;
     if k.m.changes == k.m.opened_at {
@@ -140,7 +130,6 @@ fn since_change(ui: &mut Ui<Act>, k: &Card) -> Option<f32> {
 
 fn cover(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
     let (c, p) = (&k.c, k.m.player());
-    // the old one sinks a little, the new one drops in from above
     let drop = since_change(ui, k).map_or(0.0, |t| match t {
         t if t < 150.0 => 14.0 * Curve::InCubic.at(t / 150.0),
         t => -22.0 * (1.0 - Curve::OutBack(2.0).at(((t - 150.0) / 550.0).min(1.0))),
@@ -150,7 +139,6 @@ fn cover(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
         Some(a) => e.kid(image(Source::File(a.clone()), Fit::Cover).sized(ART, ART).round(26.0)),
         None => e.centered().kid(icon("music_note", 72.0, 1.0, c.on_primary_container)),
     };
-    // light from above
     let light = |a| Color([1.0, 1.0, 1.0, a]);
     let shine = draw(move |p, r| p.gradient_down(Rect::new(r.x, r.y, r.w, r.h * 0.4), 0.0, light(0.12), light(0.0)));
     e = e.kid(stack().sized(ART, ART).round(26.0).clip().kid(shine.fill_w().fill_h()));
@@ -193,8 +181,6 @@ fn titles(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
     col().w(ART).gap(2.0).shift(slide, 0.0).kid(title).kid(artist)
 }
 
-// ── The words ───────────────────────────────────────────────────────────
-
 fn words(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
     const WIDE: f32 = W - PAD * 2.0 - ART - 20.0 - 52.0 - 14.0;
     let c = &k.c;
@@ -223,11 +209,9 @@ fn words(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
     stack().sized(WIDE, STAGE_H).round(24.0).clip().bg(c.surface_container_highest.fade(0.55)).kid(bars).kid(inside.float((0.5, 0.5), (0.0, 0.0)))
 }
 
-/// Line by line, the one that is sung in the middle and big
 fn sung(ui: &mut Ui<Act>, k: &Card, (w, h): (f32, f32)) -> El<Act> {
     let (c, id) = (&k.c, k.id.with("words"));
     let (Some(lines), Some(p)) = (k.m.lyrics.timed(), k.m.player()) else { return stack() };
-    // a little early: reading takes a moment
     let now = k.m.lyrics.index(p.position() + 0.3);
     let kind = |on: bool| Type { size: if on { 21.0 } else { 15.0 }, weight: if on { BOLD } else { DEMI }, lines: 0, centered: true, ..BODY };
     let said = |s: &str| if s.is_empty() { "♪".to_string() } else { s.to_string() };
@@ -252,12 +236,11 @@ fn sung(ui: &mut Ui<Act>, k: &Card, (w, h): (f32, f32)) -> El<Act> {
         }
         let id = id.with(("line", i));
         let (on, far) = (now == Some(i), now.map_or(i + 1, |n| n.abs_diff(i)) as f32);
-        // Growing is scaling: letters in every size in between would have to be drawn one by one
+        // NOTE: Growing is scaling: otherwise letters would be drawn anew in every size in between.
         let size = ui.glide(id.with("size"), if on { 21.0 } else { 15.0 }, k.look.m.fast()) / if on { 21.0 } else { 15.0 };
         let seen = ui.glide(id.with("seen"), if on { 1.0 } else { (0.75 - far * 0.13).max(0.2) }, k.look.m.fast());
         let ink = if on { c.primary } else if now.is_some_and(|n| i < n) { c.text_quiet } else { c.text };
         let ink = ui.tint(id.with("ink"), ink, k.look.m.fast_ms());
-        // It fades towards both ends
         let edge = ((y + high / 2.0).min(h - y - high / 2.0) / (h * 0.12)).clamp(0.0, 1.0);
         let mut e = stack().sized(w, high).centered().opacity(seen * edge).kid(text(said(&l.text), kind(on), ink).w(w - 8.0).scale(size));
         if let (true, Some(at)) = (p.can_seek && p.length > 0.0, l.at) {
@@ -268,7 +251,6 @@ fn sung(ui: &mut Ui<Act>, k: &Card, (w, h): (f32, f32)) -> El<Act> {
     all
 }
 
-/// Why there are no words
 fn excuse(ui: &mut Ui<Act>, k: &Card, l: &Lyrics) -> El<Act> {
     let (c, loading) = (&k.c, *l == Lyrics::Loading);
     let turn = if loading { ui.cycle(2400.0) * 360.0 } else { 0.0 };
@@ -294,8 +276,6 @@ fn excuse(ui: &mut Ui<Act>, k: &Card, l: &Lyrics) -> El<Act> {
     }
     all
 }
-
-// ── How loud ────────────────────────────────────────────────────────────
 
 fn volume(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
     const HIGH: f32 = STAGE_H - 30.0 - 40.0 - 10.0;
@@ -350,8 +330,6 @@ fn volume(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
     all.kid(slider.float((0.5, 0.0), (0.0, 30.0))).kid(button.float((0.5, 1.0), (0.0, 0.0)))
 }
 
-// ── Where it is ─────────────────────────────────────────────────────────
-
 fn song(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
     let (c, id, p) = (&k.c, k.id.with("song"), k.m.player());
     let (length, playing, can) = p.map_or((0.0, false, false), |p| (p.length, p.playing, p.can_seek && p.length > 0.0));
@@ -376,7 +354,6 @@ fn song(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
         let seen = (wave * 3.0).min(1.0);
         flat(p, r.x, done, played.fade(1.0 - seen));
         if seen > 0.01 && done > LINE {
-            // half waves like the arcs of a quadratic curve, running to the right
             let points: Vec<_> = (0..=(done / 2.0) as usize).map(|i| {
                 let x = (i as f32 * 2.0).min(done);
                 let half = (x / LONG - phase).rem_euclid(1.0) * 2.0;
@@ -403,8 +380,6 @@ fn song(ui: &mut Ui<Act>, k: &Card) -> El<Act> {
     let started = text(media::time(now), ty, if held { c.primary } else { c.text_quiet });
     row().sized(W - PAD * 2.0, 26.0).gap(12.0).middle().kid(started).kid(line).kid(text(left, ty, c.text_quiet))
 }
-
-// ── The buttons ─────────────────────────────────────────────────────────
 
 fn toggle(ui: &mut Ui<Act>, k: &Card, name: &'static str, on: bool, does: Option<Do>) -> El<Act> {
     let (id, c, m) = (k.id.with(("toggle", name)), &k.c, &k.look.m);

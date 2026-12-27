@@ -1,5 +1,3 @@
-//! What the pages say, as data: groups of things to switch, slide and choose. The view draws them, the search reads them.
-
 use super::{Do, Prefs, act};
 use crate::act::Act;
 use crate::app::{Shape, Shell};
@@ -23,7 +21,6 @@ pub struct Page {
     pub about: &'static str,
     pub icon: &'static str,
     pub shape: Shape,
-    /// Only with this part of najm switched on
     pub needs: &'static str,
 }
 const fn tab(key: &'static str, title: &'static str, about: &'static str, icon: &'static str, shape: Shape) -> Tab {
@@ -79,16 +76,12 @@ pub const PAGES: [Page; 26] = [
     page("about", "about", "About", "Config file, reset", "info", Shape::Clover4Leaf),
 ];
 
-// ── What is on a page ───────────────────────────────────────────────────
-
 pub struct Choice {
     pub name: String,
     pub icon: &'static str,
     pub on: bool,
     pub act: Act,
-    /// An app's icon in front of it
     pub app: String,
-    /// Colours in front of it
     pub dots: Vec<String>,
 }
 fn choice(name: impl Into<String>, icon: &'static str, on: bool, act: Act) -> Choice {
@@ -99,7 +92,6 @@ pub struct Slide {
     pub from: f64,
     pub to: f64,
     pub step: f64,
-    /// What is shown is this many times the value
     pub scale: f64,
     pub unit: String,
     pub reset: Option<f64>,
@@ -121,21 +113,13 @@ pub enum Kind {
     Slide(Slide),
     Choose(Vec<Choice>),
     Go(Act),
-    /// One of some, with a tick on the one that is used
     One(bool, Act),
-    /// Round buttons: an icon, whether it is the main one, what it does
     Buttons(Vec<(&'static str, bool, Act)>),
-    /// More choices than fit beside the text
     Chips(Vec<Choice>),
-    /// Something to type: its name, what is in it, what stands there when that is nothing
     Text(&'static str, String, String),
-    /// The same over the whole width
     Wide(&'static str, String, String),
-    /// Asks once more before it does it
     Reset,
-    /// Three pictures of the bar
     Styles,
-    /// A shortcut: its id, its keys, whether it was changed, whether it can be
     Keys(String, Vec<String>, bool, bool),
     Plain,
 }
@@ -145,7 +129,6 @@ pub struct Row {
     pub about: String,
     pub on: bool,
     pub kind: Kind,
-    /// Colours to show under it
     pub dots: Vec<String>,
 }
 impl Row {
@@ -168,7 +151,6 @@ impl Row {
 pub struct Group {
     pub title: &'static str,
     pub note: String,
-    /// Cards to press instead of rows
     pub presets: bool,
     pub rows: Vec<Row>,
 }
@@ -179,12 +161,10 @@ fn group(title: &'static str, note: impl Into<String>, rows: impl IntoIterator<I
     Group { title, note: note.into(), presets: false, rows: rows.into_iter().flatten().collect() }
 }
 
-/// The settings, to make rows from
 pub struct Now<'a> {
     pub s: &'a Shell,
     pub p: &'a Prefs,
     pub all: Value,
-    /// Also what is folded away
     pub fine: bool,
 }
 type Name = (&'static str, &'static str);
@@ -209,7 +189,6 @@ impl Now<'_> {
     }
     #[allow(clippy::too_many_arguments)]
     fn slide(&self, n: Name, icon: &'static str, title: &'static str, about: &str, (from, to): (f64, f64), step: f64, unit: &'static str) -> Option<Row> {
-        // a share is shown as one
         let scale = if unit.contains('%') { 100.0 } else { 1.0 };
         let set: Rc<dyn Fn(f64) -> Act> = Rc::new(move |v| act(Do::Tune(n.0, n.1, v)));
         row(icon, title, about, Kind::Slide(Slide { value: self.number(n), from, to, step, scale, unit: unit.into(), reset: None, set }))
@@ -247,7 +226,6 @@ impl Now<'_> {
             "plugins" => self.plugin(),
             "screens" => self.screens(),
             "wallpaper" => self.wallpaper(),
-            // some groups are only for some sources
             "colours" => self.colours().into_iter().filter(|g| !g.rows.is_empty()).collect(),
             _ => vec![],
         }
@@ -435,7 +413,6 @@ impl Now<'_> {
         ]
     }
 
-    /// A choice between numbers
     fn numbers(&self, n: Name, icon: &'static str, title: &'static str, about: &str, unit: &str, all: &[u32]) -> Option<Row> {
         let now = self.number(n) as u32;
         let name = |v: u32| if v == 0 { "None".into() } else { format!("{v}{unit}") };
@@ -445,7 +422,6 @@ impl Now<'_> {
     fn write(&self, n: Name, icon: &'static str, title: &'static str, about: &str, hint: impl Into<String>) -> Option<Row> {
         row(icon, title, about, Kind::Text(self.name(n), self.p.typed(self.name(n)).unwrap_or(self.word(n)).into(), hint.into()))
     }
-    /// What a field is called: its setting. There are only a few of them.
     fn name(&self, n: Name) -> &'static str {
         super::FIELDS.iter().find(|f| f.split_once('.') == Some(n)).copied().unwrap_or_default()
     }
@@ -1138,14 +1114,12 @@ impl Now<'_> {
                 Some(row(icon, about, say, Kind::Keys(id.into(), keys, changed, !fixed)))
             }).collect();
             if !rows.is_empty() {
-                // the groups are always the same few
                 out.push(group(crate::prefs::GROUPS.iter().find(|g| **g == name).copied().unwrap_or("Others"), "", rows));
             }
         }
         out
     }
 
-    /// Everything about one plugin
     fn plugin(&self) -> Vec<Group> {
         let Some(v) = self.p.plugin.as_ref().and_then(|id| self.p.plugin_info(id)) else { return vec![] };
         let word = |k: &str| v[k].as_str().unwrap_or_default().to_string();
@@ -1267,7 +1241,6 @@ impl Now<'_> {
             self.slide(("display", "step"), "keyboard", "Brightness keys step", "", (1.0, 20.0), 1.0, " ").map(percent).map(|r| r.reset(5.0)),
         ]));
 
-        // "1920x1080@60.00Hz", some of them twice
         let mut modes: Vec<(u32, u32, String)> = m["availableModes"].as_array().into_iter().flatten().filter_map(|a| {
             let (size, hz) = a.as_str()?.trim_end_matches("Hz").split_once('@')?;
             let (w, h) = size.split_once('x')?;
@@ -1278,7 +1251,6 @@ impl Now<'_> {
         modes.dedup();
         let (w, h, rate) = (n("width") as u32, n("height") as u32, n("refreshRate"));
         let change = |k: &str, v: Value| act(Do::ChangeMonitor(k.into(), v));
-        // the fastest of each size
         let mut sizes: Vec<&(u32, u32, String)> = vec![];
         for m in &modes {
             if !sizes.iter().any(|s| (s.0, s.1) == (m.0, m.1)) {
@@ -1495,7 +1467,6 @@ impl Now<'_> {
         ]
     }
 }
-/// The setting is one in a hundred already
 fn percent(mut r: Row) -> Row {
     if let Kind::Slide(s) = &mut r.kind {
         s.unit = " %".into();

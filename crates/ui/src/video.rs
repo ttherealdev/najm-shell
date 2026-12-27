@@ -1,5 +1,4 @@
-//! Moving pictures, played by libmpv straight into a texture, on the graphics card where it can.
-//! The library is opened when the first video is wanted; without it (or without a video) this costs nothing.
+// NOTE: libmpv is opened when the first video is wanted; without a video this costs nothing.
 
 use crate::gl::Renderer;
 use crate::images::Fit;
@@ -53,11 +52,10 @@ const ENDED_BADLY: c_int = 4;
 
 macro_rules! library {
     ($($name:ident: fn($($arg:ty),*) $(-> $ret:ty)?;)*) => {
-        /// The few functions of libmpv that are needed
         struct Mpv { $($name: unsafe extern "C" fn($($arg),*) $(-> $ret)?,)* _library: Library }
         impl Mpv {
             fn open() -> Result<Self> {
-                // On NixOS libraries have no common place, so the build says where it is
+                // NOTE: On NixOS libraries have no common place, so the build says where it is.
                 let names = option_env!("NAJM_LIBMPV").into_iter().chain(["libmpv.so.2", "libmpv.so"]);
                 let library = names.filter_map(|n| unsafe { Library::new(n) }.ok()).next().context("libmpv is needed to play videos")?;
                 unsafe {
@@ -93,7 +91,6 @@ extern "C" fn gl_function(_: *mut c_void, name: *const c_char) -> *mut c_void {
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
 extern "C" fn frame_is_due(wake: *mut c_void) {
-    // mpv calls this on a thread of its own, and nothing of mpv may be called back from here
     unsafe { (*(wake as *const Wake))() }
 }
 
@@ -101,14 +98,12 @@ struct Player {
     mpv: Arc<Mpv>,
     handle: Handle,
     context: RenderContext,
-    /// Kept where mpv has its address
     _wake: Box<Wake>,
     file: PathBuf,
     size: (u32, u32),
     fit: Fit,
     texture: Texture,
     fbo: glow::Framebuffer,
-    /// How many frames were drawn; 0 is "nothing to see yet"
     frame: u64,
     bad: bool,
     wanted: Instant,
@@ -133,7 +128,6 @@ impl Player {
             ("load-scripts", "no"),
             ("ytdl", "no"),
             ("profile", "fast"),
-            // a wallpaper is a short local file: no need to read far ahead
             ("cache", "no"),
             ("demuxer-max-bytes", "8MiB"),
             ("demuxer-max-back-bytes", "0"),
@@ -170,7 +164,6 @@ impl Player {
         Ok(Self { mpv, handle, context, _wake: wake, file: file.into(), size, fit, texture, fbo, frame: 0, bad: false, wanted: Instant::now() })
     }
 
-    /// Draw the next frame if it is time for one
     fn follow(&mut self, r: &Renderer) -> bool {
         unsafe {
             loop {
@@ -186,7 +179,6 @@ impl Player {
                 return false;
             }
             let mut to = Fbo { fbo: self.fbo.0.get() as c_int, w: self.size.0 as c_int, h: self.size.1 as c_int, format: glow::RGBA8 as c_int };
-            // our textures have their first row at the top
             let (mut flip, mut wait) = (0 as c_int, 0 as c_int);
             let mut params = [
                 Param { kind: GL_FBO, data: (&raw mut to).cast() },
@@ -217,7 +209,6 @@ impl Player {
     }
 }
 
-/// Every video that is on some screen
 pub struct Videos {
     library: Option<Option<Arc<Mpv>>>,
     all: Vec<Player>,
@@ -226,18 +217,15 @@ pub struct Videos {
     paused: bool,
 }
 
-/// A video nobody shows goes on this long, in case it comes back
 const KEEP: Duration = Duration::from_millis(1500);
 
 impl Videos {
-    /// `wake` is called on another thread when a frame is due; [`Videos::follow`] draws it
     pub fn new(wl_display: *mut c_void, wake: impl Fn() + Send + Sync + 'static) -> Self {
         Self { library: None, all: vec![], wl_display, wake: Arc::new(wake), paused: false }
     }
     fn find(&self, file: &Path, size: (u32, u32), fit: Fit) -> Option<usize> {
         self.all.iter().position(|p| p.file == file && p.size == size && p.fit == fit)
     }
-    /// The frame to show now and its number. The first time this starts the video, and there is none yet.
     pub fn get(&mut self, r: &Renderer, file: &Path, size: (u32, u32), fit: Fit) -> Option<(Texture, u64)> {
         let i = match self.find(file, size, fit) {
             Some(i) => i,
@@ -252,13 +240,10 @@ impl Videos {
         p.wanted = Instant::now();
         (p.frame > 0).then_some((p.texture, p.frame))
     }
-    /// It can't be played
     pub fn is_bad(&self, file: &Path) -> bool {
         matches!(self.library, Some(None)) || self.all.iter().any(|p| p.file == file && p.bad)
     }
-    /// Draw what is due. True if there is something new to show.
     pub fn follow(&mut self, r: &Renderer) -> bool {
-        // every one of them, not only the first with news
         self.all.iter_mut().fold(false, |any, p| p.follow(r) | any)
     }
     pub fn pause(&mut self, yes: bool) {
@@ -270,7 +255,6 @@ impl Videos {
     pub fn is_empty(&self) -> bool {
         self.all.is_empty()
     }
-    /// Stop those that `used` doesn't know and nobody has asked for in a while
     pub fn tidy(&mut self, r: &Renderer, used: impl Fn(&Path, (u32, u32), Fit) -> bool) {
         let mut i = 0;
         while i < self.all.len() {
@@ -284,7 +268,6 @@ impl Videos {
     }
 }
 
-/// What this can play, by its name
 pub fn is_video(p: &Path) -> bool {
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
     ["mp4", "webm", "mkv", "mov", "avi", "m4v"].contains(&ext.as_str())

@@ -1,5 +1,3 @@
-//! What the launcher finds for what is typed. No state and no side effects: words in, a list out.
-
 use super::calc;
 use crate::act::Act;
 use crate::clip;
@@ -13,10 +11,8 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// What is shown in front of a result
 #[derive(Clone, Debug, PartialEq)]
 pub enum Face {
-    /// An app's own icon, by name
     App(String),
     Icon(&'static str),
     Emoji(String),
@@ -26,10 +22,8 @@ pub enum Run {
     App(Arc<App>),
     Act(Act),
     Terminal,
-    /// Type this instead
     Query(&'static str),
     Copy(String),
-    /// The sign, and how it looks with the chosen skin
     Emoji(String, String),
     File(PathBuf),
 }
@@ -39,9 +33,7 @@ pub struct Item {
     pub name: String,
     pub subtitle: String,
     pub face: Face,
-    /// It asks once more
     pub confirm: bool,
-    /// The launcher stays open after it
     pub keep: bool,
     pub run: Run,
 }
@@ -56,7 +48,6 @@ pub enum Mode {
     Files,
     Walls,
     Schemes,
-    /// The clipboard has a drawer of its own
     Clips,
 }
 impl Mode {
@@ -78,7 +69,6 @@ impl Mode {
             Self::Apps
         }
     }
-    /// A list of rows, not a grid of tiles
     pub fn rows(self) -> bool {
         self != Self::Apps
     }
@@ -87,7 +77,6 @@ impl Mode {
 pub struct Category {
     pub name: &'static str,
     pub icon: &'static str,
-    /// The desktop files' names for it; none means all
     has: &'static [&'static str],
 }
 const fn category(name: &'static str, icon: &'static str, has: &'static [&'static str]) -> Category {
@@ -105,18 +94,15 @@ pub const CATEGORIES: [Category; 9] = [
     category("Utilities", "handyman", &["Utility", "Archiving", "FileManager"]),
 ];
 
-/// ">wall moon" is "wall" and "moon"
 pub fn command(query: &str) -> (String, &str) {
     let q = query.strip_prefix('>').unwrap_or(query).trim_start();
     let (word, rest) = q.split_once(char::is_whitespace).unwrap_or((q, ""));
     (word.to_lowercase(), rest.trim())
 }
-/// The words that are looked for
 pub fn search(query: &str) -> String {
     query.strip_prefix('>').unwrap_or(query).trim().to_lowercase()
 }
 
-/// How well a text fits: its start is best, then the start of a word, then anywhere, then just the letters in order
 fn score(q: &str, text: &str) -> u32 {
     let t = text.to_lowercase();
     if t.is_empty() || q.is_empty() {
@@ -135,7 +121,6 @@ fn score(q: &str, text: &str) -> u32 {
         left.peek().is_none() as u32
     }
 }
-/// Best first; equals keep their order
 pub fn rank<T>(q: &str, all: impl Iterator<Item = T>, fields: impl Fn(&T, &mut dyn FnMut(&str))) -> Vec<T> {
     if q.is_empty() {
         return all.collect();
@@ -155,7 +140,6 @@ pub fn apps(q: &str, all: &[Arc<App>], recent: &[String], category: usize) -> Ve
     let has = CATEGORIES[category.min(CATEGORIES.len() - 1)].has;
     let pool = || all.iter().filter(|a| has.is_empty() || a.categories.iter().any(|c| has.contains(&c.as_str())));
     let found: Vec<&Arc<App>> = if q.is_empty() {
-        // What is used comes first
         let known = |a: &Arc<App>| recent.iter().position(|r| *r == a.id);
         let mut first: Vec<_> = pool().filter_map(|a| Some((known(a)?, a))).collect();
         first.sort_by_key(|f| f.0);
@@ -181,7 +165,6 @@ fn from_app(a: &Arc<App>) -> Item {
     }
 }
 
-/// What can be done from here
 pub fn commands(q: &str, s: &Config, night: &str, extra: &[Item]) -> Vec<Item> {
     let item = |id: &str, name: &str, subtitle: &str, icon, run| Item {
         id: id.into(),
@@ -237,7 +220,6 @@ pub fn commands(q: &str, s: &Config, night: &str, extra: &[Item]) -> Vec<Item> {
     })
 }
 
-/// Where the colours come from: the wallpaper, or a ready-made scheme and one of its accents
 pub fn schemes(query: &str, s: &Config, presets: &[Preset]) -> Vec<Item> {
     let (c, words) = (&s.colors, command(query).1.to_lowercase());
     let set = |pairs: &[(&str, &str)]| {
@@ -258,7 +240,6 @@ pub fn schemes(query: &str, s: &Config, presets: &[Preset]) -> Vec<Item> {
         ("vivid", "Wallpaper · vivid", "The most colourful part of the picture everywhere"),
         ("dominant", "Wallpaper · dominant", "What covers the most of the picture"),
     ];
-    // What is shown, and what it is found by
     let mut all: Vec<(Item, String)> = vec![];
     for (k, name, about) in strategies {
         let used = c.preset.is_empty() && c.strategy == k;
@@ -269,7 +250,6 @@ pub fn schemes(query: &str, s: &Config, presets: &[Preset]) -> Vec<Item> {
         let about = format!("{} · {} accents", if p.dark { "Dark" } else { "Light" }, p.accents.len());
         let run = set(&[("preset", &p.key), ("accent", "")]);
         all.push((item(format!("preset-{}", p.key), p.name.clone(), about, c.preset == p.key, "palette", run), format!("{} {}", p.name, p.key)));
-        // Its accents only when somebody looks for something: there are many
         for a in p.accents.iter().filter(|_| !words.is_empty()) {
             let used = c.preset == p.key && c.accent == a.name;
             let run = set(&[("preset", &p.key), ("accent", &a.name)]);
@@ -277,7 +257,6 @@ pub fn schemes(query: &str, s: &Config, presets: &[Preset]) -> Vec<Item> {
             all.push((item(format!("preset-{}-{}", p.key, a.name), name, a.color.clone(), used, "circle", run), format!("{} {} {}", p.name, p.key, a.name)));
         }
     }
-    // every word has to fit
     let sum = |text: &str| words.split_whitespace().map(|w| Some(score(w, text)).filter(|s| *s > 0)).sum::<Option<u32>>();
     let mut hits: Vec<(u32, Item)> = all.into_iter().filter_map(|(i, text)| Some((sum(&text)?, i))).collect();
     hits.sort_by_key(|h| std::cmp::Reverse(h.0));

@@ -1,11 +1,8 @@
-//! The weather, from the CLI (it asks Open-Meteo and keeps the answer for a quarter of an hour)
-
 use super::{News, cli, screen::minutes};
 use crate::act::Act;
 use serde::{Deserialize, Deserializer};
 use std::sync::Arc;
 
-/// Open-Meteo says `null` for what it doesn't know
 fn known<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(d: D) -> Result<T, D::Error> {
     Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
@@ -21,9 +18,7 @@ macro_rules! forecast {
 forecast! {
     Weather {
         error: String, place: String, units: String, speed: String, local_time: String,
-        /// Seconds since 1970
         updated: i64,
-        /// Why this is an old forecast, if it is
         stale: String,
         now: Option<Now>, hours: Vec<Hour>, days: Vec<Day>,
     }
@@ -36,21 +31,18 @@ forecast! {
 }
 
 impl Weather {
-    /// The weather now, if this is a forecast and not an excuse
     pub fn now(&self) -> Option<&Now> {
         self.now.as_ref().filter(|_| self.error.is_empty() && !self.days.is_empty())
     }
     pub fn day(&self, date: &str) -> Option<&Day> {
         self.days.iter().find(|d| d.date == date)
     }
-    /// Today's sunset and sunrise, in minutes
     pub fn sun(&self) -> Option<(i32, i32)> {
         let d = self.days.first()?;
         Some((minutes(&d.sunset)?, minutes(&d.sunrise)?))
     }
 }
 
-/// Icons come by name from outside; only names the app knows can be drawn
 pub fn icon(name: &str) -> &'static str {
     const KNOWN: [&str; 9] =
         ["sunny", "clear_night", "partly_cloudy_day", "partly_cloudy_night", "foggy", "rainy", "ac_unit", "weather_snowy", "thunderstorm"];

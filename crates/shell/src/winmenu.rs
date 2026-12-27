@@ -1,5 +1,3 @@
-//! What can be done with the window in front, and where the hidden ones are: `modules/WindowMenu.qml`
-
 use crate::act::Act;
 use crate::app::Look;
 use crate::bar::Island;
@@ -23,7 +21,6 @@ pub struct WinMenu {
 pub enum Do {
     Toggle,
     Close,
-    /// The window in front, as it is now
     Now(Option<Win>),
     Float,
     Maximise,
@@ -31,7 +28,6 @@ pub enum Do {
     Pin,
     Centre,
     Hide,
-    /// To a workspace, and go there too
     Move(i32, bool),
     Quit,
     Kill,
@@ -39,7 +35,6 @@ pub enum Do {
 }
 
 impl WinMenu {
-    /// True if the window has to be asked about
     pub fn act(&mut self, d: Do, hidden: usize, workspace: i32) -> bool {
         let address = self.win.as_ref().map(|w| w.address.clone());
         let tell = |lua: &str, old: &str| {

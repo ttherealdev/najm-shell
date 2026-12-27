@@ -1,5 +1,3 @@
-//! The words of a song, from lrclib.net: a free library anyone can add to
-
 use super::News;
 use crate::act::Act;
 use crate::player::Do;
@@ -8,7 +6,6 @@ use std::process::{Command, Stdio};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
-    /// When it is sung, in seconds; nothing if nobody has written that down
     pub at: Option<f64>,
     pub text: String,
 }
@@ -17,7 +14,6 @@ pub enum Lyrics {
     #[default]
     Nothing,
     Loading,
-    /// They couldn't be asked for
     Unreachable,
     Unknown,
     Instrumental,
@@ -30,7 +26,6 @@ impl Lyrics {
             _ => None,
         }
     }
-    /// The line that is sung at this second
     pub fn index(&self, now: f64) -> Option<usize> {
         self.timed()?.partition_point(|l| l.at.is_some_and(|at| at <= now)).checked_sub(1)
     }
@@ -45,9 +40,7 @@ struct Hit {
     synced_lyrics: Option<String>,
 }
 
-/// Titles come with "(Official Video)" and the like, and browsers put the artist in front of them
 fn clean(title: &str, artist: &str, browser: bool) -> (String, String) {
-    // What says nothing about the song. "(live)" does: it is another recording.
     const NOISE: [&str; 15] =
         ["official", "video", "audio", "lyric", "visualiser", "visualizer", "mv", "m/v", "hd", "hq", "4k", "remaster", "explicit", "clip", "color coded"];
     let mut t = String::new();
@@ -65,7 +58,6 @@ fn clean(title: &str, artist: &str, browser: bool) -> (String, String) {
     t.push_str(rest);
     let cut = |s: &str, at: &[&str]| {
         let low = s.to_lowercase();
-        // where it has as many bytes as its small letters, the places are the same
         let end = (low.len() == s.len()).then(|| at.iter().filter_map(|a| low.find(a)).min()).flatten().unwrap_or(s.len());
         s[..end].trim().to_string()
     };
@@ -92,7 +84,6 @@ fn parse(text: &str) -> Vec<Line> {
     out
 }
 
-/// The recording that is as long as this one; timed words before plain ones
 fn pick(all: &[Hit], length: f64) -> Option<Lyrics> {
     let some = |s: &Option<String>| s.as_ref().is_some_and(|s| !s.trim().is_empty());
     let usable: Vec<&Hit> = all.iter().filter(|h| some(&h.synced_lyrics) || some(&h.plain_lyrics) || h.instrumental == Some(true)).collect();
@@ -126,7 +117,6 @@ fn search(words: &[(&str, &str)]) -> Option<Vec<Hit>> {
     serde_json::from_slice(&out.stdout).ok()
 }
 
-/// `key` comes back with the answer: by then another song may be on
 pub fn find(key: String, title: String, artist: String, browser: bool, length: f64, news: News) {
     std::thread::spawn(move || {
         let (t, a) = clean(&title, &artist, browser);

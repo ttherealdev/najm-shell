@@ -1,5 +1,3 @@
-//! The settings window
-
 mod pages;
 mod view;
 
@@ -14,33 +12,24 @@ use serde_json::{Map, Value, json};
 
 #[derive(Clone, Debug)]
 pub enum Do {
-    /// On this page (or tab), or where it was
     Open(String),
     Close,
     Toggle,
     Tab(usize),
     Page(&'static str),
     Back,
-    /// Look for something among all settings
     Search(String),
     At(usize),
-    /// The search goes away
     Stop,
-    /// To this row of this page
     Jump(&'static str, String),
-    /// It is in view
     There,
     Fine,
     Set(&'static str, &'static str, Value),
-    /// The same, many times a second: written down when the hand rests
     Tune(&'static str, &'static str, f64),
     Preset(&'static str),
     Unmanage,
-    /// How Hyprland looks by itself
     Own(Map<String, Value>),
-    /// Typed into one of the fields
     Type(&'static str, String),
-    /// The time zone, and all there are
     Zones(String, Vec<String>),
     Zone(String),
     Run(&'static [&'static str]),
@@ -50,31 +39,22 @@ pub enum Do {
     OpenFile,
     Reset,
     Disarm(u32),
-    /// Something a page wanted to know
     Fact(&'static str, std::sync::Arc<Value>),
     Fetch(&'static str),
-    /// This app gets najm's colours, or no longer
     Themed(String, bool),
     ApplyTheme,
     UseApp(String, String),
     Cli(Vec<String>, &'static str),
-    /// Run it, then fetch that
     Program(Vec<String>, &'static str),
-    /// What went wrong with it, if anything
     Trouble(String),
-    /// Ask for this network's password, or no longer
     Joining(String),
     Enter,
-    /// More about this Bluetooth device
     Device(String),
-    /// For new Bluetooth devices
     Look,
-    /// A new shortcut for this one, in this place among its keys
     Record(String, usize),
     Recorded(Vec<String>),
     StopRecording(u32),
     Keys(String, Vec<String>),
-    /// Everything about this plugin
     Plugin(String),
     Filter(&'static str),
     Install(String),
@@ -88,31 +68,23 @@ pub enum Do {
     KeepData,
     Uninstall(String),
     Copy(String),
-    /// Look at this screen
     Monitor(String),
-    /// Something of it: its mode, position, scale, transform or vrr
     ChangeMonitor(String, Value),
     KeepMonitor,
     RevertMonitor,
     MonitorTick(u32),
-    /// Look for monitors that listen
     Probe,
     Folders(Vec<String>),
-    /// Where the colours come from: wall, custom or preset
     Source(&'static str),
     UseScheme(usize),
-    /// The cursor's size stood still
     CursorSoon(u32),
 }
 pub const GROUPS: [&str; 9] = ["Shell", "Apps", "Windows", "Focus & move", "Workspaces", "Capture", "Media", "Fn keys", "System"];
-/// The user's own colours for the lights
 pub const COLOURS: [&str; 8] = ["rgb.custom0", "rgb.custom1", "rgb.custom2", "rgb.custom3", "rgb.custom4", "rgb.custom5", "rgb.custom6", "rgb.custom7"];
-/// What can be typed: settings, and what is looked for on a page
 pub const FIELDS: [&str; 12] = ["colors.source", "colors.nightFrom", "colors.nightTo", "shot.dir", "record.dir", "lock.greeting", "night.from", "night.to", "weather.city", "emoji.klipyKey", "emoji.giphyKey", "rgb.address"];
 pub enum Effect {
     Set(&'static str, Map<String, Value>),
     Tune(&'static str, Map<String, Value>),
-    /// Tell Hyprland about a screen
     Monitor(String),
     KeepMonitor(String, Value),
     Probe,
@@ -129,14 +101,10 @@ pub enum Effect {
     In(u64, Do),
     Reset,
     Fetch(&'static str),
-    /// Have the CLI do this, then fetch that
     Cli(Vec<String>, &'static str),
     UseApp(String, String),
-    /// This, told a secret; then fetch that, about this
     Program(Vec<String>, Option<String>, &'static str, String),
-    /// The shortcuts sleep while a new one is pressed
     Listen(bool),
-    /// `najm plugin` with these, about that
     Plugin(Vec<String>, String),
     PluginSet(String, String, Value),
 }
@@ -144,13 +112,10 @@ pub enum Effect {
 pub struct Prefs {
     pub open: bool,
     page: &'static str,
-    /// The list of a tab's pages, instead of one of them
     hub: bool,
-    /// New with every page, and which way it comes in
     turn: u32,
     from: (f32, f32),
     searching: bool,
-    /// Kept while the search goes away
     query: String,
     current: usize,
     seek: Option<String>,
@@ -171,13 +136,11 @@ pub struct Prefs {
     records: u32,
     plugin: Option<String>,
     filter: &'static str,
-    /// What is being done to a plugin, and what came of it
     busy: std::collections::HashSet<String>,
     notes: std::collections::HashMap<String, Result<String, String>>,
     sure: bool,
     keep_data: bool,
     monitor: String,
-    /// A screen that was changed: how it was, how it is now, and the seconds left to say yes
     pending: Option<(String, Value, Value, u32)>,
     ticks: u32,
 }
@@ -237,16 +200,13 @@ fn in_tab(tab: &str, s: &Config) -> Vec<&'static Page> {
     PAGES.iter().filter(|p| p.tab == tab && there(p, s)).collect()
 }
 
-/// Something the search found
 struct Hit {
     page: &'static Page,
     title: String,
     about: String,
     icon: &'static str,
-    /// The page itself, not something on it
     whole: bool,
 }
-/// How well a text fits: its beginning, the beginning of a word, somewhere, or only its letters in a row
 fn score(text: &str, q: &str, loose: bool) -> u32 {
     let t = text.to_lowercase();
     if q.is_empty() || t.is_empty() {
@@ -278,20 +238,17 @@ impl Prefs {
     fn now<'a>(&'a self, s: &'a Shell) -> Now<'a> {
         Now { s, p: self, all: serde_json::to_value(&*s.settings).unwrap_or(Value::Null), fine: self.fine }
     }
-    /// What is in a field, if it is more than what is set
     fn typed(&self, field: &str) -> Option<&str> {
         self.typed.get(field).map(String::as_str)
     }
     fn monitors(&self) -> Vec<&Value> {
         self.facts.get("monitors").and_then(|f| f.as_array()).into_iter().flatten().collect()
     }
-    /// The one that is looked at: the chosen one, or else the one in use
     fn monitor(&self, focused: &str) -> Option<&Value> {
         let all = self.monitors();
         let named = |n: &str| all.iter().find(|m| m["name"] == n).copied();
         named(&self.monitor).or_else(|| named(focused)).or_else(|| all.iter().find(|m| m["focused"] == true).copied()).or(all.first().copied())
     }
-    /// The colours as they are, to be used on any wallpaper
     fn scheme(&self, name: &str, s: &Config) -> Value {
         let f = self.facts.get("scheme").map_or(Value::Null, |f| (**f).clone());
         let mut all = Value::Object(crate::wallpaper::colours::snapshot(&s.colors));
@@ -306,7 +263,6 @@ impl Prefs {
         all["swatch"] = json!([c["primary"], c["secondaryContainer"], c["tertiary"], c["surfaceContainerHigh"]]);
         all
     }
-    /// Networks are only looked for while somebody looks at them
     pub fn sees_networks(&self) -> bool {
         self.open && self.page == "connections"
     }
@@ -316,7 +272,6 @@ impl Prefs {
     fn plugin_info(&self, id: &str) -> Option<&Value> {
         self.plugins().iter().find(|p| p["id"] == id)
     }
-    /// `najm plugin` with these; `about` is busy until it is done
     fn manage(&mut self, about: &str, args: &[&str], out: &mut Vec<Effect>) {
         if self.busy.insert(about.into()) {
             self.notes.remove(about);
@@ -360,7 +315,6 @@ impl Prefs {
         if q.is_empty() {
             return vec![];
         }
-        // what is folded away can be found too
         let now = Now { fine: true, ..self.now(s) };
         let mut groups: Vec<(u32, Vec<Hit>)> = vec![];
         for p in PAGES.iter().filter(|p| there(p, &s.settings)) {
@@ -382,7 +336,6 @@ impl Prefs {
         groups.sort_by_key(|g| std::cmp::Reverse(g.0));
         groups.into_iter().flat_map(|g| g.1).take(40).collect()
     }
-    /// A change; the first one to how windows look takes the whole look over from Hyprland's config
     fn change(&self, section: &'static str, key: &str, v: Value, s: &Config) -> Map<String, Value> {
         let shells = ["shellBlur", "shellXray", "shellIgnoreAlpha", "cursor", "cursorSize"].contains(&key);
         let mut all = if section == "look" && !shells && !s.look.managed { self.own.clone() } else { Map::new() };
@@ -393,7 +346,6 @@ impl Prefs {
         all
     }
 
-    /// What the lights would show has changed: look again when the hand rests
     fn relight(&self, section: &str, out: &mut Vec<Effect>) {
         if section == "rgb" {
             out.push(Effect::In(400, Do::Fetch("rgb")));
@@ -458,7 +410,6 @@ impl Prefs {
                 let Some(p) = find(page) else { return out };
                 self.show(p, (0.0, 26.0), &mut out);
                 if p.title != title {
-                    // it may be one of those that are folded away
                     self.fine |= page == "glass";
                     (self.seek, self.glow) = (Some(title.clone()), Some(title));
                 }
@@ -467,7 +418,6 @@ impl Prefs {
             Do::There => self.seek = None,
             Do::Fine => self.fine = !self.fine,
             Do::Set("look", "shellBlur", v) => {
-                // frost needs something to see through, and the blur itself
                 if v == true && s.frame.opacity > 0.97 {
                     out.push(Effect::Set("frame", Map::from_iter([("opacity".into(), json!(0.82))])));
                 }
@@ -489,7 +439,6 @@ impl Prefs {
                     self.arms += 1;
                     out.push(Effect::In(600, Do::CursorSoon(self.arms)));
                 }
-                // a whole number stays one: some settings are nothing else
                 let v = if v.fract() == 0.0 { json!(v as i64) } else { json!(v) };
                 out.push(Effect::Tune(section, self.change(section, key, v, s)));
                 self.relight(section, &mut out);
@@ -502,7 +451,6 @@ impl Prefs {
             }
             Do::Own(all) => self.own = all,
             Do::Type(field, text) if field.starts_with("rgb.custom") => {
-                // a colour once it is one: "88c0d0" or "#88c0d0"
                 let hex = format!("#{}", text.trim().trim_start_matches('#').to_lowercase());
                 let (mut all, i) = (s.rgb.custom.clone(), field.trim_start_matches("rgb.custom").parse::<usize>().unwrap_or(0));
                 if let Some(c) = all.get_mut(i).filter(|_| hex.len() == 7 && hex[1..].bytes().all(|b| b.is_ascii_hexdigit())) {
@@ -520,7 +468,6 @@ impl Prefs {
                 self.typed.insert("colors.source", text);
             }
             Do::Type(field, text) => {
-                // only what makes sense is kept; the rest stays in the field
                 let fine = !(field.starts_with("night.") || field.starts_with("colors.night")) || crate::services::screen::minutes(text.trim()).is_some();
                 if let Some((section, key)) = field.split_once('.').filter(|f| f.0 != "find" && fine) {
                     out.push(Effect::Tune(section, Map::from_iter([(key.to_string(), text.trim().into())])));
@@ -531,7 +478,6 @@ impl Prefs {
             Do::Zone(z) => out.push(Effect::Zone(z)),
             Do::Run(c) => out.push(Effect::Run(c.iter().map(|s| s.to_string()).collect())),
             Do::Shoot(d) => {
-                // it would be in the picture
                 self.open = false;
                 out.push(Effect::Shoot(d));
             }
@@ -572,7 +518,6 @@ impl Prefs {
                 out.push(Effect::Cli(how, "theme"));
             }
             Do::UseApp(role, id) => {
-                // Shown at once: the system takes a second to agree
                 if let Some(f) = self.facts.get_mut("apps") {
                     for r in std::sync::Arc::make_mut(f)["roles"].as_array_mut().into_iter().flatten().filter(|r| r["key"] == role.as_str()) {
                         r["current"] = id.as_str().into();
@@ -602,7 +547,6 @@ impl Prefs {
             }
             Do::Enter => {
                 if let (Some(word), false) = (self.typed.get("find.wifi"), self.joining.is_empty()) {
-                    // asked for on its input: what stands in a command everybody on this computer can read
                     let c = ["nmcli", "--ask", "device", "wifi", "connect", &self.joining];
                     out.push(Effect::Program(c.iter().map(|s| s.to_string()).collect(), Some(word.clone()), "", String::new()));
                     self.trouble = "Connecting…".into();
@@ -627,11 +571,11 @@ impl Prefs {
             Do::Record(id, slot) => {
                 (self.recording, self.records) = (Some((id, slot)), self.records + 1);
                 out.push(Effect::Listen(true));
-                // nobody wants to be without shortcuts because of a forgotten window
+                // NOTE: Shortcuts come back by themselves, in case the window is forgotten while it
+                // records.
                 out.push(Effect::In(15_000, Do::StopRecording(self.records)));
             }
             Do::StopRecording(n) => {
-                // also when the page was left meanwhile
                 if n == self.records {
                     self.recording = None;
                     out.push(Effect::Listen(false));
@@ -651,7 +595,6 @@ impl Prefs {
                 return [out, self.act(Do::Keys(id, keys), s)].into_iter().flatten().collect();
             }
             Do::Keys(id, keys) => {
-                // shown at once, then as Hyprland has it
                 if let Some(f) = self.facts.get_mut("binds") {
                     for b in std::sync::Arc::make_mut(f)["binds"].as_array_mut().into_iter().flatten().filter(|b| b["id"] == id.as_str()) {
                         (b["keys"], b["changed"]) = (json!(keys), json!(true));
@@ -692,7 +635,6 @@ impl Prefs {
             Do::PluginDone(about, answer) => {
                 self.busy.remove(&about);
                 if let Ok(said) = &answer {
-                    // an install says who it was: go there
                     let id = serde_json::from_str::<Value>(said).ok().and_then(|v| Some(v["id"].as_str()?.to_string()));
                     if let Some(id) = id.filter(|_| is_link(&about)) {
                         self.typed.remove("find.plugins");
@@ -718,7 +660,7 @@ impl Prefs {
             Do::ChangeMonitor(key, v) => {
                 let Some(m) = self.monitor("").cloned() else { return out };
                 let (name, now) = (m["name"].as_str().unwrap_or_default().to_string(), setup(&m));
-                // a second change before the first was kept still goes back to the beginning
+                // NOTE: A second change before the first was kept still goes back to the beginning.
                 let old = self.pending.take().filter(|p| p.0 == name).map_or(now.clone(), |p| p.1);
                 let mut new = now;
                 new[&key] = v;
@@ -786,8 +728,6 @@ impl Prefs {
             Sym::f if k.ctrl => Do::Search(String::new()),
             Sym::Up => tab(-1),
             Sym::Down => tab(1),
-            // whatever else is typed is looked for
-            // also before the field is there to take the next letter itself
             _ if !self.joining.is_empty() => return None,
             _ if !k.ctrl && !k.alt => {
                 let t = k.text.as_deref().filter(|t| !t.is_empty() && t.chars().all(char::is_alphanumeric))?;
@@ -796,7 +736,6 @@ impl Prefs {
             _ => return None,
         })
     }
-    /// The search has these keys, not its text field
     pub fn first(&self, k: &Key, s: &Shell) -> Option<Do> {
         if self.recording.is_some() {
             return Some(match k.sym {
@@ -822,7 +761,6 @@ impl Prefs {
     }
 }
 
-/// How a screen is set up now, as `monitors.json` has it
 fn setup(m: &Value) -> Value {
     let n = |k: &str| m[k].as_f64().unwrap_or(0.0);
     json!({
@@ -840,13 +778,11 @@ fn monitor_lua(output: &str, s: &Value) -> String {
     format!("hl.monitor({{ output = \"{output}\", mode = \"{}\", position = \"{}\", scale = {:.4}, transform = {}, vrr = {} }})", word("mode"), word("position"), n("scale").max(0.25), n("transform"), n("vrr"))
 }
 
-/// "SUPER", "SHIFT", "S" as Hyprland spells it; nothing for a key that only goes with others
 fn combo(k: &Key) -> Option<Vec<String>> {
     let name = k.sym.name()?.trim_start_matches("XK_");
     if ["Shift", "Control", "Alt", "Super", "Meta", "ISO_Level", "Caps", "Num_Lock", "Hyper"].iter().any(|m| name.starts_with(m)) {
         return None;
     }
-    // with Shift held a key says another name than the one it is bound by
     let plain = match name {
         "exclam" => "1", "at" => "2", "numbersign" => "3", "dollar" => "4", "percent" => "5", "asciicircum" => "6", "ampersand" => "7", "asterisk" => "8", "parenleft" => "9", "parenright" => "0",
         "underscore" | "minus" => "Minus", "plus" | "equal" => "Equal", "less" | "comma" => "Comma", "greater" | "period" => "Period", "question" | "slash" => "Slash", "bar" | "backslash" => "Backslash",
@@ -858,7 +794,6 @@ fn combo(k: &Key) -> Option<Vec<String>> {
     let mods = [(k.logo, "SUPER"), (k.ctrl, "CTRL"), (k.shift, "SHIFT"), (k.alt, "ALT")];
     Some(mods.iter().filter(|m| m.0).map(|m| m.1.to_string()).chain([key]).collect())
 }
-/// The same keys, in whatever order they are written
 fn same_keys(a: &str, b: &str) -> bool {
     let sorted = |k: &str| {
         let mut all: Vec<String> = k.split('+').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect();
@@ -871,7 +806,6 @@ fn is_link(t: &str) -> bool {
     ["https://", "http://", "ssh://", "git@", "/", "~/"].iter().any(|p| t.trim().starts_with(p) && t.trim().len() > p.len())
 }
 
-/// Settings and what Hyprland calls them
 pub const OPTIONS: [(&str, &str); 21] = [
     ("rounding", "decoration:rounding"),
     ("roundingPower", "decoration:rounding_power"),
@@ -895,7 +829,6 @@ pub const OPTIONS: [(&str, &str); 21] = [
     ("gapsOut", "general:gaps_out"),
     ("border", "general:border_size"),
 ];
-/// What Hyprland answered for one of them, as the setting has it
 pub fn own(key: &str, answer: &Value) -> Option<Value> {
     let first = |v: &Value| v.as_str()?.split_whitespace().next()?.parse::<f64>().ok();
     let v = ["int", "float", "bool"].iter().find_map(|k| answer[*k].as_f64().or(answer[*k].as_bool().map(|b| b as u8 as f64)));
@@ -1012,7 +945,6 @@ mod tests {
         s.look.managed = true;
         let out = p.act(Do::Tune("look", "border", 2.5), &s);
         assert!(matches!(&out[..], [Effect::Tune("look", m)] if m.len() == 2));
-        // the shell's own glass has nothing to do with it
         assert_eq!(p.change("look", "shellXray", json!(true), &Config::default()).len(), 1);
     }
 

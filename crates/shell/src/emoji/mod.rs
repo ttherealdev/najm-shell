@@ -1,5 +1,3 @@
-//! The emoji picker, and GIFs beside it
-
 mod view;
 
 pub use view::view;
@@ -27,15 +25,11 @@ pub enum Do {
     Tab(Tab),
     Query(String),
     Skin(u32),
-    /// How many fit beside each other
     Columns(usize),
-    /// Across and down
     Move(i32, i32),
     Current(usize),
-    /// Copy this one, and stay open if that is wanted
     Pick(usize, bool),
     PickCurrent(bool),
-    /// These very signs: another skin tone
     PickSign(String),
     ToSection(&'static str),
 
@@ -44,17 +38,14 @@ pub enum Do {
     Thumb(String, PathBuf),
     MoreGifs,
     Gif(usize),
-    /// To the one beside, above…
     GifMove(i32, i32),
     PickGif(bool),
     Menu(Option<usize>),
     MenuMove(i32),
     MenuAt(usize),
-    /// Do the one that is chosen in the menu, or this one
     Act(Option<usize>, bool),
     Made(&'static str, Result<String, String>),
     Done(u32, bool),
-    /// Settings, or a page on the web
     Link(&'static str),
 }
 pub enum Effect {
@@ -92,7 +83,6 @@ pub const SECTIONS: [Section; 10] = [
     section("flags", "Flags", "flag", Some(9)),
 ];
 
-/// What a GIF can be taken as
 pub struct Way {
     pub key: &'static str,
     pub name: &'static str,
@@ -116,7 +106,6 @@ pub fn usual_way(s: &Settings) -> usize {
     WAYS.iter().position(|w| w.key == s.gif_copy).unwrap_or(0)
 }
 
-/// A line in the list: the name of a section, or emoji beside each other
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
     Head(String, &'static str),
@@ -130,7 +119,6 @@ impl Row {
     }
 }
 
-/// Where a GIF lies: x, y, width, height and its column
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place {
     pub x: f32,
@@ -139,14 +127,12 @@ pub struct Place {
     pub h: f32,
     col: usize,
 }
-/// Columns that are filled where they are shortest
 pub fn places(all: &[Gif], width: f32) -> (Vec<Place>, f32) {
     const GAP: f32 = 8.0;
     let n = ((width / 210.0).round() as usize).max(2);
     let w = (width - GAP * (n as f32 - 1.0)) / n as f32;
     let mut down = vec![0.0f32; n];
     let one = |g: &Gif| {
-        // the first of those that are about as short
         let col = (1..n).fold(0, |c, i| if down[i] < down[c] - 0.5 { i } else { c });
         let h = (w * g.h / g.w.max(1.0)).min(w * 1.6).max(60.0);
         let p = Place { x: col as f32 * (w + GAP), y: down[col], w, h, col };
@@ -164,12 +150,10 @@ pub struct Picker {
     query: String,
     emojis: Option<Arc<Emojis>>,
     recent: Vec<String>,
-    /// Those that are shown, as numbers in the whole list
     shown: Vec<usize>,
     rows: Vec<Row>,
     columns: usize,
     current: usize,
-    /// Go there: a section, counted so that the same one can be asked for again
     jump: (u32, &'static str),
     turn: u32,
 
@@ -182,7 +166,6 @@ pub struct Picker {
     error: String,
     menu: Option<usize>,
     menu_at: usize,
-    /// The one that is being made, and the one that just was
     busy: Option<(String, bool)>,
     done: Option<String>,
     dones: u32,
@@ -202,7 +185,6 @@ impl Picker {
         self.lay_out();
     }
     pub fn used_lately(&mut self, r: Vec<String>) {
-        // while it is open nothing moves away under the hand
         if !self.open && self.recent != r {
             self.recent = r;
             self.lay_out();
@@ -253,7 +235,6 @@ impl Picker {
         }
     }
 
-    /// Look for GIFs, but only when somebody can see them
     fn search(&mut self, s: &Settings, fresh: bool, out: &mut Vec<Effect>) {
         if gifs::key(s).is_empty() {
             self.gifs.clear();
@@ -272,7 +253,6 @@ impl Picker {
         }
         out.push(Effect::Search(self.query.trim().into(), from, self.searches));
     }
-    /// It is copied: close, and type it if that is wanted
     fn finish(&mut self, s: &Settings, out: &mut Vec<Effect>) {
         self.open = false;
         if s.paste {
@@ -364,7 +344,6 @@ impl Picker {
             Do::Found(_, Err(e)) => (self.loading, self.error) = (false, e),
             Do::Found(_, Ok((list, next))) => {
                 self.loading = false;
-                // the first answer to a new search replaces what was there
                 if self.next.is_empty() {
                     (self.gifs, self.gif, self.menu) = (vec![], 0, None);
                 }
@@ -380,7 +359,6 @@ impl Picker {
                 }
             }
             Do::GifMove(dx, dy) => {
-                // whatever the width: which one is beside which stays the same
                 let (all, _) = places(&self.gifs, 800.0);
                 let Some(p) = all.get(self.gif).copied() else { return out };
                 let fits = |q: &Place| match (dx, dy) {
@@ -436,7 +414,6 @@ impl Picker {
         out
     }
 
-    /// Everything here is moved with the arrows, so they never get to the text field
     pub fn first(&self, k: &Key, skin: u32) -> Option<Do> {
         let gifs = self.tab == Tab::Gifs;
         let enter = matches!(k.sym, Sym::Return | Sym::KP_Enter);
@@ -449,7 +426,6 @@ impl Picker {
                 _ if enter => Do::Act(None, k.shift),
                 _ => {
                     let n = k.text.as_deref().and_then(|t| t.parse::<usize>().ok()).filter(|n| (1..=WAYS.len()).contains(n));
-                    // other keys do nothing while it is open
                     n.map_or(Do::MenuMove(0), |n| Do::Act(Some(n - 1), k.shift))
                 }
             });

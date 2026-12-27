@@ -1,5 +1,3 @@
-//! Wallpapers under the clock: a row of them and a field to look for one
-
 use crate::act::Act;
 use crate::app::Look;
 use crate::theme::{BODY, SMALL};

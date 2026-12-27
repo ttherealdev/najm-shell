@@ -1,7 +1,3 @@
-//! The connection to the compositor and the loop everything happens in. The app says which windows there should be and
-//! what is in them; this keeps them that way. It sleeps until there is an event, and draws a window only when its
-//! frame is due.
-
 use crate::el::{Button, El, Stage, Ui};
 use crate::anim::Id;
 use crate::gl::{Canvas, Display, Renderer};
@@ -63,29 +59,20 @@ pub struct Output {
     pub size: (i32, i32),
 }
 
-/// Where the pointer goes to a window
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Touch {
-    /// Never: clicks go through
     Nowhere,
-    /// Where there is something with a name or an action
     Elements,
-    /// Everywhere, like any app
     All,
 }
 
-/// What kind of window it is
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// Part of the desktop, stuck to its edges
     Layer,
-    /// In front of everything, and nothing behind it can be reached: while there is one, the session is locked
     Lock,
-    /// One like any app's, with this title and never smaller than this. `size` is how big it opens; it can be closed from outside.
     Normal(&'static str, (u32, u32)),
 }
 
-/// A window there should be. Two with the same `key` on the same output are the same window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Window {
     pub key: &'static str,
@@ -94,11 +81,8 @@ pub struct Window {
     pub namespace: &'static str,
     pub layer: Layer,
     pub anchor: Anchor,
-    /// 0 is as wide or high as the output
     pub size: (u32, u32),
-    /// Room other windows leave: -1 to ignore everybody else's
     pub reserve: i32,
-    /// Nothing behind it can be seen, so nobody has to draw that
     pub opaque: bool,
     pub touch: Touch,
     pub keyboard: Keyboard,
@@ -106,45 +90,34 @@ pub struct Window {
 
 pub trait App: Sized + 'static {
     type Act: Clone + 'static;
-    /// Which windows there should be
     fn windows(&self, outputs: &[Output]) -> Vec<Window>;
-    /// What is in one
     fn view(&mut self, window: &Window, ui: &mut Ui<Self::Act>) -> El<Self::Act>;
-    /// A key, before the text field that is typed in gets it
     fn first(&mut self, _window: &Window, _key: &Key) -> Option<Self::Act> {
         None
     }
-    /// A key no text field wanted
     fn key(&mut self, _window: &Window, _key: &Key) -> Option<Self::Act> {
         None
     }
-    /// The user (or the compositor) wants a normal window gone
     fn closed(&mut self, _window: &Window) -> Option<Self::Act> {
         None
     }
-    /// The session is locked now, or it no longer is: the compositor said so
     fn locked(&mut self, _yes: bool) -> Option<Self::Act> {
         None
     }
-    /// After how long without a hand on anything the app wants to know
     fn idle(&self) -> Vec<(&'static str, Duration)> {
         vec![]
     }
-    /// That long has passed, or somebody is back
     fn idled(&mut self, _name: &'static str, _yes: bool) -> Option<Self::Act> {
         None
     }
-    /// Do something. Afterwards every window is looked at again.
     fn act(&mut self, act: Self::Act, cx: &mut Cx<Self>);
 }
 
-/// What an action can do to the world outside the app
 pub struct Cx<'a, A: App> {
     timers: &'a LoopHandle<'static, State<A>>,
     quit: &'a mut bool,
 }
 impl<A: App> Cx<'_, A> {
-    /// Do `act` later
     pub fn after(&self, wait: Duration, act: A::Act) {
         let mut act = Some(act);
         let _ = self.timers.insert_source(Timer::from_duration(wait), move |_, _, s| {
@@ -157,15 +130,12 @@ impl<A: App> Cx<'_, A> {
     }
 }
 
-/// What comes back from our own threads
 enum Inner {
     Picture(Loaded),
-    /// A video has a new frame
     Frame,
     Paste(Id, String),
 }
 
-/// How the rest of the program, on any thread, reaches the app
 pub type Sender<T> = calloop::channel::Sender<T>;
 
 enum Role {
@@ -192,16 +162,13 @@ struct Live<A: App> {
     stage: Stage<A::Act>,
     size: (u32, u32),
     scale: f32,
-    /// Has to be looked at
     stale: bool,
-    /// The compositor will say when the next frame is due
     waiting: bool,
     touch: Vec<[i32; 4]>,
 }
 
 struct State<A: App> {
     app: A,
-    /// We were told about new frames and haven't looked yet
     told: Arc<AtomicBool>,
     windows: Vec<Live<A>>,
     todo: Vec<A::Act>,
@@ -233,11 +200,9 @@ struct State<A: App> {
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     modifiers: Modifiers,
-    /// The window that is typed in
     typing: Option<wl_surface::WlSurface>,
 }
 
-/// Run the app until it quits. `start` gets the way to send it things, before the first frame.
 pub fn run<A: App>(app: A, start: impl FnOnce(Sender<A::Act>)) -> Result<()> {
     let connection = Connection::connect_to_env().context("no Wayland compositor")?;
     let (globals, queue) = registry_queue_init::<State<A>>(&connection)?;
@@ -268,7 +233,6 @@ pub fn run<A: App>(app: A, start: impl FnOnce(Sender<A::Act>)) -> Result<()> {
     let wl_display = connection.backend().display_ptr().cast();
     let display = unsafe { Display::new(wl_display) }?;
     let gl = Renderer::new(display.load())?;
-    // Several frames may be due before we get to look; one word is enough for all of them
     let told = Arc::new(AtomicBool::new(false));
     let word = told.clone();
     let videos = Videos::new(wl_display, move || {
@@ -320,9 +284,8 @@ pub fn run<A: App>(app: A, start: impl FnOnce(Sender<A::Act>)) -> Result<()> {
 }
 
 impl<A: App> State<A> {
-    /// Everything that came in is in: act on it, then bring the windows up to date
     fn settle(&mut self, qh: &QueueHandle<Self>) {
-        // Drawing can ask for things too, so look again until there is nothing left to do
+        // NOTE: Drawing can ask for things too, so look again until there is nothing left to do.
         for _ in 0..8 {
             let acted = !self.todo.is_empty();
             for act in std::mem::take(&mut self.todo) {
@@ -395,7 +358,6 @@ impl<A: App> State<A> {
         }
     }
 
-    /// Keep the compositor telling us about exactly the pauses the app cares for
     fn wait_for_idle(&mut self, qh: &QueueHandle<Self>) {
         let (Some(notifier), Some(seat)) = (&self.idle, self.seats.seats().next()) else { return };
         let want = self.app.idle();
@@ -413,7 +375,6 @@ impl<A: App> State<A> {
         }
     }
 
-    /// Open, change and close windows until they are what the app wants
     fn arrange(&mut self, qh: &QueueHandle<Self>) {
         let known: Vec<(wl_output::WlOutput, Output)> = self
             .outputs
@@ -425,7 +386,7 @@ impl<A: App> State<A> {
             .collect();
         let want = self.app.windows(&known.iter().map(|k| k.1.clone()).collect::<Vec<_>>());
         let same = |a: &Window, b: &Window| (a.key, &a.output) == (b.key, &b.output);
-        // The lock comes first and goes last: the desktop must not be seen in between
+        // NOTE: The lock comes first and goes last: the desktop must not be seen in between.
         let locking = want.iter().any(|w| w.kind == Kind::Lock);
         if locking && self.lock.is_none() {
             match self.locker.lock(qh) {
@@ -460,7 +421,6 @@ impl<A: App> State<A> {
                 }
                 continue;
             }
-            // a normal one belongs to no output: the compositor decides where it goes
             let output = known.iter().find(|k| k.1.name == w.output).map(|k| &k.0);
             if output.is_none() && !matches!(w.kind, Kind::Normal(..)) {
                 continue;
@@ -487,7 +447,7 @@ impl<A: App> State<A> {
             };
             let live = Live { window: w, surface, viewport, scaling, canvas: None, stage: Stage::default(), size: (0, 0), scale: 1.0, stale: true, waiting: false, touch: vec![[-1; 4]] };
             live.tell();
-            // a lock surface may not be committed before it knows its size
+            // NOTE: A lock surface may not be committed before it knows its size.
             if !matches!(live.surface, Role::Lock(_)) {
                 live.surface.wl_surface().commit();
             }
@@ -529,7 +489,6 @@ impl<A: App> State<A> {
             w.waiting = true;
         }
         match canvas.show(&self.display, &mut self.gl, &mut self.scene, w.scale) {
-            // swapping the buffers committed the surface
             Ok(true) => {}
             Ok(false) if w.stale || retouch => w.surface.wl_surface().commit(),
             Ok(false) => {}
@@ -552,7 +511,6 @@ impl<A: App> Live<A> {
         s.set_exclusive_zone(w.reserve);
         s.set_keyboard_interactivity(w.keyboard);
     }
-    /// Size or scale is new: the picture has to follow
     fn fit(&mut self, d: &Display, compositor: &CompositorState) {
         let (w, h) = (((self.size.0 as f32 * self.scale).round() as i32).max(1), ((self.size.1 as f32 * self.scale).round() as i32).max(1));
         match &mut self.canvas {
@@ -607,7 +565,6 @@ impl<A: App> State<A> {
         self.images.closed(&self.gl, w.stage.number);
         w.close(&self.display);
     }
-    /// The compositor said how big a window is
     fn sized(&mut self, s: &wl_surface::WlSurface, size: (u32, u32)) {
         if let Some(i) = self.windows.iter().position(|w| w.surface.wl_surface() == s) {
             let w = &mut self.windows[i];
@@ -637,7 +594,6 @@ impl<A: App> WindowHandler for State<A> {
         }
     }
     fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, t: &Toplevel, c: WindowConfigure, _: u32) {
-        // Without a wish from the compositor it is as big as the app likes it
         let own = self.at(t.wl_surface()).map_or((800, 600), |w| if w.size == (0, 0) { w.window.size } else { w.size });
         let size = (c.new_size.0.map_or(own.0, |v| v.get()), c.new_size.1.map_or(own.1, |v| v.get()));
         self.sized(t.wl_surface(), size);
@@ -647,7 +603,6 @@ impl<A: App> WindowHandler for State<A> {
 impl<A: App> SessionLockHandler for State<A> {
     fn locked(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: SessionLock) {
         self.todo.extend(self.app.locked(true));
-        // It may have been unlocked again before the compositor got to it
         self.arrange(qh);
     }
     fn finished(&mut self, _: &Connection, _: &QueueHandle<Self>, _: SessionLock) {
@@ -664,7 +619,6 @@ impl<A: App> SessionLockHandler for State<A> {
 
 impl<A: App> Dispatch<ExtIdleNotificationV1, &'static str> for State<A> {
     fn event(s: &mut Self, n: &ExtIdleNotificationV1, e: ext_idle_notification_v1::Event, name: &&'static str, _: &Connection, _: &QueueHandle<Self>) {
-        // One that was given up may still have something to say
         if s.waits.iter().any(|w| w.1 == *n) {
             match e {
                 ext_idle_notification_v1::Event::Idled => s.todo.extend(s.app.idled(name, true)),
@@ -783,7 +737,6 @@ impl<A: App> PointerHandler for State<A> {
                     w.stale = true;
                 }
                 PointerEventKind::Axis { vertical, .. } => {
-                    // A wheel has clicks; a finger on a touchpad only has pixels
                     let clicks = vertical.value120 as f64 / 120.0;
                     let steps = if clicks != 0.0 { clicks } else { vertical.absolute / 15.0 };
                     if steps != 0.0 {
@@ -823,7 +776,6 @@ impl<A: App> KeyboardHandler for State<A> {
     }
 }
 
-/// Put text on the clipboard
 pub fn copy(s: String) {
     use std::io::Write;
     std::thread::spawn(move || {

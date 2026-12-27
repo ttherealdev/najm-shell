@@ -1,6 +1,3 @@
-//! How bright and how warm the screens are: the laptop's backlight, a monitor's own setting (DDC), or hyprsunset for
-//! everything else. Also hyprsunset's other job, the night light.
-
 use super::News;
 use crate::act::Act;
 use najm_core::config::{Display as Settings, Night};
@@ -14,13 +11,9 @@ fn run(program: &str, args: &[&str]) -> Option<String> {
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
-// ── Brightness ──────────────────────────────────────────────────────────
-
-/// What can be dimmed, and how. Found once, and again when a monitor is plugged in.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Lamps {
     pub backlight: Option<String>,
-    /// Output to I²C bus
     pub ddc: BTreeMap<String, u32>,
     pub levels: BTreeMap<String, f32>,
 }
@@ -38,12 +31,10 @@ impl Method {
             Self::Software => "Software dimming",
         }
     }
-    /// Software can make a screen black, and then nobody finds the slider
     pub fn least(self) -> f32 {
         if self == Self::Software { 0.2 } else { 0.01 }
     }
 }
-/// A laptop's own screen
 fn is_inside(output: &str) -> bool {
     ["eDP", "LVDS", "DSI"].iter().any(|p| output.starts_with(p))
 }
@@ -66,13 +57,11 @@ impl Lamps {
         let saved = || s.brightness.get(output).and_then(|v| v.as_f64()).map(|v| v as f32);
         self.levels.get(output).copied().or_else(saved).unwrap_or(1.0)
     }
-    /// How much hyprsunset has to dim: it does all screens alike, so the one in use decides
     pub fn gamma(&self, s: &Settings, outputs: &[String], focused: &str) -> f32 {
         let soft: Vec<&String> = outputs.iter().filter(|o| self.method(s, o) == Method::Software).collect();
         let one = soft.iter().find(|o| o.as_str() == focused).or(soft.first());
         one.map_or(1.0, |o| self.level(s, o))
     }
-    /// Tell the hardware
     pub fn apply(&self, method: Method, output: &str, level: f32) {
         let percent = (level * 100.0).round().max(1.0) as u32;
         match method {
@@ -85,7 +74,6 @@ impl Lamps {
 
 fn find() -> Lamps {
     let mut l = Lamps::default();
-    // name,class,current,percent,max
     let list = run("brightnessctl", &["-l", "-m", "-c", "backlight"]).unwrap_or_default();
     if let Some(f) = list.lines().map(|l| l.split(',').collect::<Vec<_>>()).find(|f| f.len() > 4 && f[1] == "backlight") {
         l.backlight = Some(f[0].into());
@@ -105,7 +93,6 @@ fn find() -> Lamps {
         }
     }
     for (output, bus) in &l.ddc {
-        // VCP 10 C 70 100
         let answer = run("ddcutil", &["--bus", &bus.to_string(), "--terse", "getvcp", "10"]).unwrap_or_default();
         let n: Vec<f32> = answer.split_whitespace().skip(3).filter_map(|v| v.parse().ok()).collect();
         if let [now, max, ..] = n[..] {
@@ -114,18 +101,14 @@ fn find() -> Lamps {
     }
     l
 }
-/// Looking for monitors that can be dimmed takes a second or more
 pub fn search(news: News) {
     std::thread::spawn(move || news.send(Act::Lamps(Arc::new(find()))));
 }
-
-// ── The worker: slow things, one at a time, the newest value wins ───────
 
 #[derive(Clone, Debug, PartialEq)]
 enum Order {
     Backlight(String, u32),
     Ddc(u32, u32),
-    /// Kelvin and percent; `None` for "leave the screen alone"
     Sunset(Option<(u32, u32)>),
 }
 static ORDERS: Mutex<Vec<Order>> = Mutex::new(vec![]);
@@ -139,7 +122,6 @@ fn order(o: Order) {
     }
 }
 
-/// What hyprsunset should do now
 pub fn colour(temperature: u32, gamma: f32) {
     let plain = temperature >= 6450 && gamma >= 0.995;
     order(Order::Sunset((!plain).then_some((temperature, (gamma.max(0.2) * 100.0).round() as u32))));
@@ -181,27 +163,20 @@ pub fn watch(news: News) {
     }
 }
 
-// ── The night light ─────────────────────────────────────────────────────
-
-/// Minutes since midnight in "HH:MM"
 pub fn minutes(s: &str) -> Option<i32> {
     let (h, m) = s.split_once(':')?;
     Some(h.trim().parse::<i32>().ok()? * 60 + m.get(..2)?.parse::<i32>().ok()?)
 }
 
-/// The night light at one moment
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Warmth {
-    /// 0 is off, 1 is as warm as set; in between it is fading
     pub amount: f32,
     pub kelvin: u32,
-    /// It is night by the clock (or the sun)
     pub night: bool,
     pub from: i32,
     pub to: i32,
 }
 
-/// `force` is somebody saying otherwise until the next change; `sun` is today's sunset and sunrise, if known
 pub fn warmth(s: &Night, allowed: bool, force: Option<bool>, sun: Option<(i32, i32)>, now: i32) -> Warmth {
     let own = (minutes(&s.from).unwrap_or(-1), minutes(&s.to).unwrap_or(-1));
     let (from, to) = if s.schedule == "sun" { sun.unwrap_or(own) } else { own };

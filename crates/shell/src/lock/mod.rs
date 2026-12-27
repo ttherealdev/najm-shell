@@ -1,5 +1,3 @@
-//! The lock screen, and what happens when nobody is there: lock, screens off, sleep
-
 mod view;
 
 pub use view::{toast, view};
@@ -13,37 +11,28 @@ use zeroize::Zeroizing;
 #[derive(Clone)]
 pub enum Do {
     Lock,
-    /// The compositor locked the session, or ended the lock
     Held(bool),
-    /// The same screen, without locking anything
     Preview(bool),
-    /// Go to sleep, locked if that is wanted
     Sleep,
-    /// The system is about to sleep, or is awake again
     Sleeping(bool),
     SleepNow,
 
     Type(String),
-    /// The last letter, or all of them
     Erase(bool),
     Escape,
     Submit,
-    /// Was it right? An error is what PAM had to say.
     Checked(Result<bool, String>),
-    /// It has faded out
     Open,
     Calm(u32),
     Power(&'static str),
     Disarm(u32),
 
-    /// Nobody was there for this long, or somebody is again
     Idle(&'static str, bool),
     Second(u32),
 }
 pub enum Effect {
     In(u64, Do),
     Check(Zeroizing<String>),
-    /// The lock screen is on, so the computer can go to sleep
     ReadyToSleep,
     Screens(bool),
     Act(Act),
@@ -60,7 +49,6 @@ pub enum Phase {
 
 #[derive(Default)]
 pub struct Lock {
-    /// It should be locked. Only the right password ends that.
     pub locked: bool,
     held: bool,
     pub preview: bool,
@@ -68,26 +56,20 @@ pub struct Lock {
     phase: Phase,
     message: String,
     fails: u32,
-    /// Counts the times it was opened and the wrong tries, to start their animations again
     turn: u32,
     shakes: u32,
     armed: Option<&'static str>,
     arms: u32,
-    /// The system waits for the lock screen
     waiting: bool,
 
-    /// Sleep comes in this many seconds
     pub warning: Option<u32>,
     warnings: u32,
 }
 
-/// Seconds between the warning and sleep
 const WARN: u32 = 30;
-/// Nobody has a longer one
 const LONGEST: usize = 512;
 
-/// There while the session is locked. If the shell dies then, the next one takes over the lock instead of leaving the
-/// user in front of a black screen.
+// NOTE: Exists while the session is locked. If the shell dies then, the next one takes over the lock.
 fn mark() -> Option<PathBuf> {
     let session = std::env::var("WAYLAND_DISPLAY").unwrap_or_default().replace('/', "_");
     Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join(format!("najm-locked-{session}")))
@@ -101,7 +83,6 @@ fn remember(locked: bool) {
     }
 }
 
-/// How long nobody has to be there for what
 pub fn waits(s: &Idle, locked: bool) -> Vec<(&'static str, Duration)> {
     if s.caffeine {
         return vec![];
@@ -134,7 +115,6 @@ impl Lock {
     fn typed(&self) -> bool {
         !self.password.is_empty()
     }
-    /// Letters are taken while nothing else is going on
     fn open_for_letters(&self) -> bool {
         self.shown() && !matches!(self.phase, Phase::Checking | Phase::Right)
     }
@@ -152,12 +132,12 @@ impl Lock {
             Do::Held(true) => {
                 self.held = true;
                 if std::mem::take(&mut self.waiting) {
-                    // one more frame, so it is really on the screen
+                    // NOTE: One more frame, so the lock is really on the screen before the computer
+                    // sleeps.
                     return vec![Effect::In(120, Do::SleepNow)];
                 }
             }
             Do::Held(false) => {
-                // Refused, or somebody else's lock took its place
                 if self.locked {
                     self.locked = false;
                     remember(false);
@@ -198,7 +178,8 @@ impl Lock {
                         self.phase = Phase::Idle;
                         self.message.clear();
                     }
-                    // Growing would leave a copy of the old letters behind in memory
+                    // NOTE: Room is reserved up front: growing would leave a copy of the password behind
+                    // in memory.
                     let mut longer = Zeroizing::new(String::with_capacity(LONGEST));
                     longer.push_str(&self.password);
                     longer.push_str(&t);
@@ -223,7 +204,7 @@ impl Lock {
                     return vec![Effect::Check(self.password.clone())];
                 }
             }
-            // An answer nobody waits for opens nothing
+            // NOTE: An answer nobody waits for must not unlock anything.
             Do::Checked(_) if self.phase != Phase::Checking => {}
             Do::Checked(Ok(true)) => {
                 (self.phase, self.fails) = (Phase::Right, 0);
@@ -262,7 +243,6 @@ impl Lock {
                     return vec![Effect::Act(Act::Power("suspend"))];
                 }
                 if !self.preview {
-                    // it is locked already
                     return vec![Effect::Act(Act::Power(if what == "sleep" { "suspend" } else { what }))];
                 }
             }
@@ -312,7 +292,6 @@ mod tests {
         let (mut l, s) = (Lock::default(), Idle::default());
         l.act(Do::Lock, &s);
         assert!(l.act(Do::Submit, &s).is_empty(), "nothing typed, nothing asked");
-        // answers and timers that nobody waits for
         l.act(Do::Checked(Ok(true)), &s);
         l.act(Do::Open, &s);
         l.act(Do::Escape, &s);

@@ -1,5 +1,3 @@
-//! What hangs from an island: it comes out of it, wobbling, and goes back in. In between it costs nothing.
-
 use crate::act::Act;
 use crate::app::Look;
 use crate::bar::Island;
@@ -9,7 +7,6 @@ use najm_ui::el::{El, Ui, col, stack};
 use najm_ui::liquid::{Body, Melt};
 use najm_ui::paint::Rect;
 
-/// Which side of the island a panel lines up with
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Side {
     Start,
@@ -23,24 +20,19 @@ pub struct Panel {
     pub side: Side,
     pub width: f32,
     pub radius: f32,
-    /// How much it wobbles
     pub amount: f32,
     pub min_height: f32,
     pub open: bool,
 }
 
-/// The surface's share of a panel: it draws the body the content sits on
 #[derive(Clone, Copy, Debug)]
 pub struct Hang {
     pub island: Option<Island>,
-    /// Where the content is, by name
     pub id: Id,
-    /// How far it still is from there
     pub slide: (f32, f32),
     pub radius: f32,
     pub m: [f32; 4],
     pub melt: Melt,
-    /// The island itself becomes the panel, instead of the panel coming out from under it
     pub grows: bool,
 }
 impl Hang {
@@ -50,7 +42,6 @@ impl Hang {
     }
 }
 
-/// From 1 (away) to 0 (there). Nothing at all when it is away and staying there.
 pub fn arrival(look: &Look, ui: &mut Ui<Act>, id: Id, open: bool) -> Option<f32> {
     let key = id.with("away");
     if !open && ui.now_at(key).is_none_or(|v| v >= 1.0) {
@@ -79,7 +70,6 @@ impl Panel {
         } else {
             beside(&m, island, w, self.side == Side::Start, lo, hi)
         };
-        // Its height as it was in the last frame: before the first one it isn't out yet
         let h = ui.place(id).map_or(self.min_height, |r| r.h);
         let slide = -(h + 8.0) * away;
         let y = island.bottom();
@@ -99,22 +89,18 @@ impl Panel {
     }
 }
 
-/// The edge of the screen a drawer comes out of
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum From {
     Left,
     Right,
     Bottom,
 }
-/// What comes out of the frame itself, and melts with it
 pub struct Drawer {
     pub id: Id,
     pub from: From,
     pub size: (f32, f32),
     pub radius: f32,
-    /// How much it wobbles
     pub amount: f32,
-    /// How much farther than its own size it goes away
     pub beyond: f32,
     pub open: bool,
 }
@@ -141,7 +127,6 @@ impl Drawer {
     }
 }
 
-/// A panel that comes from under its island sticks out on one side, so the corner between them has room to melt
 fn beside(m: &crate::theme::Metrics, island: Rect, w: f32, from_left: bool, lo: f32, hi: f32) -> f32 {
     let tuck = 26.0 + m.flare.max(14.0);
     let step = if m.style == Style::Pills { m.height / 2.0 } else { m.radius } + m.flare.max(14.0);

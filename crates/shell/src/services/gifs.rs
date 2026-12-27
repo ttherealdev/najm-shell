@@ -1,5 +1,3 @@
-//! GIFs from KLIPY or GIPHY, with the user's own key
-
 use super::{News, cli};
 use crate::act::Act;
 use crate::emoji::Do;
@@ -18,7 +16,6 @@ use std::time::Duration;
 pub struct Gif {
     pub id: String,
     pub title: String,
-    /// A small one, to look at
     pub thumb: String,
     pub url: String,
     pub mp4: String,
@@ -32,7 +29,6 @@ fn encode(s: &str) -> String {
 pub fn key(s: &Settings) -> &str {
     if s.gif_provider == "giphy" { s.giphy_key.trim() } else { s.klipy_key.trim() }
 }
-/// `from` is where the last answer ended
 fn address(s: &Settings, query: &str, from: &str) -> String {
     let (q, k) = (encode(query), encode(key(s)));
     if s.gif_provider == "giphy" {
@@ -54,7 +50,6 @@ fn address(s: &Settings, query: &str, from: &str) -> String {
 fn read(v: &Value, giphy: bool, from: &str) -> (Vec<Gif>, String) {
     let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
     let first = |all: &[&Value]| all.iter().map(|v| text(v)).find(|t| !t.is_empty()).unwrap_or_default();
-    // sizes come as numbers from one and as words from the other
     let number = |v: &Value, or: f32| v.as_f64().map(|n| n as f32).or_else(|| v.as_str()?.parse().ok()).filter(|n| *n > 0.0).unwrap_or(or);
     let named = |t: String| if t.is_empty() { "GIF".into() } else { t };
     let whole = |v: &Value| match v {
@@ -91,7 +86,6 @@ fn read(v: &Value, giphy: bool, from: &str) -> (Vec<Gif>, String) {
     (list.iter().map(one).filter(|g| !g.thumb.is_empty() && !g.url.is_empty()).collect(), if list.is_empty() { String::new() } else { next })
 }
 
-/// `turn` comes back with the answer, to tell it from older ones
 pub fn search(s: Settings, query: String, from: String, turn: u32, news: News) {
     std::thread::spawn(move || {
         let answer = ask(&address(&s, &query, &from)).map(|v| read(&v, s.gif_provider == "giphy", &from));
@@ -99,7 +93,6 @@ pub fn search(s: Settings, query: String, from: String, turn: u32, news: News) {
     });
 }
 fn ask(url: &str) -> Result<Value, String> {
-    // The address has the key in it, and what stands in a command everybody on this computer can read
     let mut c = Command::new("curl");
     c.args(["-sL", "--max-time", "15", "-A", "najm", "-w", "\n%{http_code}", "-K", "-"]);
     let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| "GIF search needs curl")?;
@@ -121,7 +114,6 @@ fn ask(url: &str) -> Result<Value, String> {
 fn cache() -> PathBuf {
     paths::cache().join("gif-thumbs")
 }
-/// Fetch the small ones, a few at a time. Those from days ago are thrown away.
 pub fn thumbs(all: Vec<Gif>, news: News) {
     std::thread::spawn(move || {
         let dir = cache();
@@ -156,7 +148,6 @@ pub fn thumbs(all: Vec<Gif>, news: News) {
     });
 }
 
-/// Fetch one and make of it what is wanted; the CLI knows how
 pub fn make(g: Gif, how: &'static str, news: News) {
     std::thread::spawn(move || {
         let title: String = g.title.chars().take(60).collect();

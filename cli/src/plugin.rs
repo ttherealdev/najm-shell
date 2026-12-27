@@ -1,5 +1,4 @@
-//! `najm plugin`. The work is in najm-core; what is here is the switching and cleaning up of the built-in ones,
-//! which are parts of najm. Every command answers with one line of JSON, so the plugins page can show it.
+// NOTE: Every command answers with one line of JSON; the plugins page reads it.
 
 use anyhow::Result;
 use najm_core::{paths, plugins, store};
@@ -63,7 +62,6 @@ pub fn uninstall(id: &str, keep_data: bool) -> Result<()> {
     say(id, "Switched off and cleaned up")
 }
 
-/// What a built-in leaves behind
 fn clean_builtin(id: &str, entry: &Value) {
     for d in entry["data"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         let _ = fs::remove_dir_all(paths::expand(d));

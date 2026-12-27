@@ -1,5 +1,3 @@
-//! What the lock screen looks like: `modules/lock/LockSurface.qml`
-
 use super::{Do, Lock, Phase};
 use crate::act::Act;
 use crate::app::{Look, Shape};
@@ -57,7 +55,6 @@ fn clock(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     let big = Type { size: 168.0, weight: BLACK, tabular: true, ..BODY };
     let hours = clock::format(now, if s.clock24 { "HH" } else { "h" });
     let minutes = clock::format(now, if s.seconds { "mm:ss" } else { "mm" });
-    // They turn on with every second, the short way
     let second = now.timestamp().as_second() % 86_400;
     let turn = ui.glide(id.with("second"), second as f32 * 6.0, Tween::new(600.0, Curve::OutBack(1.7)));
     let still = Tween::new(0.0, Curve::Linear);
@@ -68,7 +65,6 @@ fn clock(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     if s.show_date {
         all = all.kid(text(clock::format(now, "dddd, d MMMM"), Type { size: 26.0, weight: MEDIUM, ..BODY }, c.text.fade(0.85)));
     }
-    // Its bottom is 120 above the middle; the date hangs under it
     let h = ui.place(id.with("clock")).map_or(204.0, |r| r.h);
     let date = if s.show_date { 22.0 } else { 0.0 };
     all.id(id.with("clock")).float((0.5, 0.5), (0.0, -120.0 - h / 2.0 + date))
@@ -114,14 +110,12 @@ fn person(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Lock) -> El<Act> {
     all.id(id.with("person")).float((0.5, 0.5), (0.0, 10.0 + h / 2.0))
 }
 
-/// Left and right, less every time: how far after `ms`
 fn shake(ms: f32) -> f32 {
     let steps = [(0.0, 0.0), (60.0, -16.0), (140.0, 14.0), (220.0, -9.0), (300.0, 5.0), (390.0, 0.0)];
     let between = steps.windows(2).find(|w| ms >= w[0].0 && ms < w[1].0);
     between.map_or(0.0, |w| w[0].1 + (w[1].1 - w[0].1) * (ms - w[0].0) / (w[1].0 - w[0].0))
 }
 
-/// Every letter is a shape. Which one says nothing about the letter.
 fn field(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Lock, letters: usize) -> El<Act> {
     const SHAPES: [Shape; 9] = [
         Shape::Cookie4Sided,
@@ -142,7 +136,6 @@ fn field(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Lock, letters: usize) -> El<
     if typed {
         const ROOM: f32 = 314.0;
         const STEP: f32 = 28.0;
-        // when there are too many, the last ones show
         let over = (letters as f32 * STEP - 6.0 - ROOM).max(0.0);
         let mut dots = stack().sized(ROOM, 30.0).clip();
         for i in (over / STEP) as usize..letters {
@@ -210,7 +203,6 @@ fn power(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Lock) -> Option<El<Act>> {
     look.s.settings.lock.show_power.then(|| line.float((1.0, 1.0), (-36.0, -36.0)))
 }
 
-/// The battery, and why it doesn't sleep
 fn state(look: &Look) -> El<Act> {
     let c = &look.c;
     let part = |sign, fill, ink, words: String| row().gap(6.0).middle().kid(icon(sign, 18.0, fill, ink)).kid(text(words, BODY, c.text_quiet));
@@ -220,7 +212,6 @@ fn state(look: &Look) -> El<Act> {
     line.kids(awake).float((0.5, 1.0), (0.0, -44.0))
 }
 
-/// "Going to sleep in 12 s"
 pub fn toast(look: &Look, ui: &mut Ui<Act>, left: u32) -> El<Act> {
     let c = &look.c;
     let words = format!("Going to sleep in {left} s  ·  move the mouse to stay");

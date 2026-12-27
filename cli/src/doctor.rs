@@ -225,7 +225,6 @@ pub fn run_doctor() -> Result<()> {
         }
     }
 
-    // only the old shell crashes there
     if have("quickshell") {
         head("Stability");
         let crashes = home().join(".cache/quickshell/crashes");

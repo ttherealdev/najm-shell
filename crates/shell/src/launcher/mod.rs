@@ -1,5 +1,3 @@
-//! The launcher: it comes up out of the bottom edge with every app, and what else can be typed
-
 mod calc;
 mod find;
 mod view;
@@ -19,46 +17,36 @@ use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub enum Do {
-    /// The pointer is on the strip along the edge, or on the panel
     Edge(bool),
     Panel(bool),
     Waited(Wait),
-    /// Dragged up from the edge, or down from the panel, this far
     Pull(f32),
     Pin,
     Toggle,
     Close,
-    /// Open with this already typed
     Search(String),
 
     Query(String),
     Category(usize),
-    /// The next category, or the one before
     Cycle(i32),
-    /// Along the results, and up and down their rows
     Step(i32),
     Row(i32),
-    /// The pointer moved on this one
     Point(usize),
     Wheel(f32),
     Launch(usize),
     LaunchCurrent,
-    /// What was asked for in the background
     Files(String, Arc<[Found]>),
     Emojis(Arc<Emojis>),
     Recent(Vec<String>),
     Presets(Arc<[Preset]>),
 
-    // timers; a number tells whether it is still the last one
     Settled(u32),
     Go,
     Disarm(u32),
     FindSoon(u32),
 }
-/// What has to happen outside
 pub enum Effect {
     In(u64, Do),
-    /// See if there are new apps
     Refresh,
     Find(String),
     LoadEmojis,
@@ -75,22 +63,17 @@ pub struct Launcher {
     category: usize,
     mode: Mode,
     results: Rc<Vec<Item>>,
-    /// New with every list, so its tiles pop in and it starts at the top
     turn: u32,
     current: usize,
-    /// How far down the list is scrolled
     scroll: f32,
-    /// It has been open for a moment: tiles no longer come one after the other
     settled: bool,
     openings: u32,
     armed: Option<String>,
     arms: u32,
-    /// The one that was chosen, while it shows that
     launching: Option<(usize, Item)>,
     finds: u32,
 
     apps: Vec<Arc<App>>,
-    /// Commands of plugins
     extra: Vec<Item>,
     recent: Vec<String>,
     files: Arc<[Found]>,
@@ -104,7 +87,6 @@ impl Launcher {
     pub fn shown(&self) -> bool {
         self.machine.shown()
     }
-    /// It stays until something closes it
     pub fn engaged(&self) -> bool {
         self.machine.pinned() || self.shown() && !self.query.is_empty()
     }
@@ -114,11 +96,9 @@ impl Launcher {
     pub fn mode(&self) -> Mode {
         self.mode
     }
-    /// What is looked for among the wallpapers
     pub fn wall_words(&self) -> String {
         find::command(&self.query).1.to_lowercase()
     }
-    /// Something the results are made from has changed
     pub fn renew(&mut self, s: &Config, night: &str) {
         self.refresh(s, night, false);
     }
@@ -136,7 +116,6 @@ impl Launcher {
         if self.mode.rows() { 1 } else { view::COLUMNS }
     }
 
-    /// Look again for what is typed
     fn refresh(&mut self, s: &Config, night: &str, fresh: bool) {
         let q = find::search(&self.query);
         self.mode = Mode::of(&self.query, s);
@@ -147,7 +126,6 @@ impl Launcher {
             Mode::Emoji => self.emojis.as_ref().map_or(vec![], |e| find::signs(&self.query, e, s.emoji.skin)),
             Mode::Files => find::files(&self.files),
             Mode::Schemes => find::schemes(&self.query, s, self.presets.as_deref().unwrap_or_default()),
-            // they are in a strip of their own
             Mode::Walls | Mode::Clips => vec![],
         };
         let same = !fresh && results.len() == self.results.len() && results.iter().zip(self.results.iter()).all(|(a, b)| a.id == b.id);
@@ -167,7 +145,6 @@ impl Launcher {
         out.push(Effect::In(600, Do::Settled(self.openings)));
         self.typed(out);
     }
-    /// Things that are only fetched when somebody asks for them
     fn typed(&mut self, out: &mut Vec<Effect>) {
         match self.mode {
             Mode::Emoji if self.emojis.is_none() => out.push(Effect::LoadEmojis),
@@ -199,7 +176,6 @@ impl Launcher {
             return;
         }
         self.current = i;
-        // Bring its row into view
         let (cell, room) = (view::cell_height(self.mode), view::grid_height(self.mode));
         let top = (i / self.columns()) as f32 * cell;
         if top < self.scroll {
@@ -259,7 +235,6 @@ impl Launcher {
                 let before = (self.mode, find::search(&self.query));
                 self.query = q;
                 self.refresh(s, night, false);
-                // Even the same results come in again for other words
                 if before != (self.mode, find::search(&self.query)) {
                     self.turn += 1;
                     self.typed(&mut out);
@@ -343,12 +318,10 @@ impl Launcher {
         }
         out
     }
-    /// The app for a terminal, if one is installed
     pub fn terminal(&self) -> Option<Arc<App>> {
         self.apps.iter().find(|a| a.categories.iter().any(|c| c == "TerminalEmulator")).cloned()
     }
 
-    /// Keys the text field has no use for
     pub fn key(&self, k: &Key) -> Option<Do> {
         Some(match k.sym {
             Sym::Right => Do::Step(1),

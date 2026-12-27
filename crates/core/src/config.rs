@@ -1,5 +1,3 @@
-//! Every setting najm has, with its default. `~/.config/najm/config.json` is this, as JSON.
-
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -25,8 +23,7 @@ macro_rules! settings {
         pub struct Config { $(pub $section: $name),* }
 
         impl Config {
-            /// Read settings that may be old, hand-edited or partly wrong: every value that fits is used,
-            /// the rest is default. One bad value never costs another.
+            // NOTE: One bad value never costs another: what fits is used, the rest is default.
             pub fn from_value(v: &Value) -> Self {
                 Self { $($section: $name::read(&v[stringify!($section)])),* }
             }
@@ -36,7 +33,6 @@ macro_rules! settings {
 
 fn field<T: DeserializeOwned>(section: &Value, rust_name: &str) -> Option<T> {
     let v = section.get(camel(rust_name))?;
-    // 5.0 is a fine way to write 5
     let whole = || v.as_f64().map(|f| Value::from(f.round() as i64));
     T::deserialize(v).ok().or_else(|| T::deserialize(whole()?).ok())
 }
@@ -155,7 +151,6 @@ pub fn defaults() -> Value {
     serde_json::to_value(Config::default()).expect("settings are plain data")
 }
 
-/// The settings two files disagree on, as `section.key`. How a number is spelled doesn't matter.
 pub fn diff(a: &Value, b: &Value) -> Vec<String> {
     let clean = |v| serde_json::to_value(Config::from_value(v)).expect("settings are plain data");
     let (a, b) = (clean(a), clean(b));

@@ -1,5 +1,3 @@
-//! Dates the way the settings spell them (Qt's format letters, because that is what config.json holds)
-
 use jiff::{Zoned, fmt::strtime};
 
 pub fn format(t: &Zoned, pattern: &str) -> String {

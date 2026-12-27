@@ -1,7 +1,4 @@
-//! Material 3's shapes and the morph between any two of them.
-//!
-//! The maths is AndroidX's `graphics-shapes` (Apache 2.0), by way of the M3Shapes QML plugin the Quickshell
-//! version of najm draws with, so both draw the same outlines.
+// NOTE: The maths is AndroidX's `graphics-shapes` (Apache 2.0), by way of the M3Shapes QML plugin.
 
 use std::collections::HashMap;
 use std::f32::consts::PI;
@@ -62,7 +59,6 @@ impl Pt {
     }
 }
 
-/// One Bézier piece of an outline: start, two handles, end
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cubic(pub [Pt; 4]);
 
@@ -103,7 +99,6 @@ impl Cubic {
     fn map(&self, f: &impl Fn(Pt) -> Pt) -> Self {
         Self(self.0.map(f))
     }
-    /// How far along (0…1) you are after `limit` of its length, and that length. Three chords, like the original.
     fn walk(&self, limit: f32) -> (f32, f32) {
         const CHORDS: f32 = 3.0;
         let (mut total, mut left, mut prev) = (0.0, limit, self.0[0]);
@@ -125,7 +120,6 @@ impl Cubic {
     }
 }
 
-/// A piece of an outline that means something: a corner (bulging out or in) or the edge between two
 #[derive(Clone, Debug)]
 struct Feature {
     cubics: Vec<Cubic>,
@@ -148,7 +142,6 @@ struct Round {
     smooth: f32,
 }
 
-/// A corner being rounded: how much of its two sides that takes, and the curve
 struct RoundedCorner {
     p: [Pt; 3],
     d1: Pt,
@@ -219,7 +212,6 @@ impl Polygon {
         let n = points.len();
         let at = |i: usize| points[i % n].0;
         let corners: Vec<RoundedCorner> = (0..n).map(|i| RoundedCorner::new(at(i + n - 1), at(i), at(i + 1), points[i].1)).collect();
-        // Two corners share a side: when they want more than there is, both give way
         let share: Vec<(f32, f32)> = (0..n)
             .map(|i| {
                 let (a, b) = (&corners[i], &corners[(i + 1) % n]);
@@ -261,8 +253,6 @@ impl Polygon {
         let (s, c) = degrees.to_radians().sin_cos();
         self.map(|p| pt(p.x * c - p.y * s, p.x * s + p.y * c))
     }
-    /// Fit it into the unit square, centred. As Material does it, the box goes around the control points, so some shapes
-    /// stay a little inside.
     fn normalized(self) -> Self {
         let (mut lo, mut hi) = (pt(f32::MAX, f32::MAX), pt(f32::MIN, f32::MIN));
         for p in self.outline().iter().flat_map(|c| if c.is_point() { [c.0[0]; 4] } else { c.0 }) {
@@ -275,7 +265,6 @@ impl Polygon {
         self.map(|p| (p + off) / side)
     }
 
-    /// The closed outline. It starts in the middle of the first corner, so morphs have a natural start.
     fn outline(&self) -> Vec<Cubic> {
         let mut pieces: Vec<Cubic> = self.features.iter().flat_map(|f| f.cubics.iter().copied()).collect();
         if let [a, mid, b] = self.features[0].cubics[..] {
@@ -287,7 +276,6 @@ impl Polygon {
     }
 }
 
-/// Drop pieces of no length and join the end to the start
 fn close(pieces: Vec<Cubic>) -> Vec<Cubic> {
     let mut out: Vec<Cubic> = Vec::with_capacity(pieces.len());
     for c in pieces {
@@ -302,8 +290,6 @@ fn close(pieces: Vec<Cubic>) -> Vec<Cubic> {
     }
     out
 }
-
-// ── The shapes ──────────────────────────────────────────────────────────
 
 macro_rules! kinds {
     ($($name:ident),* $(,)?) => {
@@ -320,10 +306,8 @@ kinds! {
     Burst, SoftBurst, Boom, SoftBoom, Flower, Puffy, PuffyDiamond, PixelCircle, PixelTriangle, Bun, Heart,
 }
 
-/// `(x, y, radius, smoothing)`
 type Row = (f32, f32, f32, f32);
 
-/// Points repeated around the middle, or repeated and mirrored
 fn around(points: &[Row], times: usize, mirror: bool) -> Polygon {
     let mid = pt(0.5, 0.5);
     let p = |i: usize| (pt(points[i].0, points[i].1) - mid, Round { radius: points[i].2, smooth: points[i].3 });
@@ -461,12 +445,9 @@ impl Kind {
     }
 }
 
-// ── Morphing ────────────────────────────────────────────────────────────
-
 fn wrap(v: f32) -> f32 {
     v.rem_euclid(1.0)
 }
-/// Around the outline, 0.95 and 0.05 are 0.1 apart
 fn apart(a: f32, b: f32) -> f32 {
     let d = (a - b).abs();
     d.min(1.0 - d)
@@ -491,7 +472,6 @@ impl Piece {
     }
 }
 
-/// An outline where every piece knows how far around it is
 #[derive(Clone)]
 struct Measured {
     pieces: Vec<Piece>,
@@ -511,7 +491,6 @@ impl Measured {
         }
         Self { pieces }
     }
-    /// With the corners and where on the outline they are
     fn of(shape: &Polygon) -> (Self, Vec<(f32, &Feature)>) {
         let mut cubics = vec![];
         let mut corners = vec![];
@@ -532,7 +511,6 @@ impl Measured {
         let at = corners.into_iter().map(|(i, f)| (wrap((progress[i] + progress[i + 1]) / 2.0), f)).collect();
         (Self::new(&cubics, &progress), at)
     }
-    /// The same outline, starting at `at`
     fn starting(&self, at: f32) -> Self {
         if at < NEAR {
             return self.clone();
@@ -550,7 +528,6 @@ impl Measured {
     }
 }
 
-/// Where a point of one outline is on the other, so that corners meet corners
 struct Mapping(Vec<(f32, f32)>);
 impl Mapping {
     fn new(a: &[(f32, &Feature)], b: &[(f32, &Feature)]) -> Self {
@@ -569,7 +546,6 @@ impl Mapping {
             [(_, i, j)] => return Self(vec![(a[i].0, b[j].0), (wrap(a[i].0 + 0.5), wrap(b[j].0 + 0.5))]),
             _ => {}
         }
-        // Nearest corners first, as long as the order around the outline stays the same on both
         let (mut map, mut used_a, mut used_b) = (Vec::<(f32, f32)>::new(), vec![false; a.len()], vec![false; b.len()]);
         for (_, i, j) in pairs {
             if used_a[i] || used_b[j] {
@@ -606,7 +582,6 @@ impl Mapping {
     }
 }
 
-/// Two outlines cut into the same number of pieces, so one can flow into the other
 pub struct Morph(Vec<(Cubic, Cubic)>);
 
 impl Morph {
@@ -640,7 +615,6 @@ impl Morph {
         Self(out)
     }
 
-    /// The outline at `t` (0 = the first shape, 1 = the second; past 1 overshoots), in the unit square
     pub fn at(&self, t: f32) -> Vec<Cubic> {
         let mut out: Vec<Cubic> = self.0.iter().map(|(a, b)| Cubic(std::array::from_fn(|i| a.0[i].lerp(b.0[i], t)))).collect();
         if let (Some(first), Some(last)) = (out.first().map(|c| c.0[0]), out.last_mut()) {
@@ -650,7 +624,6 @@ impl Morph {
     }
 }
 
-/// Shapes and morphs, each made once, when first wanted
 #[derive(Default)]
 pub struct Shapes {
     polygons: HashMap<Kind, Rc<Polygon>>,

@@ -1,5 +1,3 @@
-//! The weather: a sky that moves like the one outside, the next day hour by hour, the week, and what else is measured
-
 use crate::act::Act;
 use crate::app::{Look, Shape};
 use crate::services::weather::{Now, Weather, icon as symbol};
@@ -66,8 +64,6 @@ fn nothing(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     e.kid(buttons.kid(settings.build(look, ui).click(Act::OpenPage("region"))))
 }
 
-// ── The sky ─────────────────────────────────────────────────────────────
-
 const SKY: f32 = 190.0;
 
 fn colours(sky: &str, day: bool) -> (Color, Color) {
@@ -89,11 +85,9 @@ fn colours(sky: &str, day: bool) -> (Color, Color) {
     (rgb(a), rgb(b))
 }
 
-/// There and back in `2 × ms`, slow at both ends: 0…1
 fn sway(t: f32, ms: f32) -> f32 {
     (1.0 - (t / ms * PI).cos()) / 2.0
 }
-/// Through `span` over and over, starting somewhere before it
 fn falling(t: f32, ms: f32, from: f32, to: f32) -> f32 {
     from + (to - from) * (t / ms).fract()
 }
@@ -104,13 +98,11 @@ struct Air {
     flakes: bool,
     fog: bool,
     storm: bool,
-    /// How many clouds, and what they are made of
     clouds: usize,
     cloud: Color,
     puff: Vec<Cubic>,
 }
 impl Air {
-    /// Everything behind the words, `t` milliseconds in
     fn draw(&self, p: &mut Painter, r: Rect, t: f32) {
         let ball = |p: &mut Painter, x: f32, y: f32, size: f32, c: Color| p.boxed(Rect::new(r.x + x, r.y + y, size, size), [size / 2.0; 4], c, None);
         for i in (0..18).filter(|_| self.stars) {
@@ -123,7 +115,6 @@ impl Air {
         for (i, (x, y, w, light)) in CLOUDS.into_iter().enumerate().take(self.clouds) {
             let i = i as f32;
             let x = r.x + x * r.w + (40.0 + i * 12.0) * sway(t, 9000.0 + i * 2500.0);
-            // the shape is round; a cloud is as wide as it, squeezed into its height
             let h = w * 0.62;
             p.outline(Rect::new(x + (w - h) / 2.0, r.y + y, h, h), &self.puff, self.cloud.fade(light));
         }
@@ -143,7 +134,6 @@ impl Air {
             p.boxed(Rect::new(r.x + x, r.y + 40.0 + k * 34.0, r.w * 0.9, 16.0), [8.0; 4], white(0.22), None);
         }
         if self.storm {
-            // two flashes, close together
             let at = t % 3790.0 - 3200.0;
             let steps = [(0.0, 0.0), (60.0, 0.55), (240.0, 0.0), (290.0, 0.35), (590.0, 0.0)];
             let flash = steps.windows(2).find(|w| at >= w[0].0 && at < w[1].0).map_or(0.0, |w| w[0].1 + (w[1].1 - w[0].1) * (at - w[0].0) / (w[1].0 - w[0].0));
@@ -172,7 +162,6 @@ fn sky(ui: &mut Ui<Act>, id: Id, w: &Weather, now: &Now, width: f32) -> El<Act> 
         cloud: if matches!(sky, "rain" | "storm") { rgb(0xc7ced8) } else { white(1.0) },
         puff: puffy,
     };
-    // One clock for everything up here
     let turn = ui.cycle(40_000.0);
     let t = (ui.time() * 1000.0 % 86_400_000.0) as f32;
 
@@ -184,7 +173,6 @@ fn sky(ui: &mut Ui<Act>, id: Id, w: &Weather, now: &Now, width: f32) -> El<Act> 
             let glow = stack().sized(150.0, 150.0).round(75.0).bg(rgb(0xffe082).fade(0.18)).float((0.5, 0.5), (0.0, 0.0));
             stack().sized(110.0, 110.0).centered().kid(glow).kid(sun)
         } else {
-            // a disc with a piece of the sky in front of it
             let shade = stack().sized(64.0, 64.0).round(32.0).bg(top).float((0.0, 0.0), (18.0, -10.0));
             stack().sized(110.0, 110.0).centered().kid(stack().sized(64.0, 64.0).round(32.0).bg(rgb(0xf4f1d0)).kid(shade))
         }));
@@ -204,8 +192,6 @@ fn sky(ui: &mut Ui<Act>, id: Id, w: &Weather, now: &Now, width: f32) -> El<Act> 
     hero.kid(words.float((0.0, 0.5), (22.0, 0.0)))
 }
 
-// ── Hour by hour ────────────────────────────────────────────────────────
-
 fn hours(look: &Look, id: Id, w: &Weather, width: f32) -> El<Act> {
     const STEP: f32 = 54.0;
     let c = &look.c;
@@ -214,7 +200,6 @@ fn hours(look: &Look, id: Id, w: &Weather, width: f32) -> El<Act> {
     let height = |t: f32| 34.0 + (1.0 - (t - lo) / (hi - lo).max(1.0)) * 34.0;
     let points: Vec<(f32, f32)> = temps().enumerate().map(|(i, t)| (i as f32 * STEP + STEP / 2.0, height(t))).collect();
 
-    // A curve that is level at every hour
     let mut line = vec![];
     for p in points.windows(2) {
         let ((x0, y0), (x1, y1)) = (p[0], p[1]);
@@ -253,8 +238,6 @@ fn hours(look: &Look, id: Id, w: &Weather, width: f32) -> El<Act> {
     let caption = text("NEXT 24 HOURS", CAPTION, c.text_quiet).pad([4.0, 0.0, 0.0, 0.0]);
     col().fill_w().gap(6.0).kid(caption).kid(scroll(id.with("hours"), Axis::X, all).fill_w().h(118.0))
 }
-
-// ── The week ────────────────────────────────────────────────────────────
 
 fn warmth(v: f32, imperial: bool) -> Color {
     let c = if imperial { (v - 32.0) * 5.0 / 9.0 } else { v };
@@ -305,9 +288,6 @@ fn week(look: &Look, ui: &mut Ui<Act>, id: Id, w: &Weather, now: &Now, width: f3
     list
 }
 
-// ── What else is measured ───────────────────────────────────────────────
-
-/// How far the sun is on its way, 0 at sunrise and 1 at sunset
 fn sun_way(w: &Weather) -> f32 {
     let Some((set, rise)) = w.sun() else { return 0.0 };
     let now = minutes(&w.local_time).unwrap_or(0);
@@ -360,7 +340,6 @@ fn measures(look: &Look, ui: &mut Ui<Act>, id: Id, w: &Weather, now: &Now, width
     let arc = draw(move |p, r| {
         let (cx, cy, radius) = (r.x + r.w / 2.0, r.bottom() - 3.0, r.w / 2.0 - 4.0);
         let on = |a: f32| (cx - radius * a.cos(), cy - radius * a.sin());
-        // dashes of three pixels, three apart
         let mut s = 0.0;
         while s < radius * PI {
             p.stroke(&[on((s + 1.0) / radius), on((s + 2.0).min(radius * PI) / radius)], 2.0, track);

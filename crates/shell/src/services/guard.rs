@@ -1,11 +1,8 @@
-//! What najm looks after by itself: USB devices that come and go, and what another shell may have changed
-
 use super::{Helper, cli};
 use serde::Deserialize;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-/// The CLI listens to the kernel and sends the notifications; here it only runs or not
 pub fn devices(args: &[&str]) -> Option<Helper> {
     Helper::start(Command::new(cli::program()).args(["devices", "watch"]).args(args).stdout(Stdio::null()))
 }
@@ -31,7 +28,6 @@ fn names(all: &[String]) -> String {
         _ => all.concat(),
     }
 }
-/// Titles and texts of what there is to say
 fn news(r: &Report) -> Vec<(String, String)> {
     let mut out = vec![];
     let mut say = |title: String, text: String| out.push((title, text));
@@ -56,10 +52,8 @@ fn news(r: &Report) -> Vec<(String, String)> {
     out
 }
 
-/// Put back what another shell changed since najm last ran, and say so
 pub fn look() {
     std::thread::spawn(|| {
-        // let the desktop, and our own notifications, come up first
         std::thread::sleep(Duration::from_millis(1500));
         let Some(r) = cli::ask(&["guard"], None).and_then(|t| serde_json::from_str::<Report>(&t).ok()) else { return };
         for (title, text) in news(&r) {

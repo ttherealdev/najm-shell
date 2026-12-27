@@ -1,6 +1,3 @@
-//! What a frame looks like, as data. A [`Scene`] is a list of things to draw, in order; comparing it with the last
-//! one tells which part of the screen has to be drawn again.
-
 use crate::effect::Drawn;
 use crate::liquid::Liquid;
 use crate::shapes::Cubic;
@@ -50,14 +47,12 @@ impl Rect {
     }
 }
 
-/// Red, green, blue, alpha, 0…1, not premultiplied
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Color(pub [f32; 4]);
 impl Color {
     pub const CLEAR: Self = Self([0.0; 4]);
     pub const BLACK: Self = Self([0.0, 0.0, 0.0, 1.0]);
     pub const WHITE: Self = Self([1.0; 4]);
-    /// `#rrggbb` or `#rrggbbaa`
     pub fn hex(s: &str) -> Option<Self> {
         let s = s.strip_prefix('#')?;
         let byte = |i: usize| u8::from_str_radix(s.get(i..i + 2)?, 16).ok().map(|v| v as f32 / 255.0);
@@ -75,7 +70,6 @@ impl Color {
     }
 }
 
-/// `x' = a·x + c·y + e`, `y' = b·x + d·y + f`
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Affine(pub [f32; 6]);
 impl Default for Affine {
@@ -87,7 +81,6 @@ impl Affine {
     pub fn shift(x: f32, y: f32) -> Self {
         Self([1.0, 0.0, 0.0, 1.0, x, y])
     }
-    /// A 2×2 matrix `[xx, xy, yx, yy]` around a point
     pub fn around(cx: f32, cy: f32, m: [f32; 4]) -> Self {
         let [xx, xy, yx, yy] = m;
         Self([xx, yx, xy, yy, cx - xx * cx - xy * cy, cy - yx * cx - yy * cy])
@@ -96,7 +89,6 @@ impl Affine {
         let (s, c) = degrees.to_radians().sin_cos();
         Self::around(cx, cy, [c * sx, -s * sy, s * sx, c * sy])
     }
-    /// First `inner`, then this
     pub fn then(&self, inner: &Self) -> Self {
         let ([a, b, c, d, e, f], i) = (self.0, inner.0);
         Self([
@@ -118,7 +110,6 @@ impl Affine {
         let (x, y) = (x - e, y - f);
         if det.abs() < 1e-9 { (f32::NAN, f32::NAN) } else { ((d * x - c * y) / det, (a * y - b * x) / det) }
     }
-    /// The box around a transformed box
     pub fn cover(&self, r: &Rect) -> Rect {
         let p = [self.at(r.x, r.y), self.at(r.right(), r.y), self.at(r.x, r.bottom()), self.at(r.right(), r.bottom())];
         let (mut lo, mut hi) = (p[0], p[0]);
@@ -133,7 +124,6 @@ impl Affine {
     }
 }
 
-/// Nothing is drawn outside: a box on the screen with round corners
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Clip {
     pub rect: Rect,
@@ -147,27 +137,20 @@ impl Clip {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fill {
     Solid = 0,
-    /// A solid with an edge this soft: a shadow
     Soft = 1,
-    /// One letter or icon from the mask atlas, in `color`
     Glyph = 2,
-    /// One emoji from the colour atlas
     Emoji = 3,
     Image = 4,
-    /// `color` at the left to `edge` at the right
     Gradient = 5,
 }
 
-/// One box the uber shader draws. Laid out for the GPU: this is an instance.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quad {
     pub rect: [f32; 4],
     pub matrix: [f32; 4],
     pub shift: [f32; 2],
-    /// Edge width, softness
     pub params: [f32; 2],
-    /// Top left, top right, bottom right, bottom left
     pub radii: [f32; 4],
     pub color: [f32; 4],
     pub edge: [f32; 4],
@@ -181,7 +164,6 @@ pub struct Quad {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vertex {
     pub at: [f32; 2],
-    /// Premultiplied
     pub color: [f32; 4],
 }
 
@@ -190,7 +172,6 @@ pub struct Vertex {
 pub struct Corner {
     pub at: [f32; 2],
     pub uv: [f32; 2],
-    /// How much of it is there: 0 at the soft edge
     pub there: f32,
 }
 
@@ -202,9 +183,7 @@ pub enum Item {
     Quad(Quad),
     Picture(Texture, Quad),
     Mesh(Vec<Vertex>, Clip),
-    /// A picture cut out along a line; its vertices say where in it they are
     Cut(Texture, u64, Vec<Corner>, Clip),
-    /// A shader's picture, filling this box
     Effect(Rect, Box<Drawn>),
     Liquid(Box<Liquid>),
 }
@@ -218,10 +197,8 @@ impl Scene {
     pub fn clear(&mut self) {
         self.items.clear();
     }
-    /// The part of the screen that differs from `old`
     pub fn changed_since(&self, old: &Self) -> Rect {
         let mut out = Rect::default();
-        // most frames change a few things in the middle: skip the same start and the same end
         let head = self.items.iter().zip(&old.items).take_while(|(a, b)| a == b).count();
         let (a, b) = (&self.items[head..], &old.items[head..]);
         let tail = a.iter().rev().zip(b.iter().rev()).take_while(|(a, b)| a == b).count();
@@ -239,7 +216,6 @@ impl Scene {
     }
 }
 
-/// Draws into a [`Scene`]. Where, how see-through and inside what are set around a piece of drawing with [`Painter::within`].
 pub struct Painter<'a> {
     pub scene: &'a mut Scene,
     pub at: Affine,
@@ -247,7 +223,6 @@ pub struct Painter<'a> {
     pub clip: Clip,
 }
 
-/// Corner radii: top left, top right, bottom right, bottom left
 pub type Radii = [f32; 4];
 
 impl<'a> Painter<'a> {
@@ -262,7 +237,6 @@ impl<'a> Painter<'a> {
         if let Some((r, radius)) = clip {
             let rect = self.at.cover(&r);
             let inner = rect.meet(&self.clip.rect);
-            // round corners only make sense where this clip decides; a cut-off corner is square
             let radius = if inner == rect { radius * self.at.zoom() } else if radius == 0.0 { self.clip.radius.min(1.0) } else { radius * self.at.zoom() };
             self.clip = if inner == rect { Clip { rect, radius } } else { Clip { rect: inner, radius } };
         }
@@ -315,7 +289,6 @@ impl<'a> Painter<'a> {
         q.edge = right.fade(self.opacity).0;
         self.add(r, Item::Quad(q));
     }
-    /// The same from top to bottom
     pub fn gradient_down(&mut self, r: Rect, radius: f32, top: Color, bottom: Color) {
         let (cx, cy) = r.centre();
         let lying = Rect::new(cx - r.h / 2.0, cy - r.w / 2.0, r.h, r.w);
@@ -327,18 +300,15 @@ impl<'a> Painter<'a> {
         q.params[1] = blur;
         self.add(r.grow(blur * 1.5), Item::Quad(q));
     }
-    /// A piece of the letter atlas. `uv` is where, 0…1.
     pub fn glyph(&mut self, r: Rect, uv: [f32; 4], color: Option<Color>) {
         let fill = if color.is_some() { Fill::Glyph } else { Fill::Emoji };
         let mut q = self.quad(r, fill, color.unwrap_or(Color::WHITE));
         q.uv = uv;
         self.add(r, Item::Quad(q));
     }
-    /// `frame` tells one picture of a video from the next: they are all in the same texture
     pub fn picture(&mut self, (tex, frame): (Texture, u64), r: Rect, uv: [f32; 4], radii: Radii) {
         let max = r.w.min(r.h) / 2.0;
         let mut q = self.quad(r, Fill::Image, Color::WHITE);
-        // pictures have no edge, so its place is free
         q.edge[0] = frame as f32;
         (q.uv, q.radii) = (uv, radii.map(|v| v.clamp(0.0, max)));
         self.add(r, Item::Picture(tex, q));
@@ -346,7 +316,6 @@ impl<'a> Painter<'a> {
     pub fn effect(&mut self, r: Rect, d: Drawn) {
         self.add(r, Item::Effect(self.at.cover(&r), Box::new(d)));
     }
-    /// A picture that covers `r`, but only inside a closed line of points whose middle sees all of it
     pub fn cut(&mut self, (tex, frame): (Texture, u64), r: Rect, line: &[(f32, f32)]) {
         let n = line.len();
         if n < 3 {
@@ -364,7 +333,6 @@ impl<'a> Painter<'a> {
             let (nx, ny) = corner_normal(pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n], turn);
             (pts[i].0 + nx * off, pts[i].1 + ny * off)
         };
-        // from the middle of the line, which may be anywhere in the picture
         let sum = pts.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0, s.1 + p.1));
         let c = corner((sum.0 / n as f32, sum.1 / n as f32), there);
         let mut v = Vec::with_capacity(n * 9);
@@ -382,7 +350,6 @@ impl<'a> Painter<'a> {
             self.scene.items.push((seen, Item::Cut(tex, frame, v, self.clip)));
         }
     }
-    /// The inside of the same kind of line in one colour
     pub fn filled(&mut self, line: &[(f32, f32)], color: Color) {
         let pts: Vec<(f32, f32)> = line.iter().map(|p| self.at.at(p.0, p.1)).collect();
         let (x, y) = pts.iter().fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
@@ -393,20 +360,16 @@ impl<'a> Painter<'a> {
         self.scene.items.push((area, Item::Liquid(Box::new(liquid))));
     }
 
-    /// A closed outline in the unit square, stretched over `r`. Its middle has to see all of its edge, as Material's
-    /// shapes do.
     pub fn outline(&mut self, r: Rect, cubics: &[Cubic], color: Color) {
         let pts: Vec<(f32, f32)> = self.flatten(cubics, |x, y| (r.x + x * r.w, r.y + y * r.h));
         self.fill_points(&pts, self.at.at(r.x + r.w / 2.0, r.y + r.h / 2.0), color);
     }
-    /// A closed line of points on the screen, all of it seen from `c`
     fn fill_points(&mut self, pts: &[(f32, f32)], c: (f32, f32), color: Color) {
         let n = pts.len();
         if n < 3 {
             return;
         }
         let ink = premultiplied(color.fade(self.opacity));
-        // Half a pixel in is solid, half a pixel out is gone: that is the smooth edge
         let turn = (0..n).map(|i| cross(pts[i], pts[(i + 1) % n])).sum::<f32>().signum();
         let edge: Vec<_> = (0..n).map(|i| (pts[i], corner_normal(pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n], turn))).collect();
         let solid = |i: usize| Vertex { at: [edge[i % n].0.0 - edge[i % n].1.0 * 0.5, edge[i % n].0.1 - edge[i % n].1.1 * 0.5], color: ink };
@@ -419,7 +382,6 @@ impl<'a> Painter<'a> {
         self.mesh(v);
     }
 
-    /// A line through points, `width` thick, with round ends and joints
     pub fn stroke(&mut self, points: &[(f32, f32)], width: f32, color: Color) {
         let pts: Vec<_> = points.iter().map(|p| self.at.at(p.0, p.1)).collect();
         let (n, half) = (pts.len(), width * self.at.zoom() / 2.0);
@@ -427,7 +389,6 @@ impl<'a> Painter<'a> {
             return;
         }
         let ink = premultiplied(color.fade(self.opacity));
-        // Which way is beside each piece of it
         let beside: Vec<(f32, f32)> = pts
             .windows(2)
             .map(|w| {
@@ -436,15 +397,12 @@ impl<'a> Painter<'a> {
                 (-dy / l, dx / l)
             })
             .collect();
-        // Where two pieces meet, both end on the line between them. Around a sharp corner that would be far away:
-        // there each ends straight, and a dot fills the gap.
         let mut sharp = vec![];
         let mut ends = vec![[(0.0, 0.0); 2]; n - 1];
         (ends[0][0], ends[n - 2][1]) = (beside[0], beside[n - 2]);
         for i in 1..n - 1 {
             let (a, b) = (beside[i - 1], beside[i]);
             let (mx, my) = (a.0 + b.0, a.1 + b.1);
-            // twice the square of the cosine of half the angle
             let k = 1.0 + a.0 * b.0 + a.1 * b.1;
             let met = k > 0.8;
             (ends[i - 1][1], ends[i][0]) = if met { ((mx / k, my / k), (mx / k, my / k)) } else { (a, b) };
@@ -468,7 +426,6 @@ impl<'a> Painter<'a> {
         }
     }
 
-    /// What is between a line and the height `floor`, in a colour that depends on the height
     pub fn under(&mut self, points: &[(f32, f32)], floor: f32, ink: impl Fn(f32) -> Color) {
         let vertex = |x: f32, y: f32| {
             let at = self.at.at(x, y);
@@ -497,7 +454,6 @@ impl<'a> Painter<'a> {
         }
     }
 
-    /// Curves to points on the screen, as many as their size needs
     fn flatten(&self, cubics: &[Cubic], place: impl Fn(f32, f32) -> (f32, f32)) -> Vec<(f32, f32)> {
         let mut out: Vec<(f32, f32)> = Vec::with_capacity(cubics.len() * 6);
         let on = |p: crate::shapes::Pt| {
@@ -519,7 +475,6 @@ impl<'a> Painter<'a> {
     }
 }
 
-/// A box with round corners as a closed line of points, for [`Painter::cut`]
 pub fn rounded(r: Rect, radius: f32) -> Vec<(f32, f32)> {
     let k = radius.clamp(0.0, r.w.min(r.h) / 2.0);
     let corners = [(r.x + k, r.y + k, 2.0), (r.right() - k, r.y + k, 3.0), (r.right() - k, r.bottom() - k, 0.0), (r.x + k, r.bottom() - k, 1.0)];
@@ -539,7 +494,6 @@ fn premultiplied(c: Color) -> [f32; 4] {
 fn cross(a: (f32, f32), b: (f32, f32)) -> f32 {
     a.0 * b.1 - b.0 * a.1
 }
-/// Which way is out at a corner, long enough that both edges move out by one
 fn corner_normal(a: (f32, f32), b: (f32, f32), c: (f32, f32), turn: f32) -> (f32, f32) {
     let out = |p: (f32, f32), q: (f32, f32)| {
         let (dx, dy) = (q.0 - p.0, q.1 - p.1);

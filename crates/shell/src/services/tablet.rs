@@ -1,5 +1,3 @@
-//! A tablet as a second screen: a screen without a monitor, sent to it by Sunshine
-
 use super::{News, hypr};
 use crate::act::Act;
 use najm_core::config::Tablet as Settings;
@@ -7,8 +5,7 @@ use std::process::{Command, Stdio};
 
 pub const OUTPUT: &str = "NAJM-TABLET";
 
-/// Sunshine reads which screen to send when it starts, so: the screen first, then Sunshine.
-/// najm's three lines are rewritten; anything else set in Sunshine stays.
+// NOTE: Sunshine reads which screen to send when it starts: the screen first, then Sunshine.
 const START: &str = r#"
 set -e
 command -v sunshine >/dev/null || { echo "Sunshine isn't installed (NixOS: services.sunshine.enable)"; exit 3; }
@@ -21,7 +18,6 @@ systemctl --user restart sunshine
 "#;
 const STOP: &str = r#"systemctl --user stop sunshine; hyprctl output remove "$1" >/dev/null 2>&1; true"#;
 
-/// Beside the main screen (x, y, width, height), on the side the settings say
 fn place(s: &Settings, main: (i32, i32, i32, i32)) -> (i32, i32) {
     let (x, y, w, h) = main;
     let own = ((s.width as f64 / s.scale).round() as i32, (s.height as f64 / s.scale).round() as i32);
@@ -41,7 +37,6 @@ fn screen(s: &Settings, desk: &hypr::Desk) -> String {
         s.width, s.height, s.refresh, s.scale
     )
 }
-/// It is on and something about it changed
 pub fn apply(s: &Settings, desk: &hypr::Desk) {
     hypr::configure(screen(s, desk), String::new());
 }

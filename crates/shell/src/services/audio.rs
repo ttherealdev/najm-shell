@@ -1,5 +1,3 @@
-//! Sound: speakers, microphones and the apps that play, from PipeWire (or PulseAudio) through the protocol both speak
-
 use super::News;
 use crate::act::Act;
 use libpulse_binding as pulse;
@@ -17,23 +15,19 @@ use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Level {
-    /// 1 is 100 %
     pub volume: f32,
     pub muted: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Device {
-    /// What the sound server calls it
     pub key: String,
     pub name: String,
     pub icon: &'static str,
     pub level: Level,
 }
-/// Everything one app plays
 #[derive(Clone, Debug, PartialEq)]
 pub struct Playing {
     pub name: String,
-    /// Where to look for its icon, best first
     pub icons: Vec<String>,
     pub streams: Vec<(u32, Level)>,
 }
@@ -72,7 +66,6 @@ impl Audio {
             _ => "volume_up",
         }
     }
-    /// Show a change before the sound server confirms it, so a slider follows the hand
     pub fn expect(&mut self, on: &Target, f: impl Fn(&mut Level)) {
         match on {
             Target::Speaker => self.outputs.iter_mut().filter(|d| d.key == self.output).for_each(|d| f(&mut d.level)),
@@ -96,9 +89,6 @@ pub enum Target {
     App(String),
 }
 
-// ── Changing it ─────────────────────────────────────────────────────────
-
-/// What is still to be set. A slider being dragged asks for more than can be done; only the last value counts.
 static WANTED: Mutex<BTreeMap<(String, String), String>> = Mutex::new(BTreeMap::new());
 static MORE: Condvar = Condvar::new();
 
@@ -140,11 +130,8 @@ fn carry_out() {
     }
 }
 
-// ── Listening ───────────────────────────────────────────────────────────
-
 pub fn watch(news: News) {
     std::thread::spawn(carry_out);
-    // The sound server may start after us, or be restarted
     while listen(&news) {
         std::thread::sleep(Duration::from_secs(3));
     }
@@ -172,7 +159,6 @@ fn device(key: Option<&str>, description: Option<&str>, props: &Proplist, level:
     Device { key: key.into(), name, icon, level }
 }
 
-/// Follow the sound server until the connection ends. False when nobody listens to us any more.
 fn listen(news: &News) -> bool {
     let Some(mut main) = Mainloop::new() else { return true };
     let Some(mut cx) = Context::new(&main, "najm") else { return true };
@@ -206,7 +192,7 @@ fn listen(news: &News) -> bool {
     }
 }
 
-/// Ask for everything. The answers come in the order of the questions, so the last one has the whole picture.
+// NOTE: Answers come in the order of the questions, so the last one has the whole picture.
 fn look(cx: &Context, news: &News, last: &Rc<RefCell<Option<Audio>>>, gone: &Rc<Cell<bool>>) {
     let now = Rc::new(RefCell::new(Audio::default()));
     let ask = cx.introspect();
@@ -224,7 +210,6 @@ fn look(cx: &Context, news: &News, last: &Rc<RefCell<Option<Audio>>>, gone: &Rc<
     });
     let a = now.clone();
     ask.get_source_info_list(move |r| {
-        // What a speaker plays can be recorded too, but it isn't a microphone
         if let ListResult::Item(s) = r
             && s.monitor_of_sink.is_none()
         {

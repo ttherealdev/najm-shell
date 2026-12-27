@@ -5,8 +5,8 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// Write next to the file, flush it to disk, then swap it in: a reader (or a power cut) sees the old
-/// file or the new one, never half of one. Symlinked files (dotfiles repos) stay symlinks.
+// NOTE: Written beside the file, flushed, then swapped in, so nobody ever reads half a file. Symlinks stay
+// symlinks.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     static SEQ: AtomicU32 = AtomicU32::new(0);
     let path = &fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -29,7 +29,6 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     written.with_context(|| format!("writing {}", path.display()))
 }
 
-/// Like [`write_atomic`], but leaves a file that already says this alone. True if it wrote.
 pub fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<bool> {
     if fs::read(path).is_ok_and(|now| now == bytes) {
         return Ok(false);
@@ -45,7 +44,8 @@ pub fn write_json(path: &Path, value: &Value) -> Result<()> {
     write_atomic(path, (serde_json::to_string_pretty(value)? + "\n").as_bytes())
 }
 
-/// Held while a file is read, changed and written back, so two najm processes can't lose each other's change.
+// NOTE: Held while a file is read, changed and written back, so two najm processes can't lose each other's
+// change.
 pub struct Lock(#[allow(dead_code)] File);
 
 impl Lock {

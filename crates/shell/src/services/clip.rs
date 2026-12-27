@@ -1,5 +1,3 @@
-//! What was copied. The CLI keeps it; a watcher hands it everything new.
-
 use super::{Helper, News, cli};
 use crate::act::Act;
 use crate::clip::Do;
@@ -34,7 +32,6 @@ pub struct Entry {
     pub id: i64,
     #[serde(rename = "type", deserialize_with = "kind")]
     pub kind: Kind,
-    /// Its beginning, if it is long
     pub text: String,
     pub chars: usize,
     pub lines: usize,
@@ -49,7 +46,6 @@ fn kind<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Kind, D::Error> {
     Ok(Kind::named(&String::deserialize(d)?))
 }
 
-/// The watcher that keeps what is copied
 pub fn keep(most: u32) -> Option<Helper> {
     Helper::start(Command::new("wl-paste").arg("--watch").arg(cli::program()).args(["clip", "store", "--max", &most.to_string()]).stdout(Stdio::null()))
 }
@@ -62,7 +58,6 @@ pub fn list(most: u32, news: News) {
         }
     });
 }
-/// All of a long one
 pub fn whole(id: i64, news: News) {
     std::thread::spawn(move || {
         if let Some(t) = cli::ask(&["clip", "get", &id.to_string()], None) {
@@ -70,7 +65,6 @@ pub fn whole(id: i64, news: News) {
         }
     });
 }
-/// Do something to it, then look what there is now
 pub fn change(args: Vec<String>, news: News) {
     std::thread::spawn(move || {
         cli::ask(&args.iter().map(String::as_str).collect::<Vec<_>>(), None);

@@ -1,5 +1,3 @@
-//! Hyprland: workspaces, the focused window, the keyboard layout
-
 use super::News;
 use crate::act::Act;
 use anyhow::{Context, Result};
@@ -15,7 +13,6 @@ pub struct Output {
     pub name: String,
     pub workspace: i32,
     pub focused: bool,
-    /// x, y, width and height as windows see them
     pub area: (i32, i32, i32, i32),
 }
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -23,7 +20,6 @@ pub struct Focused {
     pub app: String,
     pub title: String,
 }
-/// One window, as Hyprland describes it
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Win {
     pub address: String,
@@ -32,9 +28,7 @@ pub struct Win {
     pub workspace: i32,
     pub floating: bool,
     pub pinned: bool,
-    /// 0 not, 1 maximised, 2 all of the screen
     pub fullscreen: i32,
-    /// x, y, width, height
     pub area: (i32, i32, i32, i32),
 }
 impl Win {
@@ -55,19 +49,15 @@ impl Win {
     }
 }
 
-/// Where windows go that are out of the way but still there
 const HIDDEN: &str = "special:minimized";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Desk {
     pub outputs: Vec<Output>,
-    /// Workspaces with windows on them
     pub used: Vec<i32>,
     pub urgent: Vec<i32>,
-    /// Windows that were put out of sight
     pub hidden: Vec<Win>,
     pub window: Option<Focused>,
-    /// The layout's long name: "English (US)"
     pub layout: String,
     pub layout_index: usize,
 }
@@ -102,7 +92,7 @@ fn ask_json(what: &str) -> Result<Value> {
     Ok(serde_json::from_str(&ask(&format!("j/{what}"))?)?)
 }
 
-/// Dispatchers are spelled in Lua when the config is
+// NOTE: Dispatchers are spelled in Lua when Hyprland's config is.
 fn dispatch(lua: &str, old: &str) {
     let (lua, old) = (format!("/dispatch {lua}"), format!("/dispatch {old}"));
     std::thread::spawn(move || {
@@ -111,14 +101,11 @@ fn dispatch(lua: &str, old: &str) {
         }
     });
 }
-/// Do something with a dispatcher: as Lua, and as it was called before
 pub fn tell(lua: &str, old: &str) {
     dispatch(lua, old);
 }
-/// The window in front, right now
 pub fn front(news: News) {
     std::thread::spawn(move || {
-        // what was just asked for takes a moment
         std::thread::sleep(Duration::from_millis(60));
         let win = ask_json("activewindow").ok().as_ref().and_then(Win::read);
         news.send(Act::WinMenu(crate::winmenu::Do::Now(win)));
@@ -127,7 +114,6 @@ pub fn front(news: News) {
 pub fn focus(workspace: i32) {
     dispatch(&format!("hl.dsp.focus({{ workspace = \"{workspace}\" }})"), &format!("workspace {workspace}"));
 }
-/// Go to a window of this app, if it has one
 pub fn focus_app(app: &str) {
     let name: String = app.chars().filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-')).collect();
     if !name.is_empty() {
@@ -135,7 +121,6 @@ pub fn focus_app(app: &str) {
         dispatch(&format!("hl.dsp.focus({{ window = \"{class}\" }})"), &format!("focuswindow {class}"));
     }
 }
-/// Change Hyprland's settings while it runs. `old` is the same for a config that isn't in Lua.
 pub fn configure(lua: String, old: String) {
     std::thread::spawn(move || {
         if ask(&format!("/eval {lua}")).is_ok_and(|a| a.trim() != "ok") && !old.is_empty() {
@@ -143,14 +128,12 @@ pub fn configure(lua: String, old: String) {
         }
     });
 }
-/// What Hyprland's config says about how windows look
 pub fn own_look(news: News) {
     std::thread::spawn(move || {
         let one = |(key, option): &(&str, &str)| Some((key.to_string(), crate::prefs::own(key, &ask_json(&format!("getoption {option}")).ok()?)?));
         news.send(Act::Prefs(crate::prefs::Do::Own(crate::prefs::OPTIONS.iter().filter_map(one).collect())));
     });
 }
-/// Turn all screens on or off
 pub fn screens(on: bool) {
     let how = if on { "on" } else { "off" };
     dispatch(&format!("hl.dsp.dpms({{ action = \"{how}\" }})"), &format!("dpms {how}"));
@@ -169,7 +152,6 @@ pub fn next_layout() {
 }
 
 fn app_name(class: &str) -> String {
-    // The desktop file knows how the app is called; its class is only the fallback
     let dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/share".into());
     let own = najm_core::paths::home().join(".local/share");
     let dirs = std::iter::once(own).chain(dirs.split(':').map(PathBuf::from));
@@ -199,7 +181,6 @@ fn look(urgent: &[i32], names: &mut std::collections::HashMap<String, String>) -
         .map(|m| {
             let scale = m["scale"].as_f64().unwrap_or(1.0).max(0.1);
             let (w, h) = ((int(&m["width"]) as f64 / scale) as i32, (int(&m["height"]) as f64 / scale) as i32);
-            // turned by a quarter, it is as wide as it was high
             let (w, h) = if int(&m["transform"]) % 2 == 1 { (h, w) } else { (w, h) };
             Output { name: text(&m["name"]), workspace: int(&m["activeWorkspace"]["id"]), focused: m["focused"] == true, area: (int(&m["x"]), int(&m["y"]), w, h) }
         })
@@ -221,7 +202,7 @@ pub fn watch(news: News) {
     let mut last = Desk::default();
     let mut urgent: Vec<i32> = vec![];
     loop {
-        // Listen first, then look: whatever changes in between is heard
+        // NOTE: Listen first, then look, so changes in between are heard.
         let events = socket(".socket2.sock");
         let mut tell = |urgent: &mut Vec<i32>| {
             if let Ok(desk) = look(urgent, &mut names) {
@@ -243,7 +224,6 @@ pub fn watch(news: News) {
         let mut lines = BufReader::new(events);
         let mut line = String::new();
         while lines.read_line(&mut line).is_ok_and(|n| n > 0) {
-            // Several events usually come at once (a new workspace, a new window…): one look answers them all
             let mut names = vec![std::mem::take(&mut line)];
             while !lines.buffer().is_empty() && lines.read_line(&mut line).is_ok_and(|n| n > 0) {
                 names.push(std::mem::take(&mut line));

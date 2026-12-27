@@ -1,5 +1,3 @@
-//! Small things the CLI or a file keeps: the calendar's notes, the names of keyboard layouts, and whether game mode is on
-
 use super::{News, cli, hypr};
 use crate::act::Act;
 use najm_core::paths;
@@ -8,16 +6,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-// ── Calendar notes ──────────────────────────────────────────────────────
-
-/// What was written on a day ("2026-12-26")
 pub type Notes = BTreeMap<String, Vec<String>>;
 
 pub fn load_notes(news: News) {
     std::thread::spawn(move || {
-        // It is kept as a string with JSON in it
         let text = cli::ask(&["db", "get", "calendar"], None).and_then(|t| serde_json::from_str::<Option<String>>(&t).ok());
-        // An unreadable answer is not "no notes": saving after that would lose them
+        // NOTE: An unreadable answer is not "no notes": saving after that would lose them.
         if let Some(kept) = text {
             news.send(Act::Notes(Arc::new(kept.and_then(|k| serde_json::from_str(&k).ok()).unwrap_or_default())));
         }
@@ -29,8 +23,6 @@ pub fn save_notes(notes: &Notes) {
     }
 }
 
-// ── Apps used lately ────────────────────────────────────────────────────
-
 pub fn load_recent(news: News) {
     std::thread::spawn(move || {
         let list = cli::ask(&["db", "recent-list", "--limit", "24"], None).and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default();
@@ -39,9 +31,6 @@ pub fn load_recent(news: News) {
     });
 }
 
-// ── Keyboard layouts ────────────────────────────────────────────────────
-
-/// "us" to "English (US)", and "us dvorak" to "English (Dvorak)"
 pub type LayoutNames = HashMap<String, String>;
 
 pub fn load_layouts(news: News) {
@@ -60,15 +49,12 @@ pub fn load_layouts(news: News) {
     });
 }
 
-// ── Game mode ───────────────────────────────────────────────────────────
-
 fn game_flag() -> PathBuf {
     paths::state().join("game-mode")
 }
 pub fn game_mode() -> bool {
     std::fs::read_to_string(game_flag()).is_ok_and(|t| t.contains("on"))
 }
-/// Nothing that costs frames: no animations, blur, gaps or round corners
 pub fn set_game_mode(on: bool) {
     const LUA: &str = "hl.config({ animations = { enabled = false }, general = { gaps_in = 0, gaps_out = 0, border_size = 1 }, \
                        decoration = { rounding = 0, blur = { enabled = false }, shadow = { enabled = false } } })";

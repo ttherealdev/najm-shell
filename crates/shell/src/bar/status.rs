@@ -19,7 +19,6 @@ pub fn kids(look: &Look, ui: &mut Ui<Act>) -> Vec<El<Act>> {
         kids.push(BarButton { icon: Some("replay"), tint: look.c.error, ..BarButton::new(look, Id::new("replay")) }.build(look, ui).click(Act::SaveReplay));
     }
     let button = |name: &str| BarButton::new(look, Id::new(name));
-    // Every button shows its page while the pointer is on it; a click keeps it
     let over = |e: El<Act>, page| e.enter(Act::Quick(Do::Over(page)));
     let shows = |e: El<Act>, page| over(e, page).click(Act::Quick(Do::Press(page)));
 

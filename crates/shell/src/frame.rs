@@ -1,5 +1,3 @@
-//! The frame around the screen and what everything on it is made of: one liquid surface under it all
-
 use crate::act::Act;
 use crate::app::Look;
 use crate::bar::Island;
@@ -31,11 +29,9 @@ pub fn surface(look: &Look, size: (f32, f32), hangs: Vec<Hang>) -> El<Act> {
             let (panel, slot) = (hang.body(place), hang.island.map(|i| i as usize));
             match slot.and_then(|s| Some((s, islands[s]?))) {
                 Some((s, island)) if hang.grows => {
-                    // Two panels on one island: the longer one shows
                     let grown = grow(&island, &panel).filter(|g| l.bodies[s].is_none_or(|b| b == island || g.rect.h > b.rect.h));
                     l.bodies[s] = grown.or(l.bodies[s]);
                 }
-                // The shader knows hanging ones by their place: the last three
                 Some((_, island)) => {
                     if let Some(free) = (5..8).find(|i| l.bodies[*i].is_none()) {
                         l.bodies[free] = Some(hung(&islands, &island, panel));
@@ -55,14 +51,12 @@ pub fn surface(look: &Look, size: (f32, f32), hangs: Vec<Hang>) -> El<Act> {
 
 fn body(m: &Metrics, r: Rect) -> Option<Body> {
     match m.style {
-        // the band is part of the frame
         Style::Band => None,
         Style::Pills => Some(Body { melt: Melt::No, ..Body::new(r, m.height / 2.0) }),
         Style::Islands => Some(Body::new(r, m.radius)),
     }
 }
 
-/// The island on its way to being the panel: first it gets wide, then long
 fn grow(island: &Body, panel: &Body) -> Option<Body> {
     let (i, p) = (island.rect, panel.rect);
     let shown = (p.bottom() - i.bottom()).min(p.h).max(0.0);
@@ -79,7 +73,6 @@ fn grow(island: &Body, panel: &Body) -> Option<Body> {
     Some(Body { rect, radii: [r; 4], m: if t > 0.5 { panel.m } else { island.m }, melt: island.melt })
 }
 
-/// The panel under its island: where the island covers its top corners, those are square
 fn hung(islands: &[Option<Body>; 3], island: &Body, mut panel: Body) -> Body {
     let (i, p) = (island.rect, panel.rect);
     if p.y > i.bottom() + 14.0 || p.bottom() < i.bottom() {

@@ -1,8 +1,5 @@
-//! Plugins. Built-in ones are parts of najm switched in `config.json` (`plugins.<id>`). Community ones are
-//! folders with a `plugin.json` in `~/.local/share/najm/plugins/<id>`; their switch is in `~/.config/najm/plugins.json`.
-//!
-//! A new version is always prepared beside the old one and swapped in at the end, so a failed
-//! install or update leaves what was there.
+// NOTE: A new version is prepared beside the old one and swapped in at the end, so a failed update leaves
+// the old one working.
 
 use crate::files::{Lock, now, read_json, write_json};
 use crate::paths;
@@ -15,7 +12,6 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const NETWORK_LIMIT: Duration = Duration::from_secs(60);
-/// Where an installed plugin came from, kept inside its folder
 const ORIGIN: &str = ".najm.json";
 
 pub fn dir() -> PathBuf {
@@ -34,7 +30,7 @@ fn updates_file() -> PathBuf {
     paths::state().join("plugin-updates.json")
 }
 
-/// Ids become folder names, so nothing else may pass as one
+// NOTE: Ids become folder names, so nothing else may pass as one.
 fn valid_id(id: &str) -> Result<&str> {
     let ok = !id.is_empty() && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     if ok { Ok(id) } else { bail!("\"{id}\" can't be a plugin's id: only a-z, 0-9 and -") }
@@ -53,7 +49,6 @@ fn change(path: &Path, f: impl FnOnce(&mut Map<String, Value>)) -> Result<()> {
 pub fn catalog() -> Vec<Value> {
     read_json(&paths::shell_dir().join("plugins/catalog.json")).and_then(|v| v["plugins"].as_array().cloned()).unwrap_or_default()
 }
-/// The catalog entry of a built-in plugin
 pub fn builtin(id: &str) -> Option<Value> {
     catalog().into_iter().find(|p| p["id"] == id && p["builtin"] == true)
 }
@@ -76,13 +71,11 @@ fn manifest(dir: &Path) -> Result<Value> {
     }
     Ok(m)
 }
-/// The program a plugin is, and its arguments
 fn command(manifest: &Value) -> Vec<String> {
     let all = manifest["run"].as_array().map(|a| a.iter().map(|v| v.as_str().map(String::from)).collect::<Option<Vec<_>>>());
     all.flatten().filter(|c| c.first().is_some_and(|p| !p.is_empty())).unwrap_or_default()
 }
 
-/// A plugin that is a program of its own, ready to be started
 #[derive(Clone, Debug, PartialEq)]
 pub struct Program {
     pub id: String,
@@ -91,16 +84,11 @@ pub struct Program {
     pub dir: PathBuf,
     pub data: PathBuf,
     pub command: Vec<String>,
-    /// It runs all the time, not only when somebody wants something from it
     pub background: bool,
-    /// Its settings: what the user chose, or else what plugin.json says
     pub settings: Map<String, Value>,
-    /// What it shows while it doesn't run: `commands`, `tile`, `bar`, `page`
     pub shown: Value,
-    /// Changes with every install and update
     pub stamp: Value,
 }
-/// Those that are switched on and have a program
 pub fn programs() -> Vec<Program> {
     let (switches, chosen) = (object(&switches_file()), object(&settings_file()));
     let one = |i: Installed| {
@@ -127,7 +115,6 @@ pub fn programs() -> Vec<Program> {
     };
     installed().into_iter().filter_map(one).collect()
 }
-/// Keep a plugin's setting. Only those its plugin.json has.
 pub fn set(id: &str, key: &str, value: Value) -> Result<()> {
     let _lock = Lock::take("plugins")?;
     let m = manifest(&dir().join(valid_id(id)?))?;
@@ -164,10 +151,6 @@ fn installed() -> Vec<Installed> {
     all
 }
 
-// ── Listing ─────────────────────────────────────────────────────────────
-
-/// Every plugin najm knows: built-in, installed (broken ones too, so they can be removed) and in the catalog.
-/// `settings` is config.json, read once by the caller.
 pub fn list(settings: &Value) -> Vec<Value> {
     let lister = Lister { settings, switches: object(&switches_file()), updates: object(&updates_file()), system: System::detect() };
     let mut here = installed();
@@ -192,7 +175,6 @@ struct Lister<'a> {
 impl Lister<'_> {
     fn describe(&self, entry: &Value, local: Option<&Installed>) -> Value {
         let mut p = entry.as_object().cloned().unwrap_or_default();
-        // an installed copy's own plugin.json wins: its version, main, settings…
         if let Some(Ok(m)) = local.map(|l| &l.manifest) {
             p.extend(m.as_object().cloned().unwrap_or_default());
         }
@@ -209,7 +191,6 @@ impl Lister<'_> {
         let v = Value::Object(p.clone());
         let needs: Vec<Value> = strings(&v["needs"]).iter().map(|b| json!({ "bin": b, "have": have(b) })).collect();
         let mut missing: Vec<Value> = needs.iter().filter(|n| n["have"] == false).map(|n| n["bin"].clone()).collect();
-        // what it runs with is needed too, whether it says so or not
         if let (Some(l), Some(program)) = (local, command(&v).first())
             && !l.dir.join(program).is_file()
             && !have(program)
@@ -228,7 +209,6 @@ impl Lister<'_> {
         let origin = local.and_then(|l| read_json(&l.dir.join(ORIGIN))).unwrap_or_default();
         let more = json!({
             "builtin": builtin,
-            // a built-in is part of najm: always there, only on or off
             "installed": builtin || local.is_some(),
             "enabled": on,
             "broken": broken,
@@ -240,7 +220,6 @@ impl Lister<'_> {
             "dataDir": data_dir(&id),
             "dir": local.map(|l| &l.dir),
             "from": origin["source"],
-            // changes with every install and update, even when the version number doesn't
             "stamp": origin["installed"],
             "update": local.and_then(|l| self.update_for(entry, l)),
         });
@@ -248,7 +227,6 @@ impl Lister<'_> {
         Value::Object(p)
     }
 
-    /// What an update would bring, if there is one: a newer copy shipped with najm, or commits seen by `check`
     fn update_for(&self, entry: &Value, local: &Installed) -> Option<Value> {
         let mine = local.manifest.as_ref().ok().map_or(Value::Null, |m| m["version"].clone());
         if let Some(shipped) = shipped_dir(entry) {
@@ -261,7 +239,6 @@ impl Lister<'_> {
     }
 }
 
-/// The folder in najm itself a catalog plugin is copied from, when it isn't a link
 fn shipped_dir(entry: &Value) -> Option<PathBuf> {
     entry["source"].as_str().filter(|s| !is_link(s)).map(|s| paths::shell_dir().join(s))
 }
@@ -280,9 +257,6 @@ fn size(p: &Path) -> u64 {
     }
 }
 
-// ── Changing ────────────────────────────────────────────────────────────
-
-/// Install from the catalog (by id), a git link, or a folder. Returns its id.
 pub fn install(target: &str) -> Result<String> {
     let _lock = Lock::take("plugins")?;
     let source = match catalog().into_iter().find(|p| p["id"] == target) {
@@ -296,7 +270,6 @@ pub fn install(target: &str) -> Result<String> {
     Ok(id)
 }
 
-/// Get the newest version from where it was installed. False if it already was the newest.
 pub fn update(id: &str) -> Result<bool> {
     let _lock = Lock::take("plugins")?;
     let here = dir().join(valid_id(id)?);
@@ -316,13 +289,11 @@ pub fn update(id: &str) -> Result<bool> {
     Ok(version(&here) != before)
 }
 
-/// Ask every plugin's git server if there is something newer. Returns the ids that can update.
 pub fn check() -> Result<Vec<String>> {
     let git: Vec<(String, String)> = installed()
         .iter()
         .filter_map(|i| Some((i.id.clone(), read_json(&i.dir.join(ORIGIN))?["source"].as_str().filter(|s| is_link(s))?.to_string())))
         .collect();
-    // all at once: one slow server shouldn't hold up the rest
     let seen: Vec<(String, Option<String>)> = std::thread::scope(|s| {
         let asked: Vec<_> = git.into_iter().map(|(id, url)| s.spawn(move || (id, remote_commit(&url)))).collect();
         asked.into_iter().filter_map(|t| t.join().ok()).collect()
@@ -342,7 +313,7 @@ pub fn uninstall(id: &str, keep_data: bool) -> Result<()> {
     let _lock = Lock::take("plugins")?;
     let here = dir().join(valid_id(id)?);
     match fs::symlink_metadata(&here) {
-        // a link to someone's working copy: remove the link, never what it points to
+        // NOTE: May be a link to someone's working copy: remove the link, never what it points to.
         Ok(m) if m.is_symlink() => fs::remove_file(&here)?,
         Ok(_) => fs::remove_dir_all(&here)?,
         Err(_) => bail!("{id} isn't installed"),
@@ -369,14 +340,12 @@ pub fn enable(id: &str, on: bool) -> Result<()> {
     })
 }
 
-/// The command that installs what a plugin needs on this system
 pub fn dependencies(id: &str) -> Result<String> {
     let p = catalog().into_iter().find(|p| p["id"] == id);
     let p = p.or_else(|| installed().into_iter().find(|i| i.id == id)?.manifest.ok()).context("no such plugin")?;
     Ok(System::detect().install_command(&p))
 }
 
-/// Bring a plugin in from `source` and swap it into place. `expect` is the id it has to have (an update).
 fn fetch(source: &str, expect: Option<&str>) -> Result<String> {
     fs::create_dir_all(dir())?;
     let stage = Stage(dir().join(format!(".new-{}", std::process::id())));
@@ -423,7 +392,6 @@ fn fetch(source: &str, expect: Option<&str>) -> Result<String> {
     Ok(id)
 }
 
-/// A half-made folder, gone when we are done with it however that ends
 struct Stage(PathBuf);
 impl Drop for Stage {
     fn drop(&mut self) {
@@ -447,7 +415,7 @@ fn remote_commit(url: &str) -> Option<String> {
     git(&["ls-remote", "--", url, "HEAD"]).ok()?.split_whitespace().next().map(String::from)
 }
 
-/// Run git so that it can only answer or fail: no password prompt to wait on, and a time limit
+// NOTE: Git may only answer or fail: no password prompt to wait on, and a time limit.
 fn git(args: &[&str]) -> Result<String> {
     let mut child = Command::new("git")
         .args(args)
@@ -485,8 +453,6 @@ fn git(args: &[&str]) -> Result<String> {
     }
     bail!("{}", err.lines().last().unwrap_or("git failed").trim_start_matches("fatal: "))
 }
-
-// ── What a plugin needs, per system ─────────────────────────────────────
 
 #[derive(Clone, Copy, PartialEq)]
 enum System {

@@ -1,5 +1,3 @@
-//! The notification centre: a sheet on the right with everything that came in
-
 use super::card::{Kind, card};
 use super::{Do, Entry, Notifs, Quiet, quiet, quiet_label};
 use crate::act::Act;
@@ -19,12 +17,10 @@ use std::sync::Arc;
 
 const WIDTH: f32 = 430.0;
 const INNER: f32 = WIDTH - 32.0;
-/// From the same app in a row: this many are shown, the rest wait behind "more"
 const RUN: usize = 3;
 
 enum Row {
     Head(&'static str),
-    /// How many in a row, from whom, about what
     Run(Vec<Rc<Entry>>),
     Card(Rc<Entry>, bool),
     More(u64, usize),
@@ -48,7 +44,6 @@ fn rows(n: &Notifs) -> Vec<Row> {
             && !(s.unread_only && e.read)
             && (query.is_empty() || format!("{} {} {}", e.app, plain(&e.summary), plain(&e.body)).to_lowercase().contains(&query))
     };
-    // First the runs: the same app, one after the other, in the same part of the day
     let mut runs: Vec<(&'static str, Vec<Rc<Entry>>)> = vec![];
     for e in n.list.iter().filter(wanted) {
         let part = when(e.time, midnight);
@@ -76,12 +71,10 @@ fn rows(n: &Notifs) -> Vec<Row> {
     }
     out
 }
-/// The cards in the order they are on screen
 pub fn cards(n: &Notifs) -> Vec<u64> {
     rows(n).iter().filter_map(|r| if let Row::Card(e, _) = r { Some(e.key) } else { None }).collect()
 }
 
-/// What a key does in the centre
 pub fn key(n: &Notifs, k: &Key) -> Option<Do> {
     let at = n.sheet.cursor;
     Some(match k.sym {
@@ -106,7 +99,6 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> Option<(El<Act>, Hang)> {
     let id = Id::new("sheet");
     let away = arrival(look, ui, id, n.sheet.open)?;
 
-    // Under the island that is above it, or as high as the frame lets it
     let x = ui.size.0 - m.frame - WIDTH;
     let right = ui.size.0 - m.frame;
     let above = Island::ALL.into_iter().rev().find(|i| ui.place(i.id()).is_some_and(|r| r.right() > x && r.x < right));
@@ -135,7 +127,6 @@ fn content(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     let rows = rows(n);
     let mut all = col().pad_all(16.0).gap(12.0).kid(header(look, ui, id));
 
-    // ── Search ──
     let k = ui.glide(id.with("search"), if s.searching { 1.0 } else { 0.0 }, look.m.emphasized());
     if k > 0.01 {
         let field = id.with("query");
@@ -152,7 +143,6 @@ fn content(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
         all = all.kid(bar.fold(k).opacity(k));
     }
 
-    // ── How long to be quiet ──
     let k = ui.glide(id.with("quiet"), if s.quiet_menu { 1.0 } else { 0.0 }, look.m.emphasized());
     if k > 0.01 {
         let settings = &look.s.settings.notifs;
@@ -172,11 +162,9 @@ fn content(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
         });
         all = all.kid(row().fill_w().along(Side::Center).gap(6.0).kids(chips).fold(k).opacity(k).clip());
     } else {
-        // its place stays, so the rest doesn't jump by a gap when it opens
         all = all.kid(space(1.0, 0.0));
     }
 
-    // ── Unread ──
     let unread = n.unread();
     if unread > 0 || s.unread_only {
         let key = id.with("unread");
@@ -194,7 +182,6 @@ fn content(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
         all = all.kid(line);
     }
 
-    // ── Which app ──
     let apps = n.apps();
     if apps.len() > 1 {
         let every = std::iter::once(("", n.list.len())).chain(apps);
@@ -202,7 +189,6 @@ fn content(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
         all = all.kid(scroll(id.with("apps"), Axis::X, row().h(36.0).gap(6.0).kids(chips)).fill_w().h(36.0));
     }
 
-    // ── The notifications ──
     if rows.is_empty() {
         all = all.kid(filler()).kid(nothing(look, ui)).kid(space(1.0, 120.0)).kid(filler());
     } else {
@@ -238,7 +224,6 @@ fn content(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
 
     if n.snoozed.is_empty() { all } else { all.kid(sleeping(look, ui, id)) }
 }
-/// When one goes, the others move up
 const SHUFFLE: Tween = Tween::new(300.0, Curve::OutCubic);
 
 fn header(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
@@ -329,7 +314,6 @@ fn run_line(look: &Look, ui: &mut Ui<Act>, id: Id, run: &[Rc<Entry>]) -> El<Act>
         .kid(clear.kid(text(format!("Clear {}", run.len()), Type { size: 11.0, weight: DEMI, ..BODY }, c.primary)))
 }
 
-/// The ones behind the third, as edges of a stack that spreads when the pointer comes
 fn more(look: &Look, ui: &mut Ui<Act>, id: Id, key: u64, count: usize) -> El<Act> {
     let (c, hot) = (&look.c, ui.hot(id));
     let spread = ui.glide(id.with("spread"), if hot { 1.6 } else { 1.0 }, look.m.island());

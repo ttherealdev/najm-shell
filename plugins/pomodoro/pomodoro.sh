@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Focus and rest in turns. A najm plugin: it reads and writes JSON, a line each (docs/plugins.md).
-# It runs only while a round does. The rest of the time najm shows what plugin.json says.
+# NOTE: runs only while a round does; the rest of the time najm shows what plugin.json says.
 
 phase=idle left=0 ends=0
 focus=25 rest=5 auto=true dnd=false quiet=false
 
-# Take a number or true/false called $1 out of the line that was read
 setting() { [[ $line =~ \"$1\":([0-9]+|true|false) ]] && printf -v "$1" %s "${BASH_REMATCH[1]}"; }
 say() { printf '%s\n' "$1"; }
 
@@ -19,7 +17,6 @@ start() {
         loud
     fi
 }
-# Only undo what we did
 loud() {
     [[ $quiet == true ]] && "$NAJM" config set notifs.dnd false > /dev/null
     quiet=false
@@ -54,7 +51,6 @@ trap stop TERM
 while :; do
     if read -r -t 1 line; then
         for s in focus rest auto dnd; do setting $s; done
-        # a new length counts from the next round on
         case $line in
             *'"type":"do"'*'"id":"stop"'* | *'"id":"stop"'*'"type":"do"'*) stop ;;
             *'"type":"do"'* | *'"id":"focus"'* | *'"id":"rest"'*)
@@ -62,9 +58,8 @@ while :; do
             *'"type":"bye"'*) stop ;;
         esac
     elif (($? <= 128)); then
-        stop # nobody is there any more
+        stop
     fi
-    # it was started for something else than a round, like a look at its page
     [[ $phase == idle ]] && { [[ $line == *'"type":"hello"'* ]] && continue; stop; }
 
     left=$((ends - SECONDS))

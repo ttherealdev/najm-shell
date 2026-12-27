@@ -1,5 +1,3 @@
-//! App icons by name, from the icon theme
-
 use najm_ui::images::Source;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -8,7 +6,6 @@ use std::path::{Path, PathBuf};
 #[derive(Default)]
 pub struct Icons {
     themes: Vec<PathBuf>,
-    /// Folders without a theme
     loose: Vec<PathBuf>,
     found: RefCell<HashMap<String, Option<PathBuf>>>,
 }
@@ -31,7 +28,6 @@ impl Icons {
         }
     }
 
-    /// `name` is an icon's name, a path or a `file://` address
     pub fn find(&self, name: &str) -> Option<Source> {
         if name.is_empty() {
             return None;
@@ -43,7 +39,6 @@ impl Icons {
         if let Some(p) = self.found.borrow().get(name) {
             return p.clone().map(Source::File);
         }
-        // Some apps say "Firefox" and mean "firefox"
         let p = self.search(name).or_else(|| self.search(&name.to_lowercase()));
         self.found.borrow_mut().insert(name.into(), p.clone());
         p.map(Source::File)
@@ -54,7 +49,6 @@ impl Icons {
         for theme in &self.themes {
             for size in SIZES {
                 for kind in KINDS {
-                    // GNOME and hicolor say 48x48/apps, KDE says apps/48
                     let bare = size.split('x').next().unwrap_or(size);
                     for dir in [theme.join(size).join(kind), theme.join(kind).join(bare)] {
                         if let Some(f) = files.iter().map(|f| dir.join(f)).find(|f| f.is_file()) {

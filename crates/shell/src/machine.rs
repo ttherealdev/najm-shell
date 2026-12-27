@@ -1,20 +1,14 @@
-//! The life of a panel that opens when the pointer waits at its place: hidden, peeking, or open until it is closed.
-//! `components/PanelMachine.qml`.
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Life {
     #[default]
     Hidden,
-    /// Goes away when the pointer does
     Peek,
     Open,
 }
 
-/// A wait. By the time it is over something else may have happened, and then it means nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Wait(u32);
 
-/// What to wait for before asking again
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Next {
     ToOpen(Wait),
@@ -34,7 +28,6 @@ impl Machine {
     pub fn pinned(&self) -> bool {
         self.life == Life::Open
     }
-    /// The pointer is where it matters, or not
     pub fn pointer(&mut self, inside: bool) -> Option<Next> {
         self.inside = inside;
         self.turn += 1;
@@ -44,7 +37,6 @@ impl Machine {
             _ => None,
         }
     }
-    /// The wait is over. `hold` keeps a peeking panel there, and says to wait once more.
     pub fn waited(&mut self, w: Wait, hold: bool) -> Option<Next> {
         if w.0 != self.turn {
             return None;
@@ -57,7 +49,6 @@ impl Machine {
         }
         None
     }
-    /// Opened or closed on purpose: nothing that was waited for counts any more
     pub fn go(&mut self, to: Life) {
         self.life = to;
         self.turn += 1;

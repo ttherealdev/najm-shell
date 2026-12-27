@@ -50,7 +50,6 @@ pub(crate) fn installed() -> bool {
     linked("hyprland.lua") && linked("najm")
 }
 
-/// najm's config is still there but no longer the one Hyprland reads
 pub(crate) fn replaced() -> bool {
     linked("najm") && !linked("hyprland.lua")
 }

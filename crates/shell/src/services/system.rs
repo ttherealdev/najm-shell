@@ -1,5 +1,3 @@
-//! What the computer is doing, from `najm sys stream`. It runs only while somebody looks.
-
 use super::{Helper, News, cli};
 use crate::act::Act;
 use crate::monitor::Do;
@@ -32,7 +30,6 @@ pub struct Cpu {
     pub total: f32,
     pub cores: Vec<f32>,
     pub count: f32,
-    /// MHz
     pub freq: f32,
     pub name: String,
     pub temp: Option<f32>,
@@ -85,15 +82,12 @@ pub struct Proc {
     pub name: String,
     pub cmd: String,
     pub user: String,
-    /// R, S, D, Z, T or I
     pub state: String,
     pub cpu: f32,
     pub mem: f64,
     pub mem_pct: f32,
     pub threads: u32,
-    /// Seconds since 1970
     pub start: f64,
-    /// How many of them, when they are shown as one
     #[serde(skip)]
     pub count: u32,
 }
@@ -108,7 +102,6 @@ pub fn watch(every: u32, news: News) -> Option<Helper> {
     Some(h)
 }
 
-/// "5.3 GB"
 pub fn bytes(b: f64) -> String {
     let (mut b, mut unit) = (b, 0);
     while b >= 1024.0 && unit < 4 {
@@ -120,7 +113,6 @@ pub fn bytes(b: f64) -> String {
 pub fn rate(b: f64) -> String {
     format!("{}/s", bytes(b))
 }
-/// "6h 5m"
 pub fn duration(seconds: f64) -> String {
     let s = seconds as u64;
     match (s / 86_400, s % 86_400 / 3600, s % 3600 / 60) {

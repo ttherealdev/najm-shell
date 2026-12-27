@@ -1,5 +1,3 @@
-//! What the system says about the session: "lock it", "we are about to sleep", "we are awake again"
-
 use super::News;
 use crate::act::Act;
 use crate::lock::Do;
@@ -12,10 +10,10 @@ const LOGIN: &str = "org.freedesktop.login1";
 const PATH: &str = "/org/freedesktop/login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
 
-/// While we hold this the computer waits with sleeping (for a few seconds at most), so the lock screen is there first
+// NOTE: While this is held the computer waits with sleeping (a few seconds at most), so the lock screen is
+// there first.
 static NOT_YET: Mutex<Option<OwnedFd>> = Mutex::new(None);
 
-/// It may sleep now
 pub fn ready_to_sleep() {
     if let Ok(mut n) = NOT_YET.lock() {
         n.take();
@@ -28,7 +26,6 @@ async fn hold(bus: &Connection) {
         *n = Some(fd);
     }
 }
-/// The session this shell belongs to, if that can be told
 async fn session(bus: &Connection) -> Option<OwnedObjectPath> {
     let id = std::env::var("XDG_SESSION_ID").ok()?;
     bus.call_method(Some(LOGIN), PATH, Some(MANAGER), "GetSession", &id).await.ok()?.body().deserialize().ok()

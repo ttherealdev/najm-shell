@@ -1,12 +1,9 @@
-//! What the settings say about things outside the shell: how Hyprland looks, the keyboard, and the lights
-
 use crate::services::{Helper, hypr, lights};
 use najm_core::config::{Config, Keyboard, Look, Rgb};
 use serde_json::{Map, Value, json};
 use std::process::ChildStdin;
 
 pub const PRESETS: [&str; 5] = ["crisp", "soft", "glass", "minimal", "fast"];
-/// A whole look by its name, as settings
 pub fn preset(name: &str) -> Option<Map<String, Value>> {
     let v = match name {
         "crisp" => json!({ "rounding": 8, "roundingPower": 2, "gapsIn": 4, "gapsOut": 8, "activeOpacity": 1, "inactiveOpacity": 1, "dimInactive": false, "blur": false, "shadow": true, "shadowRange": 10, "shadowPower": 3 }),
@@ -23,19 +20,15 @@ pub fn preset(name: &str) -> Option<Map<String, Value>> {
 
 #[derive(Default)]
 pub struct Outside {
-    /// What Hyprland was told last
     look: String,
     layer: String,
     keys: Option<(String, String)>,
     lights: Option<(Helper, ChildStdin)>,
-    /// What the lights were told last
     shown: String,
 }
 
 impl Outside {
-    /// Tell everybody what changed for them. True if the lights go out: they are let go in a moment.
     pub fn follow(&mut self, s: &Config, game: bool) -> bool {
-        // Game mode has a look of its own; when it ends Hyprland reads its config again, and we tell it anew
         if s.look.managed && !game {
             let l = look(&s.look);
             if l != self.look {
@@ -48,7 +41,6 @@ impl Outside {
             hypr::configure(l.clone(), String::new());
             self.layer = l;
         }
-        // Hyprland's own config has these already: only a change is told
         let k = keyboard(&s.keyboard);
         if self.keys.replace(k.clone()).is_some_and(|was| was != k) {
             hypr::configure(k.0, k.1);
@@ -74,18 +66,15 @@ impl Outside {
         }
         false
     }
-    /// They faded out, unless they were switched on again meanwhile
     pub fn let_go(&mut self, s: &Config) {
         if !(s.plugins.rgb && s.rgb.enabled) {
             self.lights = None;
         }
     }
-    /// Hyprland read its config again and forgot what it was told
     pub fn forgotten(&mut self) {
         self.look.clear();
         self.layer.clear();
     }
-    /// The lights take their colours from the wallpaper's
     pub fn recoloured(&mut self) {
         self.shown.clear();
     }
@@ -111,16 +100,14 @@ fn look(l: &Look) -> String {
         l.shadow, l.shadow_range, l.shadow_power, l.gaps_in, l.gaps_out, l.border,
     )
 }
-/// The glass behind the shell itself
 fn layer(l: &Look) -> String {
     let least = l.shell_ignore_alpha.clamp(0.0, 0.9);
     format!("hl.layer_rule({{ match = {{ namespace = \"^quickshell:shell$\" }}, blur = {}, xray = {}, ignore_alpha = {least:.2} }}) \
          hl.layer_rule({{ match = {{ namespace = \"^bar-capture$\" }}, no_anim = true }})", l.shell_blur, l.shell_xray)
 }
 
-/// As Lua, and as it was before
 fn keyboard(k: &Keyboard) -> (String, String) {
-    // these go into a command, so nothing but what a layout can be called
+    // NOTE: These go into a command, so only characters a layout name can have.
     let clean = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric() || "_-:,()".contains(*c)).collect::<String>();
     let all = |name: &str| k.layouts.iter().map(|l| clean(l[name].as_str().unwrap_or_default())).collect::<Vec<_>>().join(",");
     let (layout, variant) = (all("layout"), all("variant"));

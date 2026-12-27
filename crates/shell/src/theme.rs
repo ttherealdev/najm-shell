@@ -1,5 +1,3 @@
-//! najm's look in numbers: `theme/Theme.qml` and `theme/Colors.qml`
-
 use najm_core::config::Config;
 use najm_ui::anim::{self, Curve, Id, Tween};
 use najm_ui::el::Ui;
@@ -9,11 +7,9 @@ use serde_json::Value;
 
 macro_rules! palette {
     ($($name:ident $json:literal $default:literal),* $(,)?) => {
-        /// The colour roles. `scheme.json` has them; these are what they are without one.
         #[derive(Clone, Copy, Debug, PartialEq)]
         pub struct Palette { $(pub $name: Color),* }
         impl Palette {
-            /// Light letters on a dark ground
             pub fn dark(&self) -> bool {
                 let [r, g, b, _] = self.surface.0;
                 r * 0.3 + g * 0.6 + b * 0.1 < 0.5
@@ -24,11 +20,9 @@ macro_rules! palette {
                 };
                 Self { $($name: c($json, $default)),* }
             }
-            /// Every role on its own way to a new colour
             pub fn tinted<A>(&self, ui: &mut Ui<A>, id: Id, ms: f32) -> Self {
                 Self { $($name: ui.tint(id.with($json), self.$name, ms)),* }
             }
-            /// Every role `k` of the way to another palette
             pub fn mix(&self, to: &Self, k: f32) -> Self {
                 Self { $($name: self.$name.mix(to.$name, k)),* }
             }
@@ -60,7 +54,6 @@ palette! {
     outline_quiet "outlineVariant" "#4a4650",
 }
 
-/// How the bar is built
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
     Islands,
@@ -68,7 +61,6 @@ pub enum Style {
     Pills,
 }
 
-/// Sizes that follow from the settings
 #[derive(Clone, Copy, Debug)]
 pub struct Metrics {
     pub frame: f32,
@@ -77,9 +69,7 @@ pub struct Metrics {
     pub height: f32,
     pub radius: f32,
     pub flare: f32,
-    /// Pills float this far off the frame
     pub lift: f32,
-    /// How much slower (or faster) everything moves
     pub pace: f32,
 }
 impl Metrics {
@@ -101,11 +91,9 @@ impl Metrics {
             pace: c.motion.speed.max(0.3),
         }
     }
-    /// Where the islands start, from the top and the sides
     pub fn edge(&self) -> f32 {
         self.frame + self.lift
     }
-    /// The room windows leave at the top
     pub fn reserve(&self) -> f32 {
         self.frame + self.lift * 2.0 + self.height
     }
@@ -122,7 +110,6 @@ impl Metrics {
     pub fn island(&self) -> Tween {
         self.tween(550.0, anim::ISLAND)
     }
-    /// `k` times as long as a normal move through space
     pub fn spatial(&self, k: f32) -> Tween {
         self.tween(500.0 * k, anim::EXPRESSIVE)
     }
@@ -134,6 +121,5 @@ impl Metrics {
     }
 }
 
-/// Body text; [`Type`]'s other fields are set where they differ
 pub const BODY: Type = Type::new(14.0);
 pub const SMALL: Type = Type::new(12.0);

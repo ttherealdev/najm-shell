@@ -1,26 +1,18 @@
-//! The one surface the frame, the bar and everything that melts out of them is made of: `shaders/surface.frag`,
-//! the same file the Quickshell version compiles. This is `components/LiquidSurface.qml`'s half of it: the numbers.
-
 use crate::paint::{Color, Rect};
 
-/// How a shape joins the frame
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Melt {
-    /// It floats
     No,
     #[default]
     Yes,
-    /// It melts evenly, not less along the edges
     Full,
 }
 
-/// One body in the liquid. There are eight places: left, clock and right island, two drawers, three panels.
+// NOTE: The shader has eight places: left, clock and right island, two drawers, three panels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Body {
     pub rect: Rect,
-    /// Top left, top right, bottom right, bottom left
     pub radii: [f32; 4],
-    /// Its jelly, `[xx, xy, yx, yy]`
     pub m: [f32; 4],
     pub melt: Melt,
 }
@@ -33,19 +25,15 @@ impl Body {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Liquid {
     pub size: (f32, f32),
-    /// Thickness of the frame: left, top, right, bottom
     pub frame: [f32; 4],
     pub frame_radius: f32,
     pub color: Color,
-    /// How far things reach for each other
     pub reach: f32,
     pub shadow: bool,
     pub bodies: [Option<Body>; 8],
-    /// Which of the last three hang from an island
     pub attached: [bool; 3],
 }
 
-/// How far the frame's outer edge lies outside the screen
 const MARGIN: f32 = 50.0;
 
 fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
@@ -54,7 +42,8 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 }
 
 impl Liquid {
-    /// The shader's uniform block (std140): a matrix, the globals, then five vectors per body
+    // NOTE: Has to match the shader's uniform block (std140): a matrix, the globals, then five vectors per
+    // body.
     pub fn uniforms(&self) -> [f32; 200] {
         let mut u = [0.0; 200];
         let (w, h) = self.size;
@@ -84,7 +73,6 @@ impl Body {
         let inv = if det.abs() > 1e-6 { 1.0 / det } else { 1.0 };
         let least = 0.5 * (m00 + m11) - (0.25 * (m00 - m11) * (m00 - m11) + m01 * m01).sqrt();
 
-        // A corner that has gone into the frame is square: the frame's own corner takes over
         let into_frame = |x: f32, y: f32| {
             let (dx, dy) = ((x - inner[0]).abs() - inner[2], (y - inner[1]).abs() - inner[3]);
             dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0)

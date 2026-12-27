@@ -1,5 +1,3 @@
-//! What is behind everything: one picture or video, or two on their way from one to the other
-
 use super::{Change, Do, OWN, Walls};
 use crate::act::Act;
 use crate::app::Look;
@@ -27,9 +25,7 @@ pub fn view(look: &Look, ui: &mut Ui<Act>, w: &Walls) -> El<Act> {
 
     let e = change(look, ui, c, fit);
     if !c.started {
-        // Until everything is there, the old one stays. A picture that can't be read isn't waited for.
         let missing = e.inputs.iter().filter(|i| !ui.ready(&i.source, i.size, i.fit) && !ui.images_bad(&i.source)).count();
-        // compiled while nothing moves yet
         ui.prepare(&e.shader);
         if missing == 0 {
             ui.emit(act(Do::Started(c.turn)));
@@ -37,7 +33,6 @@ pub fn view(look: &Look, ui: &mut Ui<Act>, w: &Walls) -> El<Act> {
         return back.kids(c.from.as_deref().map(picture));
     }
     let broken = e.inputs.iter().any(|i| ui.images_bad(&i.source)) || !ui.prepare(&e.shader);
-    // It is still there for the first moment, so there is no gap if the new one is late
     let gone = ui.now_at(Id::new(("wall", c.turn))).is_some_and(|t| t >= 1.0);
     if broken || gone { back.kid(picture(&c.to)) } else { back.kid(effect(e).fill_w().fill_h()) }
 }
@@ -72,7 +67,7 @@ fn change(look: &Look, ui: &mut Ui<Act>, c: &Change, fit: Fit) -> Effect {
     let mut values = vec![("u_progress", Value::Number(t)), ("u_res", Value::Two([w, h]))];
     match c.kind {
         "slat-turn" | "sunlit-arcade" => {
-            // Not a picture but numbers for the light: every pixel has to arrive as it is
+            // NOTE: Not a picture but numbers for the light: every pixel has to arrive as it is.
             let light = shaders.join("transitions/studio-environment.png");
             inputs.push(Input { size: Some((1536, 1024)), ..input("u_studio_environment", light) });
             let three = |c: Color| Value::Three([c.0[0], c.0[1], c.0[2]]);
@@ -84,7 +79,6 @@ fn change(look: &Look, ui: &mut Ui<Act>, c: &Change, fit: Fit) -> Effect {
             ]);
         }
         "mosaic-tumble" => {
-            // Every place wants something, even if there are fewer than twenty
             for i in 0..20 {
                 let name = format!("u_tex_thumb_{i}");
                 inputs.push(match c.thumbs.get(i) {

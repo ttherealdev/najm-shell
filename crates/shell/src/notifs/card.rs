@@ -1,5 +1,3 @@
-//! One notification, as it looks in a pop-up and in the centre
-
 use super::{After, Do, Entry, ago, next_at, now};
 use crate::act::Act;
 use crate::app::{Look, Shape};
@@ -10,9 +8,7 @@ use najm_ui::el::{El, FieldLook, Side, Ui, col, filler, flow, icon, image, row, 
 use najm_ui::images::Fit;
 use najm_ui::text::{BOLD, DEMI, Type, plain};
 
-/// Pulled further than this, it goes when let go
 pub const LET_GO: f32 = 140.0;
-/// The way out: slide away, then the others close the gap
 const SLIDE: f32 = 240.0;
 const FOLD: f32 = 220.0;
 
@@ -21,7 +17,6 @@ pub struct Kind {
     pub compact: bool,
     pub selected: bool,
     pub width: f32,
-    /// Leaving with all the others, this much later than the first
     pub sweep: Option<f32>,
 }
 
@@ -32,7 +27,6 @@ pub fn card(look: &Look, ui: &mut Ui<Act>, e: &Entry, k: Kind) -> El<Act> {
     let (hot, critical) = (ui.hot(id), e.urgency == 2);
     let act = |d: Do| Act::Notif(d);
 
-    // ── On the way out, or being dragged ──
     let mut out = (0.0, 0.0);
     if state.leaving.is_some() || k.sweep.is_some() {
         let t = Tween::new(SLIDE + FOLD, Curve::Linear).after(k.sweep.unwrap_or(0.0));
@@ -53,7 +47,6 @@ pub fn card(look: &Look, ui: &mut Ui<Act>, e: &Entry, k: Kind) -> El<Act> {
         _ => (c.primary, c.on_primary),
     };
 
-    // ── The app, how long ago, and what you can do with any of them ──
     let size = if k.compact { 24.0 } else { 28.0 };
     let shape = match e.urgency {
         2 => Shape::Burst,
@@ -83,7 +76,6 @@ pub fn card(look: &Look, ui: &mut Ui<Act>, e: &Entry, k: Kind) -> El<Act> {
         head = head.kid(row().gap(2.0).opacity(seen).kid(later).kid(close));
     }
 
-    // ── What it says ──
     let hidden = k.popup && look.s.settings.notifs.privacy;
     let title = if hidden { "New notification".into() } else { plain(&e.summary) };
     let mut says = col().fill_w().gap(3.0).kid(text(title, Type { weight: BOLD, size: if k.compact { 14.0 } else { 15.0 }, ..BODY }, c.text).fill_w());
@@ -145,7 +137,6 @@ pub fn card(look: &Look, ui: &mut Ui<Act>, e: &Entry, k: Kind) -> El<Act> {
         }
     }
 
-    // ── A pop-up's time ──
     let s = &look.s.settings.notifs;
     let life = if critical && s.critical_stays { 0.0 } else if e.timeout > 0 { e.timeout as f32 } else { s.timeout as f32 * 1000.0 };
     if k.popup && life > 0.0 {
@@ -157,7 +148,6 @@ pub fn card(look: &Look, ui: &mut Ui<Act>, e: &Entry, k: Kind) -> El<Act> {
         inside = inside.kid(row().fill_w().pad([0.0, 2.0, 4.0, 0.0]).kid(stack().fill_w().h(3.0).round(1.5).bg(c.surface_container_highest).kid(bar)));
     }
 
-    // ── The card ──
     let bg = if k.popup {
         c.surface_container_high.alpha(0.0)
     } else if hot {
@@ -187,7 +177,6 @@ pub fn card(look: &Look, ui: &mut Ui<Act>, e: &Entry, k: Kind) -> El<Act> {
 
     let mut whole = stack().w(k.width).fold(1.0 - out.1);
     if x > 1.0 && state.leaving.is_none() && k.sweep.is_none() {
-        // What letting go would do, underneath
         let sure = pulled > LET_GO;
         let grow = ui.glide(id.with("sure"), if sure { 1.2 } else { 1.0 }, m.island());
         let bin = icon(if sure { "delete_forever" } else { "delete" }, 22.0, 0.0, c.on_error_container).scale(grow);

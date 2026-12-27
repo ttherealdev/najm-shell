@@ -1,5 +1,3 @@
-//! The clipboard: everything that was copied, to find and to use again
-
 mod view;
 
 pub use view::view;
@@ -24,13 +22,11 @@ pub enum Do {
     Pick,
     Forget(Option<usize>),
     Pin,
-    /// Open a link or a file, edit a picture
     Use,
     Clear,
 
     List(Arc<[Entry]>),
     Whole(i64, String),
-    /// Something changed: look again
     Again,
 }
 pub enum Effect {
@@ -61,20 +57,16 @@ pub const FILTERS: [(Filter, &str, &str); 8] = [
 pub struct Clips {
     pub open: bool,
     all: Arc<[Entry]>,
-    /// Numbers of those that fit, in `all`
     results: Vec<usize>,
     query: String,
     filter: Filter,
     current: usize,
-    /// All of the one that is looked at, once it is there
     whole: Option<(i64, String)>,
     asked: Option<i64>,
     clicked: Option<(usize, Instant)>,
-    /// New with every opening: it starts at the top
     turn: u32,
 }
 
-/// Two clicks within this are one double click
 const DOUBLE: Duration = Duration::from_millis(400);
 
 impl Entry {
@@ -85,7 +77,6 @@ impl Entry {
             Filter::Of(k) => self.kind == k,
         }
     }
-    /// The colour it is, if it is one
     pub fn colour(&self) -> Option<Color> {
         let s = self.text.trim();
         if let Some(rest) = s.to_lowercase().strip_prefix("rgb") {
@@ -98,7 +89,6 @@ impl Entry {
         }
         Color::hex(&format!("#{}", hex.get(..6)?))
     }
-    /// "github.com"
     pub fn host(&self) -> &str {
         let t = self.text.trim();
         let after = t.split_once("://").map_or(t, |p| p.1);
@@ -120,7 +110,6 @@ impl Clips {
         self.results = (0..self.all.len()).filter(|i| self.all[*i].fits(self.filter) && has(&self.all[*i])).collect();
         self.current = self.current.min(self.results.len().saturating_sub(1));
     }
-    /// A long one comes in two parts: its beginning at once, all of it when somebody looks
     fn read(&mut self) -> Vec<Effect> {
         let Some((id, long)) = self.entry().map(|e| (e.id, e.kind != Kind::Image && e.chars > e.text.chars().count())) else { return vec![] };
         if !long || self.asked == Some(id) {
@@ -206,7 +195,6 @@ impl Clips {
             }
 
             Do::List(all) => {
-                // The one that was looked at stays looked at
                 let id = self.entry().map(|e| e.id).filter(|_| self.current > 0);
                 self.all = all;
                 self.look();
@@ -236,7 +224,6 @@ impl Clips {
             _ => return None,
         })
     }
-    /// Keys that mean something else here than in a text field
     pub fn first(&self, k: &Key) -> Option<Do> {
         (k.sym == Sym::Delete).then_some(Do::Forget(None))
     }

@@ -1,5 +1,3 @@
-//! Pictures of the screen (the CLI takes them) and films of it (gpu-screen-recorder)
-
 use super::{Helper, News, cli};
 use crate::act::Act;
 use crate::capture::{Do, Scene, Spot};
@@ -8,7 +6,6 @@ use najm_core::paths;
 use serde_json::Value;
 use std::process::{Command, Stdio};
 
-/// Which windows are where on the monitor in use
 pub fn scene() -> Option<Scene> {
     let ask = |what: &str| -> Option<Vec<Value>> { serde_json::from_slice(&Command::new("hyprctl").args(["-j", what]).output().ok()?.stdout).ok() };
     let (monitors, clients) = (ask("monitors")?, ask("clients").unwrap_or_default());
@@ -18,7 +15,6 @@ pub fn scene() -> Option<Scene> {
     let shown = [&m["activeWorkspace"]["id"], &m["specialWorkspace"]["id"]].map(|v| v.as_i64().unwrap_or(0));
     let here = |c: &&Value| c["mapped"] != false && c["hidden"] != true && c["workspace"]["id"].as_i64().is_some_and(|w| w != 0 && shown.contains(&w));
     let mut all: Vec<&Value> = clients.iter().filter(here).collect();
-    // what covers the others first
     all.sort_by_key(|c| (c["fullscreen"].as_i64().unwrap_or(0) == 0, c["focusHistoryID"].as_i64().unwrap_or(0)));
     let spot = |c: &Value| Spot { x: n(&c["at"][0]) - n(&m["x"]), y: n(&c["at"][1]) - n(&m["y"]), w: n(&c["size"][0]), h: n(&c["size"][1]) };
     let turned = m["transform"].as_i64().unwrap_or(0) % 2 == 1;
@@ -53,10 +49,8 @@ fn flags(s: &Shot) -> Vec<String> {
     f.extend(["--format".into(), s.format.clone(), "--quality".into(), s.quality.to_string()]);
     f
 }
-/// By then our own windows are off the screen, also where the compositor moves them out slowly
 const GONE: std::time::Duration = std::time::Duration::from_millis(500);
 
-/// Of a part of the screen, or of all of it
 pub fn shoot(s: Shot, output: String, part: Option<(Spot, f32)>, frozen: bool) {
     std::thread::spawn(move || {
         let mut args: Vec<String> = match part {
@@ -91,7 +85,6 @@ fn arguments(r: &Record) -> Vec<String> {
     }
     a
 }
-/// `target` is an output, or "640x480+10+20"
 pub fn record(r: Record, target: String, news: News) {
     std::thread::spawn(move || {
         std::thread::sleep(GONE);
@@ -126,14 +119,12 @@ pub fn record(r: Record, target: String, news: News) {
         }
     });
 }
-/// Films all the time and keeps only the last seconds, until somebody wants them
 pub fn replay(r: &Record, output: &str) -> Option<Helper> {
     let dir = if r.dir.is_empty() { paths::home().join("Videos/Recordings") } else { r.dir.clone().into() }.join("Replays");
     std::fs::create_dir_all(&dir).ok()?;
     let seconds = r.replay_secs.max(5).to_string();
     let mut h = Helper::start(Command::new("gpu-screen-recorder").args(["-w", output, "-r", &seconds]).args(arguments(r)).arg("-o").arg(&dir).stdout(Stdio::piped()))?;
     h.lines(|line| {
-        // it says where it put one
         if [".mp4", ".mkv", ".webm"].iter().any(|e| line.trim().ends_with(e)) {
             cli::tell(&["rec", "done", line.trim()]);
         }
@@ -142,8 +133,7 @@ pub fn replay(r: &Record, output: &str) -> Option<Helper> {
     Some(h)
 }
 
-/// Stop it, or pause it and let it go on
 pub fn signal(pid: u32, pause: bool) {
-    // SAFETY: a plain system call; the process is our own child, which isn't gone before `Ended`
+    // NOTE: Safe: a plain system call; the process is our own child, which isn't gone before `Ended`.
     unsafe { libc::kill(pid as i32, if pause { libc::SIGUSR2 } else { libc::SIGINT }) };
 }

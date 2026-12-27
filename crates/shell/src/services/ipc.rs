@@ -1,6 +1,3 @@
-//! How `najm …` commands and shortcuts reach the running shell: a socket that takes one line of JSON,
-//! `["target", "function", "argument", …]`, and answers with text
-
 use super::News;
 use crate::act::Act;
 use anyhow::{Context, Result, bail};
@@ -12,12 +9,10 @@ use std::time::Duration;
 
 fn path() -> Result<PathBuf> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").context("no XDG_RUNTIME_DIR")?;
-    // one shell per session: a second Hyprland on another terminal has its own
     let session = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "wayland-0".into());
     Ok(PathBuf::from(dir).join(format!("najm-{}.sock", session.replace('/', "_"))))
 }
 
-/// The other side: ask a running shell
 pub fn call(args: &[String]) -> Result<String> {
     let mut s = UnixStream::connect(path()?).context("the shell isn't running")?;
     writeln!(s, "{}", serde_json::to_string(args)?)?;

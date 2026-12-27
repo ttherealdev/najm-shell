@@ -1,5 +1,3 @@
-//! USB devices: what is plugged in (from sysfs), and being told when that changes (from the kernel).
-
 use anyhow::Result;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::net::{AddressFamily, RecvFlags, SocketFlags, SocketType, bind, netlink, recv, socket_with};
@@ -8,7 +6,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// A device shows up in pieces (the device, its interfaces, its drivers). Quiet for this long means it is all there.
 const SETTLED: Duration = Duration::from_millis(700);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -43,7 +40,6 @@ impl Kind {
             Self::Other => "USB device",
         }
     }
-    /// A name from the freedesktop icon set
     pub fn icon(self) -> &'static str {
         match self {
             Self::Drive => "drive-removable-media-usb",
@@ -66,17 +62,14 @@ impl Kind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Device {
-    /// The port it is in, `1-4.2`
     pub port: String,
     pub name: String,
     pub kind: Kind,
-    /// `vendor:product`
     pub id: String,
 }
 
 const SYSFS: &str = "/sys/bus/usb/devices";
 
-/// Everything plugged in except hubs, which only pass others on
 pub fn usb() -> Vec<Device> {
     scan(Path::new(SYSFS))
 }
@@ -88,7 +81,6 @@ fn scan(root: &Path) -> Vec<Device> {
         .flatten()
         .filter_map(|e| {
             let port = e.file_name().into_string().ok()?;
-            // `usb1` is the controller itself and `1-4:1.0` an interface of `1-4`
             (!port.starts_with("usb") && !port.contains(':')).then(|| read(&e.path(), port))?
         })
         .collect();
@@ -133,7 +125,6 @@ fn kind(dir: &Path, port: &str, product: &str) -> Kind {
     let has = |c: &str| interfaces.iter().any(|i| class(i) == c);
     let says = |words: &[&str]| words.iter().any(|w| product.to_lowercase().contains(w));
 
-    // Many devices are several things at once; the most telling one decides
     if has("06") || interfaces.iter().any(|i| attr(i, "interface").is_some_and(|n| n == "MTP")) {
         return Kind::Phone;
     }
@@ -151,7 +142,6 @@ fn kind(dir: &Path, port: &str, product: &str) -> Kind {
     if interfaces.iter().any(|i| i.join("net").is_dir()) {
         return Kind::Network;
     }
-    // Gaming mice also claim to be a keyboard and the other way round: trust the name, then what comes first
     if has("03") {
         if says(&["keyboard"]) {
             return Kind::Keyboard;
@@ -169,7 +159,6 @@ fn kind(dir: &Path, port: &str, product: &str) -> Kind {
     Kind::Other
 }
 
-/// The kernel made a `js0` for it: it is something to play with, whatever it calls itself
 fn has_joystick(dir: &Path, depth: u8) -> bool {
     fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).any(|e| {
         let name = e.file_name();
@@ -177,7 +166,6 @@ fn has_joystick(dir: &Path, depth: u8) -> bool {
     })
 }
 
-/// The disk a USB drive became (`sdb`), once the kernel has made it
 pub fn disk_of(port: &str) -> Option<String> {
     let device = fs::canonicalize(Path::new(SYSFS).join(port)).ok()?;
     fs::read_dir("/sys/block").ok()?.flatten().find_map(|b| {
@@ -192,9 +180,7 @@ pub enum Change {
     Removed(Device),
 }
 
-/// Call `on` for every device plugged in or removed from now on. Sleeps in between; nothing is polled.
 pub fn watch(mut on: impl FnMut(Change)) -> Result<()> {
-    // Group 1 is the kernel's own messages: they need no udev and no rights
     let sock = socket_with(AddressFamily::NETLINK, SocketType::DGRAM, SocketFlags::CLOEXEC, Some(netlink::KOBJECT_UEVENT))?;
     bind(&sock, &netlink::SocketAddrNetlink::new(0, 1))?;
     let mut known = usb();
@@ -212,7 +198,7 @@ pub fn watch(mut on: impl FnMut(Change)) -> Result<()> {
                 }
                 known = now;
             }
-            // too many messages at once: some were dropped, so look for ourselves
+            // NOTE: Too many messages at once: some were dropped, so look for ourselves.
             Ok(_) => match recv(&sock, &mut buf[..], RecvFlags::empty()) {
                 Ok((n, _)) => pending |= is_usb(&buf[..n]),
                 Err(rustix::io::Errno::NOBUFS) => pending = true,
@@ -230,7 +216,7 @@ fn is_usb(message: &[u8]) -> bool {
 }
 
 fn changes(before: &[Device], after: &[Device]) -> Vec<Change> {
-    // Not by port: moving a mouse to another port while it settles is not news, a second identical mouse is
+    // NOTE: Not compared by port: moving a mouse to another port is not news, a second identical mouse is.
     let mut gone = before.to_vec();
     let mut new = vec![];
     for d in after {

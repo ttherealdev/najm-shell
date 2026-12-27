@@ -1,5 +1,3 @@
-//! What some settings pages need to know, asked for when they open
-
 use super::{News, cli};
 use crate::act::Act;
 use crate::prefs::Do;
@@ -29,7 +27,6 @@ fn learn(what: &str, with: &str) -> Value {
         "check" => {
             let all = Command::new(cli::program()).args(["hypr", "check"]).output().map(|o| [o.stdout, o.stderr].concat()).unwrap_or_default();
             let all = String::from_utf8_lossy(&all).into_owned();
-            // colours of a terminal mean nothing here
             let mut clean = String::new();
             let mut rest = all.as_str();
             while let Some(i) = rest.find('\u{1b}') {
@@ -46,7 +43,6 @@ fn learn(what: &str, with: &str) -> Value {
             let (all, mine) = all.split_once("\n-\n").unwrap_or((&all, ""));
             let one = |l: &str| {
                 let (address, name) = l.strip_prefix("Device ")?.split_once(' ')?;
-                // those without a name only have their address again
                 (!mine.contains(address) && name.replace('-', ":") != address).then(|| json!({ "address": address, "name": name }))
             };
             json!(all.lines().filter_map(one).collect::<Vec<_>>())
@@ -60,7 +56,6 @@ fn learn(what: &str, with: &str) -> Value {
         "fonts" => {
             let all = shell("fc-list :charset=1f600 family | sort -u");
             let mut all: Vec<&str> = all.lines().filter_map(|l| l.split(',').next()).map(str::trim).filter(|l| l.to_lowercase().contains("moji")).collect();
-            // the usual one first
             all.sort_by_key(|f| (*f != "Noto Color Emoji", *f));
             json!(all)
         }
@@ -80,14 +75,12 @@ fn learn(what: &str, with: &str) -> Value {
 pub fn ask(what: &'static str, with: String, news: News) {
     std::thread::spawn(move || news.send(Act::Prefs(Do::Fact(what, learn(what, &with).into()))));
 }
-/// Have the CLI do something, then look how it is now
 pub fn after(args: Vec<String>, what: &'static str, news: News) {
     std::thread::spawn(move || {
         cli::ask(&args.iter().map(String::as_str).collect::<Vec<_>>(), None);
         news.send(Act::Prefs(Do::Fact(what, learn(what, "{}").into())));
     });
 }
-/// How a screen is set up, kept for the next time Hyprland starts (`hypr/najm/conf/monitors.lua` reads it)
 pub fn keep_monitor(output: &str, how: Value) {
     let file = paths::config().join("monitors.json");
     let mut all = read_json(&file).filter(Value::is_object).unwrap_or_else(|| json!({}));
@@ -96,7 +89,6 @@ pub fn keep_monitor(output: &str, how: Value) {
         eprintln!("najm: {}: {e:#}", file.display());
     }
 }
-/// Any program; it may be told something nobody else should read, like a password
 pub fn run(command: Vec<String>, secret: Option<String>, then: &'static str, with: String, news: News) {
     std::thread::spawn(move || {
         let Some((program, args)) = command.split_first() else { return };
@@ -118,7 +110,6 @@ pub fn run(command: Vec<String>, secret: Option<String>, then: &'static str, wit
         }
     });
 }
-/// Something with a plugin, and what came of it. `about` is what it was asked for: an id or a link.
 pub fn plugin(args: Vec<String>, about: String, news: News) {
     std::thread::spawn(move || {
         let out = Command::new(cli::program()).arg("plugin").args(&args).stdin(Stdio::null()).output();
@@ -135,7 +126,6 @@ pub fn plugin(args: Vec<String>, about: String, news: News) {
         news.send(Act::Prefs(Do::PluginDone(about, answer)));
     });
 }
-/// This app for that from now on; Hyprland's shortcuts start it too
 pub fn use_app(role: String, id: String, terminal: String, news: News) {
     std::thread::spawn(move || {
         let said = Command::new(cli::program()).args(["apps", "set", &role, &id]).env("NAJM_TERMINAL", if terminal.is_empty() { "kitty" } else { &terminal }).output();

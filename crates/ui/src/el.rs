@@ -1,6 +1,4 @@
-//! The tree a frame is made of. Elements say what they are and how big they want to be; [`Stage::render`] measures them,
-//! puts them in place, paints them and notes what can be hovered and clicked. `A` is what the app can be asked to do:
-//! a click doesn't run code here, it hands back an `A`.
+// NOTE: A click doesn't run code here: it hands back an `A`, which the app acts on.
 
 use crate::anim::{Curve, Id, Jelly, Motion, Tween};
 use crate::effect::{Drawn, Effect};
@@ -16,15 +14,12 @@ use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Len {
-    /// As big as what is inside
     #[default]
     Auto,
     Px(f32),
-    /// A share of what is left
     Fill,
 }
 
-/// Where children go across the direction they are laid out in
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Side {
     #[default]
@@ -39,26 +34,19 @@ type Draw = Rc<dyn Fn(&mut Painter, Rect)>;
 enum What {
     Row,
     Col,
-    /// Everything on top of each other
     Stack,
-    /// A row that continues on the next line
     Flow,
     Text(String, Type, Color, Option<Rc<Shaped>>),
     Icon(&'static str, f32, f32, Color),
-    /// An SVG path, the size of its canvas, its size and colour
     Vector(&'static str, f32, f32, Color),
-    /// A morph, its size and colour, and how far it is
     Shape(Rc<crate::shapes::Morph>, f32, Color, f32),
     Picture(Option<Texture>, [f32; 4]),
     Image(Source, Fit),
-    /// A picture inside a closed line, whose points are made from where it is
     Cut(Source, (u32, u32), Rc<dyn Fn(Rect) -> Vec<(f32, f32)>>),
     Effect(Box<Effect>),
     Field(Box<Field>),
-    /// Shows a part of its one child, which may be longer (or wider)
     Scroll(Id, Axis),
     Draw(Draw),
-    /// Made after layout, from where things with a name ended up
     Liquid(Rc<dyn Fn(&dyn Fn(Id) -> Option<Rect>) -> Liquid>),
 }
 
@@ -68,14 +56,12 @@ pub enum Axis {
     Y,
 }
 
-/// How a text field looks
 #[derive(Clone, Debug)]
 pub struct FieldLook {
     pub text: Type,
     pub ink: Color,
     pub hint: String,
     pub hint_ink: Color,
-    /// The caret and what is selected
     pub accent: Color,
 }
 struct Field {
@@ -83,12 +69,10 @@ struct Field {
     look: FieldLook,
     line: Line,
     focused: bool,
-    /// Where the caret is on its way to its letter
     caret_x: f32,
     caret_alpha: f32,
 }
 
-/// Dragged with the button held: how far since it was pressed, and whether it was let go
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pull {
     pub x: f32,
@@ -104,23 +88,17 @@ struct Pose {
     m: [f32; 4],
 }
 
-/// What can happen to an element, and what the app is asked to do then
 pub struct On<A> {
     pub click: Option<A>,
     pub right: Option<A>,
     pub middle: Option<A>,
-    /// Steps of the wheel, up is positive
     pub scroll: Option<Rc<dyn Fn(f32) -> A>>,
-    /// Held and moved: where the pointer is in the element, 0…1 across and down
     pub drag: Option<Rc<dyn Fn(f32, f32) -> A>>,
-    /// Let go after that
     pub drop: Option<Rc<dyn Fn(f32, f32) -> A>>,
     pub pull: Option<Rc<dyn Fn(Pull) -> A>>,
-    /// The text of a field changed
     pub edit: Option<Rc<dyn Fn(String) -> A>>,
     pub enter: Option<A>,
     pub leave: Option<A>,
-    /// The pointer moved on it
     pub over: Option<A>,
 }
 impl<A> Default for On<A> {
@@ -138,9 +116,7 @@ pub struct El<A> {
     pad: [f32; 4],
     gap: f32,
     side: Side,
-    /// Where all children together sit along their direction, when there is room to spare
     along: Side,
-    /// Not laid out with the others: at this fraction of the parent, moved by this much
     float: Option<((f32, f32), (f32, f32))>,
     fill: Color,
     fill_to: Option<Color>,
@@ -154,25 +130,19 @@ pub struct El<A> {
     id: Option<Id>,
     on: On<A>,
     measured: Option<(f32, f32, f32, f32)>,
-    /// Its size takes a moment to follow what is inside
     soft: Option<(Id, Tween)>,
-    /// When its place changes, it moves there
     settle: Option<(Id, Tween)>,
-    /// Only this much of its height, the rest is cut
     fold: f32,
     natural: (f32, f32),
     rect: Rect,
-    /// The colour of links in it, or of its scroll bar
     link: Color,
 }
 
-/// What laying out needs
 struct Lay<'a> {
     fonts: &'a mut Fonts,
     motion: &'a mut Motion,
     places: HashMap<Id, Rect>,
     scrolls: &'a mut HashMap<Id, Scrolled>,
-    /// How far everything here is scrolled
     shifted: (f32, f32),
 }
 
@@ -191,7 +161,6 @@ pub fn flow<A>() -> El<A> {
 pub fn space<A>(w: f32, h: f32) -> El<A> {
     El::new(What::Stack).w(w).h(h)
 }
-/// Takes what is left
 pub fn filler<A>() -> El<A> {
     El::new(What::Stack).fill_w().fill_h()
 }
@@ -207,19 +176,15 @@ pub fn vector<A>(path: &'static str, canvas: f32, size: f32, color: Color) -> El
 pub fn picture<A>(t: Option<Texture>, uv: [f32; 4]) -> El<A> {
     El::new(What::Picture(t, uv))
 }
-/// A picture from a file or from pixels, loaded in the background
 pub fn image<A>(s: Source, fit: Fit) -> El<A> {
     El::new(What::Image(s, fit))
 }
-/// A picture that covers its place, but is only seen inside a closed line of points. `size` is how big it is loaded, in
-/// pixels: the place may change every frame, the picture shouldn't.
 pub fn cut<A>(s: Source, size: (u32, u32), line: impl Fn(Rect) -> Vec<(f32, f32)> + 'static) -> El<A> {
     El::new(What::Cut(s, size, Rc::new(line)))
 }
 pub fn effect<A>(e: Effect) -> El<A> {
     El::new(What::Effect(Box::new(e)))
 }
-/// Shows part of `kid` and scrolls through the rest
 pub fn scroll<A>(id: Id, axis: Axis, kid: El<A>) -> El<A> {
     El::new(What::Scroll(id, axis)).clip().kid(kid)
 }
@@ -309,7 +274,6 @@ impl<A> El<A> {
         self.max.1 = v;
         self
     }
-    /// Left, top, right, bottom
     pub fn pad(mut self, p: [f32; 4]) -> Self {
         self.pad = p;
         self
@@ -324,7 +288,6 @@ impl<A> El<A> {
         self.gap = g;
         self
     }
-    /// Across the direction of the children
     pub fn side(mut self, s: Side) -> Self {
         self.side = s;
         self
@@ -336,12 +299,10 @@ impl<A> El<A> {
         self.along = s;
         self
     }
-    /// Children in the very middle
     pub fn centered(mut self) -> Self {
         (self.side, self.along) = (Side::Center, Side::Center);
         self
     }
-    /// On top of the parent: `(0.5, 0.5)` is its middle, `(1.0, 0.0)` its top right corner
     pub fn float(mut self, at: (f32, f32), shift: (f32, f32)) -> Self {
         self.float = Some((at, shift));
         self
@@ -384,7 +345,6 @@ impl<A> El<A> {
         self.pose = Some(p);
         self
     }
-    /// Moved, scaled and turned after layout: neighbours don't notice
     pub fn shift(self, x: f32, y: f32) -> Self {
         self.posed(|p| p.shift = (x, y))
     }
@@ -397,12 +357,10 @@ impl<A> El<A> {
     pub fn jelly(self, m: [f32; 4]) -> Self {
         self.posed(|p| p.m = m)
     }
-    /// When its size changes, it gets there in this time
     pub fn soft(mut self, id: Id, t: Tween) -> Self {
         self.soft = Some((id, t));
         self
     }
-    /// Folded away: 1 is all of it, 0 nothing
     pub fn fold(mut self, k: f32) -> Self {
         self.fold = k.clamp(0.0, 1.0);
         self
@@ -411,12 +369,10 @@ impl<A> El<A> {
         self.clip = true;
         self
     }
-    /// What is under it can't be clicked through it
     pub fn solid(mut self) -> Self {
         self.solid = true;
         self
     }
-    /// Name it, so it can be asked about: [`Ui::hot`], [`Ui::held`]
     pub fn id(mut self, id: Id) -> Self {
         self.id = Some(id);
         self
@@ -441,17 +397,14 @@ impl<A> El<A> {
         self.on.drag = Some(Rc::new(f));
         self
     }
-    /// Let go after a [`Self::drag`], here
     pub fn dropped(mut self, f: impl Fn(f32, f32) -> A + 'static) -> Self {
         self.on.drop = Some(Rc::new(f));
         self
     }
-    /// Dragged around, and let go
     pub fn pull(mut self, f: impl Fn(Pull) -> A + 'static) -> Self {
         self.on.pull = Some(Rc::new(f));
         self
     }
-    /// When others come and go around it, it glides to its new place
     pub fn settle(mut self, id: Id, t: Tween) -> Self {
         self.settle = Some((id, t));
         self
@@ -460,7 +413,6 @@ impl<A> El<A> {
         self.on.enter = Some(a);
         self
     }
-    /// Every time the pointer moves on it. Unlike [`Self::enter`], not when it only slid under a pointer that stands still.
     pub fn over(mut self, a: A) -> Self {
         self.on.over = Some(a);
         self
@@ -470,13 +422,10 @@ impl<A> El<A> {
         self
     }
 
-    // ── Layout ──────────────────────────────────────────────────────────
-
     fn clamp(&self, (w, h): (f32, f32)) -> (f32, f32) {
         (w.clamp(self.min.0, self.max.0.max(self.min.0)), h.clamp(self.min.1, self.max.1.max(self.min.1)))
     }
 
-    /// How big it wants to be when it may be at most this big
     fn measure(&mut self, w: f32, h: f32, lay: &mut Lay) -> (f32, f32) {
         if let Some((mw, mh, rw, rh)) = self.measured
             && (mw, mh) == (w, h)
@@ -506,7 +455,6 @@ impl<A> El<A> {
                 let free = lay.fonts.shape(s, t, None);
                 let fits = free.w <= w + 0.5 && !(t.lines != 1 && s.contains('\n'));
                 let done = if fits && !t.centered { free } else { lay.fonts.shape(s, t, Some(w)) };
-                // a line that was cut takes all the room it had
                 let size = (if t.lines == 1 && !fits && w.is_finite() { w } else { done.w }, done.h);
                 *shaped = Some(done);
                 size
@@ -539,7 +487,6 @@ impl<A> El<A> {
         }
     }
 
-    /// A row or a column: first everyone with a size of their own, then the rest shares what is left
     fn measure_line(&mut self, room: (f32, f32), lay: &mut Lay) -> (f32, f32) {
         let flat = matches!(self.what, What::Row);
         let (main, cross) = if flat { room } else { (room.1, room.0) };
@@ -571,10 +518,8 @@ impl<A> El<A> {
         if flat { (used, widest) } else { (widest, used) }
     }
 
-    /// Put it at `r`, and everything in it where it goes
     fn place(&mut self, mut r: Rect, lay: &mut Lay) {
         if let Some((id, t)) = self.settle {
-            // Where it is in the scrolled content: scrolling is not moving
             let (sx, sy) = lay.shifted;
             let at = lay.motion.to(id.with("place"), [r.x + sx, r.y + sy, 0.0, 0.0], t);
             (r.x, r.y) = (at[0] - sx, at[1] - sy);
@@ -589,7 +534,6 @@ impl<A> El<A> {
         if let What::Scroll(id, axis) = self.what {
             return self.place_scrolled(id, axis, r, lay);
         }
-        // While its size is on the way, what is inside is already laid out for where it will be
         let (dx, dy) = if self.soft.is_some() || self.fold < 1.0 { (r.w - self.natural.0, r.h - self.natural.1) } else { (0.0, 0.0) };
         let part = |s: Side| match s {
             Side::Center => 0.5,
@@ -623,7 +567,6 @@ impl<A> El<A> {
         lay.shifted = before;
     }
 
-    /// Where every child goes inside `r`
     fn arrange(&mut self, r: Rect, lay: &mut Lay) -> Vec<Rect> {
         let [l, t, rr, b] = self.pad;
         let inner = Rect::new(r.x + l, r.y + t, (r.w - l - rr).max(0.0), (r.h - t - b).max(0.0));
@@ -706,31 +649,24 @@ impl<A> El<A> {
     }
 }
 
-/// How far something is scrolled
 #[derive(Default)]
 struct Scrolled {
     to: f32,
     now: f32,
     long: f32,
     room: f32,
-    /// Go there at once: a finger on a touchpad is its own animation
     jump: bool,
-    /// When it last moved
     moved: f64,
     seen: bool,
 }
-/// What a field knows between frames
 struct Typing {
     line: Line,
-    /// The text the app gave us last
     told: String,
     touched: f64,
     seen: bool,
-    /// As it was drawn: to find the letter under the pointer
     shaped: Option<(Rc<Shaped>, f32)>,
 }
 
-/// Somewhere the pointer can be
 struct Spot<A> {
     id: Id,
     rect: Rect,
@@ -754,11 +690,8 @@ pub enum Button {
     Middle,
 }
 
-/// What one window remembers between frames: what moves, where the pointer is and what is under it
 pub struct Stage<A> {
-    /// The view asked where the pointer is
     follows: std::cell::Cell<bool>,
-    /// Tells this window's stage from the others'
     pub number: u64,
     pub motion: Motion,
     jellies: HashMap<Id, (Jelly, u64)>,
@@ -805,7 +738,6 @@ impl<A> Default for Stage<A> {
     }
 }
 
-/// What building a frame can ask for
 pub struct Ui<'a, A> {
     pub stage: &'a mut Stage<A>,
     pub fonts: &'a mut Fonts,
@@ -819,46 +751,36 @@ impl<A> Ui<'_, A> {
     pub fn time(&self) -> f64 {
         self.stage.time
     }
-    /// The pointer is on it
     pub fn hot(&self, id: Id) -> bool {
         self.stage.hot.contains(&id)
     }
-    /// Where the pointer is in this element, if it is
     pub fn pointer_in(&self, id: Id) -> Option<(f32, f32)> {
-        // what is made from this has to be made again when it moves
         self.stage.follows.set(true);
         let (at, p) = (self.place(id)?, self.stage.pointer.filter(|_| self.hot(id))?);
         Some((p.0 - at.x, p.1 - at.y))
     }
-    /// It is being pressed
     pub fn held(&self, id: Id) -> bool {
         self.stage.held.is_some_and(|(h, _)| h == id)
     }
-    /// A number on its way to `to`
     pub fn glide(&mut self, id: Id, to: f32, t: Tween) -> f32 {
         self.stage.motion.to(id, [to, 0.0, 0.0, 0.0], t)[0]
     }
-    /// Where something with a name was in the last frame
     pub fn place(&self, id: Id) -> Option<Rect> {
         self.stage.places.get(&id).copied()
     }
-    /// Where a number is right now, if it is known
     pub fn now_at(&self, id: Id) -> Option<f32> {
         self.stage.motion.peek(id).map(|v| v[0])
     }
-    /// The same, coming from `from` when it is new
     pub fn glide_in(&mut self, id: Id, from: f32, to: f32, t: Tween) -> f32 {
         self.stage.motion.from(id, [from, 0.0, 0.0, 0.0], [to, 0.0, 0.0, 0.0], t)[0]
     }
     pub fn tint(&mut self, id: Id, to: Color, ms: f32) -> Color {
         Color(self.stage.motion.to(id, to.0, Tween::new(ms, Curve::Linear)))
     }
-    /// Goes round and round: 0…1 every `ms`
     pub fn cycle(&mut self, ms: f64) -> f32 {
         self.stage.motion.keep_going();
         ((self.stage.time * 1000.0 / ms) % 1.0) as f32
     }
-    /// The jelly of a body whose middle is at `at`
     pub fn jelly(&mut self, id: Id, at: (f32, f32), amount: f32) -> [f32; 4] {
         let (j, seen) = self.stage.jellies.entry(id).or_default();
         *seen = self.stage.frame;
@@ -867,7 +789,6 @@ impl<A> Ui<'_, A> {
         }
         j.matrix()
     }
-    /// A Material shape that flows into the next one when `to` changes
     pub fn shape(&mut self, id: Id, to: Shape, size: f32, color: Color, t: Tween) -> El<A> {
         let frame = self.stage.frame;
         let (from, now, turn, seen) = self.stage.morphs.entry(id).or_insert((to, to, 0, frame));
@@ -879,32 +800,25 @@ impl<A> Ui<'_, A> {
         let k = if turn == 0 { 1.0 } else { self.glide_in(id.with(("morph", turn)), 0.0, 1.0, t) };
         El::new(What::Shape(self.shapes.morph(from, to), size, color, k))
     }
-    /// Whether a picture is there at this size (in pixels; nothing is the window's own). Asking for it loads it.
     pub fn ready(&mut self, s: &Source, size: Option<(u32, u32)>, fit: Fit) -> bool {
         let px = |v: f32| (v * self.fonts.scale).round().max(1.0) as u32;
         let size = size.unwrap_or((px(self.size.0), px(self.size.1)));
         self.images.get(self.gl, s, size, fit).is_some()
     }
-    /// Read and compile an effect's shader now, not when it is on. False if it can't be used.
     pub fn prepare(&mut self, shader: &std::path::Path) -> bool {
         self.gl.prepare(shader)
     }
-    /// Videos stand still
     pub fn pause_videos(&mut self, yes: bool) {
         self.images.pause(yes);
     }
-    /// This picture can't be shown: no need to leave room for it
     pub fn images_bad(&self, s: &Source) -> bool {
         self.images.is_bad(s)
     }
-    /// Ask the app for something, from inside a view: a countdown ran out, a picture is wanted
     pub fn emit(&mut self, a: A) {
         self.stage.outbox.push(a);
     }
-    /// How much is left of `ms`, 1 to 0. It stands still while `paused`.
     pub fn countdown(&mut self, id: Id, ms: f32, paused: bool) -> f32 {
         let frame = self.stage.frame;
-        // after a pause without frames, the first one is not a long one
         let passed = if paused { 0.0 } else { self.stage.dt.min(0.05) * 1000.0 };
         let (gone, seen) = self.stage.clocks.entry(id).or_insert((-passed, frame));
         (*gone, *seen) = ((*gone + passed).min(ms), frame);
@@ -914,7 +828,6 @@ impl<A> Ui<'_, A> {
         }
         left
     }
-    /// A line of text to type in. `text` is what the app has; every change is handed to `edit`.
     pub fn field(&mut self, id: Id, text: &str, look: FieldLook, edit: impl Fn(String) -> A + 'static) -> El<A> {
         let time = self.stage.time;
         let focused = self.stage.focus == Some(id);
@@ -927,7 +840,6 @@ impl<A> Ui<'_, A> {
             }
         }
         let line = t.line.clone();
-        // The caret stands still while typing and breathes when not
         let still = ((time - t.touched) * 1000.0) as f32 - 600.0;
         let caret_alpha = if still <= 0.0 { 1.0 } else { 0.575 + 0.425 * (still / 520.0 * std::f32::consts::PI).cos() };
         if focused {
@@ -939,7 +851,6 @@ impl<A> Ui<'_, A> {
         e.on.edit = Some(Rc::new(edit));
         e
     }
-    /// Type here from now on
     pub fn focus(&mut self, id: Id) {
         if self.stage.focus != Some(id) {
             self.stage.focus = Some(id);
@@ -952,11 +863,9 @@ impl<A> Ui<'_, A> {
     pub fn unfocus(&mut self) {
         self.stage.focus = None;
     }
-    /// How far something is scrolled right now
     pub fn scrolled(&self, id: Id) -> f32 {
         self.stage.scrolls.get(&id).map_or(0.0, |s| s.now)
     }
-    /// Scroll so that this stretch of the content is in view
     pub fn reveal(&mut self, id: Id, from: f32, to: f32) {
         if let Some(s) = self.stage.scrolls.get_mut(&id) {
             if from < s.to {
@@ -971,7 +880,6 @@ impl<A> Ui<'_, A> {
             s.to = y;
         }
     }
-    /// How big a text is when it may be this wide
     pub fn text_size(&mut self, s: &str, t: &Type, w: f32) -> (f32, f32) {
         let s = self.fonts.shape(s, t, Some(w));
         (s.w, s.h)
@@ -982,7 +890,6 @@ impl<A> Ui<'_, A> {
 }
 
 impl<A: Clone> Stage<A> {
-    /// Build a frame with `view`, lay it out and paint it into `scene`
     pub fn render(
         &mut self,
         time: f64,
@@ -1028,11 +935,9 @@ impl<A: Clone> Stage<A> {
         fonts.tidy();
         images.tidy(gl, self.number);
         self.places = places;
-        // What is under the pointer may have moved
         self.look();
     }
 
-    /// Note what the pointer is on. True if that changed.
     fn look(&mut self) -> bool {
         let hot: HashSet<Id> = match self.pointer {
             Some((x, y)) => self.spots.iter().filter(|s| s.has(x, y)).map(|s| s.id).collect(),
@@ -1050,7 +955,6 @@ impl<A: Clone> Stage<A> {
         self.spots.iter().rev().filter(|s| s.has(x, y)).find(|s| wants(&s.on) || s.solid).filter(|s| wants(&s.on))
     }
 
-    /// The pointer moved, or left (`None`). Returns whether to draw again, and what to do.
     pub fn pointer(&mut self, at: Option<(f32, f32)>) -> (bool, Vec<A>) {
         self.pointer = at;
         let mut todo = vec![];
@@ -1071,7 +975,6 @@ impl<A: Clone> Stage<A> {
         let picked = self.pick_letter(true);
         (before != self.hot || picked || self.follows.get(), todo)
     }
-    /// In a held field, put the caret at the letter under the pointer
     fn pick_letter(&mut self, select: bool) -> bool {
         let (Some((id, Button::Left)), Some((x, y))) = (self.held, self.pointer) else { return false };
         let (Some(s), Some(f)) = (self.spots.iter().find(|s| s.id == id), self.fields.get_mut(&id)) else { return false };
@@ -1083,7 +986,6 @@ impl<A: Clone> Stage<A> {
         f.touched = self.time;
         true
     }
-    /// How far it was pulled since the press
     fn pulled(&self, done: bool) -> Option<(Pull, A)> {
         let ((id, _), (x, y)) = (self.held.filter(|h| h.1 == Button::Left)?, self.pointer?);
         let pull = Pull { x: x - self.pressed_at.0, y: y - self.pressed_at.1, done };
@@ -1096,7 +998,6 @@ impl<A: Clone> Stage<A> {
         }
         self.within(|on| on.drag.as_ref())
     }
-    /// Where the pointer is in the held element, told to one of its functions
     fn within(&self, which: impl Fn(&On<A>) -> Option<&Rc<dyn Fn(f32, f32) -> A>>) -> Option<A> {
         let ((id, _), (x, y)) = (self.held.filter(|h| h.1 == Button::Left)?, self.pointer?);
         let s = self.spots.iter().find(|s| s.id == id)?;
@@ -1119,7 +1020,6 @@ impl<A: Clone> Stage<A> {
     pub fn release(&mut self, b: Button) -> Option<A> {
         let (pulled, dropped) = (self.pulled(true), self.within(|on| on.drop.as_ref()));
         let (id, with) = self.held.take()?;
-        // A drag ends as a drag, not as a click
         if let Some((Pull { x, y, .. }, a)) = pulled
             && x.abs() + y.abs() > 6.0
         {
@@ -1135,11 +1035,9 @@ impl<A: Clone> Stage<A> {
             Button::Middle => s.on.middle.clone(),
         }
     }
-    /// The wheel turned by `steps` (up is positive), or a finger moved by `pixels`
     pub fn wheel(&mut self, steps: f32, pixels: Option<f32>) -> Option<A> {
         const STEP: f32 = 96.0;
         let (x, y) = self.pointer?;
-        // The innermost thing that scrolls and still can
         for s in self.spots.iter().rev().filter(|s| s.has(x, y)) {
             if let Some(f) = &s.on.scroll {
                 return Some(f(steps));
@@ -1154,7 +1052,6 @@ impl<A: Clone> Stage<A> {
         }
         None
     }
-    /// A key for the field that is being typed in. Returns whether it was used, and what the field wants.
     pub fn key(&mut self, k: &Key) -> (bool, Option<Done>, Option<A>) {
         let Some((id, f)) = self.focus.and_then(|id| Some((id, self.fields.get_mut(&id)?))) else { return (false, None, None) };
         let done = f.line.press(k);
@@ -1162,7 +1059,6 @@ impl<A: Clone> Stage<A> {
         self.after_edit(id, done)
     }
     pub fn paste(&mut self, id: Id, s: &str) -> Option<A> {
-        // one line: what was on several becomes words
         let s = s.split(['\n', '\r']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
         self.fields.get_mut(&id)?.line.type_in(&s);
         self.after_edit(id, Done::Changed).2
@@ -1179,20 +1075,17 @@ impl<A: Clone> Stage<A> {
     pub fn typing_in(&self) -> Option<Id> {
         self.focus
     }
-    /// What views asked for while they were built
     pub fn take_outbox(&mut self) -> Vec<A> {
         std::mem::take(&mut self.outbox)
     }
     pub fn over_text(&self) -> bool {
         self.pointer.is_some_and(|(x, y)| self.spots.iter().rev().find(|s| s.has(x, y) && s.on.any()).is_some_and(|s| s.on.edit.is_some()))
     }
-    /// The pointer is on something that does something
     pub fn clickable(&self) -> bool {
         self.find(|on| on.click.is_some() || on.drag.is_some()).is_some()
     }
 }
 impl<A> Stage<A> {
-    /// Where the window wants the pointer; everywhere else it goes to what is behind
     pub fn touchable(&self) -> Vec<Rect> {
         self.spots.iter().map(|s| s.at.cover(&s.rect).meet(&s.clip.rect)).filter(|r| !r.is_empty()).collect()
     }
@@ -1217,16 +1110,13 @@ struct Tools<'a> {
     places: &'a HashMap<Id, Rect>,
     scrolls: &'a HashMap<Id, Scrolled>,
     time: f64,
-    /// Fields as they were drawn: the letters and how far they are scrolled
     drawn: Vec<(Id, Rc<Shaped>, f32)>,
-    /// A scroll bar is still on its way out
     fading: bool,
 }
 impl Tools<'_> {
     fn field(&mut self, p: &mut Painter, f: &Field, r: Rect) {
         let s = self.fonts.shape(&f.line.text, &f.look.text, None);
         let top = r.y + (r.h - s.h) / 2.0;
-        // Long text moves so that the caret stays in the box
         let caret = s.caret(f.line.caret);
         let offset = if f.focused { (caret - r.w + 3.0).max(0.0) } else { 0.0 };
         p.within(Affine::default(), 1.0, Some((r.grow(1.0), 0.0)), |p| {
@@ -1246,7 +1136,6 @@ impl Tools<'_> {
         });
         self.drawn.push((f.id, s, offset));
     }
-    /// Shows for a moment after scrolling
     fn scroll_bar(&mut self, p: &mut Painter, id: Id, r: Rect, ink: Color) {
         let Some(s) = self.scrolls.get(&id).filter(|s| s.long > s.room + 0.5 && s.moved > 0.0) else { return };
         let since = ((self.time - s.moved) * 1000.0) as f32;
@@ -1286,7 +1175,6 @@ fn paint<A>(e: &mut El<A>, p: &mut Painter, tools: &mut Tools, spots: &mut Vec<S
             let Tools { fonts, images, gl, places, .. } = tools;
             match &e.what {
                 What::Text(_, ty, color, Some(s)) => {
-                    // Wrapped lines are already at their side; a single one is as wide as its letters
                     let x = if s.rtl && !ty.centered { (r.right() - e.pad[2] - s.w).max(r.x + l) } else { r.x + l };
                     fonts.draw(gl, p, s, x, r.y + t + (r.h - t - b - s.h) / 2.0, *color, e.link);
                 }

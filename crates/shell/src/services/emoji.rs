@@ -1,4 +1,4 @@
-//! Every emoji, its names and its skin tones: emojibase (MIT), trimmed into assets/emoji/emoji.json
+// NOTE: Emoji data comes from emojibase (MIT), trimmed into assets/emoji/emoji.json.
 
 use super::News;
 use crate::act::Act;
@@ -11,15 +11,12 @@ pub struct Emoji {
     pub sign: String,
     #[serde(rename = "n")]
     pub name: String,
-    /// Smileys, people, animals…
     #[serde(rename = "g")]
     pub group: u32,
-    /// Words people look for it with
     #[serde(rename = "t", default)]
     pub tags: String,
     #[serde(rename = "c", default)]
     pub codes: Vec<String>,
-    /// The five skin tones, light to dark
     #[serde(rename = "s", default)]
     pub tones: Vec<String>,
 }
@@ -37,7 +34,6 @@ pub fn load(news: News) {
 }
 
 impl Emoji {
-    /// `skin` is 0 for yellow, then 1 to 5
     pub fn glyph(&self, skin: u32) -> &str {
         (skin as usize).checked_sub(1).and_then(|i| self.tones.get(i)).unwrap_or(&self.sign)
     }
@@ -60,7 +56,6 @@ impl Emoji {
     }
 }
 impl Emojis {
-    /// The best ones for these words; every word has to fit
     pub fn find(&self, text: &str, limit: usize) -> Vec<&Emoji> {
         self.find_numbers(text, limit).into_iter().map(|i| &self.list[i]).collect()
     }

@@ -1,5 +1,3 @@
-//! The three islands: workspaces and title, clock, status
-
 mod center;
 mod left;
 pub use left::snowflake;
@@ -31,7 +29,6 @@ impl Island {
     }
 }
 
-/// Placed where the settings want them
 pub fn islands(look: &Look, ui: &mut Ui<Act>, output: Option<&hypr::Output>) -> [El<Act>; 3] {
     let b = &look.s.settings.bar;
     let edge = look.m.edge();
@@ -42,7 +39,6 @@ pub fn islands(look: &Look, ui: &mut Ui<Act>, output: Option<&hypr::Output>) -> 
     let status = Island::Right.build(look, b.right_gap as f32, status::kids(look, ui)).enter(over(true)).leave(over(false));
     let (first, last) = if b.mirror { (status, left) } else { (left, status) };
     match b.layout.as_str() {
-        // The three as one group, against an edge or in the middle
         "left" | "center" | "right" => {
             let at = match b.layout.as_str() {
                 "left" => 0.0,

@@ -1,5 +1,3 @@
-//! Plugins are programs of their own. They hear and say JSON, a line each: see docs/plugins.md.
-
 use super::{Helper, News, cli};
 use crate::act::Act;
 use crate::plugins::Do;
@@ -29,7 +27,6 @@ pub fn keep(id: String, key: String, value: Value) {
 fn log(id: &str) -> PathBuf {
     paths::state().join("plugins").join(format!("{id}.log"))
 }
-/// The last thing it complained about
 pub fn last_words(id: &str) -> String {
     let all = std::fs::read(log(id)).unwrap_or_default();
     let end = String::from_utf8_lossy(&all[all.len().saturating_sub(2000)..]).into_owned();
@@ -44,7 +41,6 @@ pub struct Line {
     to: ChildStdin,
 }
 impl Line {
-    /// Start it. `run` comes back with everything it says, to tell it from one before.
     pub fn open(p: &Program, run: u32, news: News) -> Result<Self, String> {
         let _ = std::fs::create_dir_all(&p.data);
         let heard = File::create(log(&p.id)).map_or(Stdio::null(), Stdio::from);
@@ -56,7 +52,8 @@ impl Line {
         let (id, end) = (p.id.clone(), (p.id.clone(), news.clone()));
         let pace = Mutex::new((Instant::now(), 0));
         let each = move |line: String| {
-            // One that never stops talking has to wait: what it says piles up on its side, not on ours
+            // NOTE: A plugin that never stops talking has to wait: what it says piles up on its side, not
+            // on ours.
             if let Ok(mut p) = pace.lock() {
                 if p.0.elapsed() > Duration::from_secs(1) {
                     *p = (Instant::now(), 0);
@@ -78,7 +75,7 @@ impl Line {
         program.lines_then(each, move || {
             end.1.send(Act::Plugin(Do::Gone(end.0, run)));
         });
-        // SAFETY: plain calls on a pipe that is ours
+        // NOTE: Safe: plain calls on a pipe that is ours.
         unsafe {
             let fd = to.as_raw_fd();
             libc::fcntl(fd, libc::F_SETFL, libc::fcntl(fd, libc::F_GETFL) | libc::O_NONBLOCK);
@@ -86,14 +83,12 @@ impl Line {
         Ok(Self { program: Some(program), to })
     }
     pub fn say(&mut self, v: &Value) {
-        // The shell never waits for a plugin. One whose pipe is full hasn't listened for a long time: it hangs.
+        // NOTE: The shell never waits for a plugin. One whose pipe is full hangs.
         let deaf = self.to.write_all(format!("{v}\n").as_bytes()).is_err_and(|e| e.kind() == ErrorKind::WouldBlock);
         if let Some(p) = self.program.as_ref().filter(|_| deaf) {
             p.signal(libc::SIGKILL);
         }
-        // if it is gone, we hear of that soon
     }
-    /// How it ended: whether it was all right. It has a moment to do so, its output closed already.
     pub fn ended_well(mut self) -> bool {
         self.program.take().is_some_and(Helper::ended_well)
     }

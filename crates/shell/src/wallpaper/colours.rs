@@ -1,16 +1,12 @@
-//! Which colours go with a wallpaper: what the engine is asked for, and what is remembered for each picture
-
 use jiff::civil::Time;
 use najm_core::config::{Colors, Config};
 use serde_json::{Map, Value};
 
-/// The settings that make up a set of colours
 const KEYS: [&str; 13] =
     ["fromWallpaper", "mode", "variant", "contrast", "pick", "source", "strategy", "preset", "accent", "hue", "chroma", "tint", "depth"];
 
 type Set = Map<String, Value>;
 
-/// Those settings as they are now
 pub fn snapshot(c: &Colors) -> Set {
     let all = serde_json::to_value(c).unwrap_or_default();
     KEYS.iter().map(|k| (k.to_string(), all[*k].clone())).collect()
@@ -18,7 +14,6 @@ pub fn snapshot(c: &Colors) -> Set {
 fn defaults() -> Set {
     snapshot(&Config::default().colors)
 }
-/// 1 and 1.0 are the same
 fn same(a: &Value, b: &Value) -> bool {
     match (a.as_f64(), b.as_f64()) {
         (Some(a), Some(b)) => (a - b).abs() < 1e-9,
@@ -26,7 +21,6 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// The colours with these settings changed
 pub fn with(c: &Colors, change: &Set) -> Colors {
     let mut all = serde_json::to_value(c).unwrap_or_default();
     if let Some(all) = all.as_object_mut() {
@@ -35,7 +29,6 @@ pub fn with(c: &Colors, change: &Set) -> Colors {
     Config::from_value(&serde_json::json!({ "colors": all })).colors
 }
 
-/// `walls.json`: a set of colours for each wallpaper that has its own, and under "*" the one for all others
 #[derive(Clone, Debug, Default)]
 pub struct Memory {
     all: Map<String, Value>,
@@ -54,25 +47,21 @@ impl Memory {
     pub fn json(&self) -> Value {
         Value::Object(self.all.clone())
     }
-    /// The settings to change when this wallpaper comes
     pub fn recall(&self, path: &str, c: &Colors) -> Set {
         let set = |k: &str| self.all.get(k).and_then(Value::as_object).cloned();
         let want = set(path).unwrap_or_else(|| {
             let mut all = set("*").unwrap_or_else(defaults);
-            // the third best colour of one picture says nothing about another
             all.insert("pick".into(), 0.into());
             all
         });
         let now = snapshot(c);
         want.into_iter().filter(|(k, v)| now.get(k).is_some_and(|n| !same(n, v))).collect()
     }
-    /// Keep the colours that were just chosen for it. True if that is news.
     pub fn remember(&mut self, path: &str, c: &Colors) -> bool {
         let now = Value::Object(snapshot(c));
         let old = self.all.insert(path.into(), now.clone());
         old.as_ref() != Some(&now)
     }
-    /// How many wallpapers have colours of their own
     pub fn count(&self) -> usize {
         self.all.keys().filter(|k| *k != "*").count()
     }
@@ -85,18 +74,15 @@ impl Memory {
     pub fn forget_all(&mut self) {
         self.all.retain(|k, _| k == "*");
     }
-    /// What is there now is for every wallpaper without its own
     pub fn make_default(&mut self, c: &Colors) {
         self.all.insert("*".into(), Value::Object(snapshot(c)));
     }
-    /// The colours differ between two states of the settings
     pub fn differ(a: &Colors, b: &Colors) -> bool {
         let (a, b) = (snapshot(a), snapshot(b));
         KEYS.iter().any(|k| !same(&a[*k], &b[*k]))
     }
 }
 
-/// "dark", "light" or "auto". "time" is one of the first two.
 pub fn mode(c: &Colors, now: Time) -> String {
     if c.mode != "time" {
         return c.mode.clone();
@@ -107,7 +93,7 @@ pub fn mode(c: &Colors, now: Time) -> String {
     if night { "dark" } else { "light" }.into()
 }
 
-/// Everything the colours depend on, in one line. The scheme keeps it, so nothing is made twice.
+// NOTE: Everything the colours depend on. The scheme keeps it, so nothing is made twice.
 pub fn request(c: &Colors, path: &str, mode: &str) -> String {
     let tune = [c.hue, c.chroma, c.tint, c.depth].map(|v| format!("{v:.2}")).join(",");
     if !c.preset.is_empty() {
@@ -117,7 +103,6 @@ pub fn request(c: &Colors, path: &str, mode: &str) -> String {
     [path, mode, &c.variant, &c.contrast.to_string(), &c.pick.to_string(), &c.source, &c.strategy, &tune].join("|")
 }
 
-/// `najm scheme …` for it
 pub fn command(c: &Colors, path: &str, mode: &str, out: &str) -> Vec<String> {
     let mut a: Vec<String> = vec!["scheme".into()];
     let mut say = |k: &str, v: &str| a.extend([k.to_string(), v.to_string()]);
@@ -149,7 +134,6 @@ pub fn command(c: &Colors, path: &str, mode: &str, out: &str) -> Vec<String> {
     a
 }
 
-/// The same for a look at what a wallpaper would give
 pub fn look_command(c: &Colors, picture: &str, mode: &str) -> Vec<String> {
     let strategy = if c.strategy.is_empty() { "auto" } else { &c.strategy };
     let (hue, chroma, tint) = (c.hue.to_string(), c.chroma.to_string(), c.tint.to_string());
@@ -164,7 +148,6 @@ mod tests {
 
     #[test]
     fn asks_like_the_other_shell_does() {
-        // so that starting this one doesn't make the same colours again
         let c = Colors::default();
         assert_eq!(request(&c, "/w/a.png", "auto"), "/w/a.png|auto|tonal-spot|0|0||auto|0.00,1.00,1.00,0.00");
         let nord = Colors { preset: "nord".into(), accent: "blue".into(), ..c.clone() };
@@ -181,12 +164,10 @@ mod tests {
         let vivid = Colors { variant: "vibrant".into(), pick: 2, ..plain.clone() };
         let mut m = Memory::read(None, "/a.png", &plain);
         assert!(m.remember("/a.png", &vivid) && !m.remember("/a.png", &vivid));
-        // to one without any: the defaults
         let back = m.recall("/b.png", &vivid);
         assert_eq!(Value::Object(back), json!({ "variant": "tonal-spot", "pick": 0 }));
         assert_eq!(Value::Object(m.recall("/a.png", &plain)), json!({ "variant": "vibrant", "pick": 2 }));
         assert!(m.recall("/a.png", &vivid).is_empty());
-        // numbers as JavaScript wrote them
         let js = Memory::read(Some(json!({ "*": { "chroma": 1, "contrast": 0, "hue": 0 } })), "", &plain);
         assert!(js.recall("/c.png", &plain).is_empty());
     }

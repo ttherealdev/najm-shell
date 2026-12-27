@@ -1,5 +1,3 @@
-//! The system monitor: a window of its own with an overview, every process, and graphs
-
 mod view;
 
 pub use view::view;
@@ -16,26 +14,19 @@ pub enum Do {
     Close,
     Toggle,
     Page(usize),
-    /// Milliseconds between two looks
     Every(u32),
     Now(Arc<Stats>),
     Query(String),
-    /// Type in the search
     Search,
     Sort(Sort),
     Group,
-    /// The pointer is on the list: nothing moves away under it
     Hold(bool),
     Select(i64),
-    /// From the overview to one of them
     Inspect(i64),
-    /// Pause it, or let it go on
     Pause,
     End,
-    /// Asks once more before it does
     Kill,
 }
-/// Run the CLI with these
 pub struct Effect(pub Vec<String>);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -48,7 +39,6 @@ pub enum Sort {
 }
 
 const KEEP: usize = 120;
-/// The last two minutes of one number
 #[derive(Clone, Default)]
 pub struct Past(VecDeque<f32>);
 impl Past {
@@ -74,7 +64,6 @@ struct History {
     read: Past,
     write: Past,
     temp: Past,
-    /// The hottest the processor, the graphics and the disk were
     most: [f32; 3],
 }
 
@@ -88,7 +77,6 @@ pub struct Monitor {
     sort: Sort,
     grouped: bool,
     hold: bool,
-    /// What is listed, in its order
     rows: Vec<Proc>,
     selected: Option<i64>,
     armed: bool,
@@ -105,7 +93,6 @@ fn percent(part: f64, all: f64) -> f32 {
     if all > 0.0 { (100.0 * part / all) as f32 } else { 0.0 }
 }
 
-/// Something worth saying. `bad` is worse than worth saying.
 #[derive(Debug, PartialEq)]
 pub struct Remark {
     pub bad: bool,
@@ -172,7 +159,6 @@ impl Monitor {
         self.list(self.hold);
     }
 
-    /// What is listed; `hold` keeps those that were there where they are
     fn list(&mut self, hold: bool) {
         let Some(s) = &self.now else { return };
         let q = self.query.trim().to_lowercase();
@@ -224,7 +210,6 @@ impl Monitor {
         match d {
             Do::Open => self.open = true,
             Do::Toggle if !self.open => self.open = true,
-            // it starts afresh the next time
             Do::Close | Do::Toggle => *self = Self { every: self.every, page: self.page, ..Self::default() },
             Do::Page(n) => self.page = n.min(2),
             Do::Every(ms) => self.every = ms,

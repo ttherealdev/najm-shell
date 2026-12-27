@@ -1,5 +1,3 @@
-//! The small pages: power, network, Bluetooth, the keyboard and sound
-
 use super::{Do, act};
 use crate::act::Act;
 use crate::app::{Look, Shape};
@@ -102,7 +100,6 @@ pub fn network(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
         let to = if n.connected {
             Act::Link(links::Do::LeaveWifi)
         } else if n.secured && !n.known {
-            // it needs a password, and the settings ask for it
             Act::OpenPage("connections")
         } else {
             Act::Link(links::Do::Join(n.clone()))
@@ -177,7 +174,6 @@ pub fn sound(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     let head = Head { icon: a.icon(), title: "Sound", subtitle, switch: None, more: Act::OpenPage("sound") }.build(look, ui, id.with("head"));
     let mut p = col().fill_w().pad_all(16.0).gap(8.0).kid(head);
 
-    // One part for what is heard, one for what hears
     let part = |p: El<Act>, ui: &mut Ui<Act>, outputs: bool| -> El<Act> {
         let (title, all, now): (_, &[Device], _) = if outputs { ("OUTPUT", &a.outputs, a.speaker()) } else { ("MICROPHONE", &a.inputs, a.microphone()) };
         let Some(now) = now else { return p };

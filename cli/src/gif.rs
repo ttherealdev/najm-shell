@@ -1,5 +1,3 @@
-// Files go on the clipboard as text/uri-list, so pasting sends the file and not a link.
-
 use anyhow::{bail, Context, Result};
 use std::fs;
 use std::io::Write;

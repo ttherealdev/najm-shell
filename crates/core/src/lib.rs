@@ -1,6 +1,3 @@
-//! The part of najm with no screen: where files live, how settings are kept safe, how plugins work.
-//! Both the `najm` command and the shell use it, so a rule only has to be right once.
-
 pub mod config;
 pub mod devices;
 pub mod files;
@@ -15,7 +12,7 @@ mod testing {
 
     static ONE: Mutex<()> = Mutex::new(());
 
-    /// A home folder of its own. Paths come from the environment, so tests holding one run one at a time.
+    // NOTE: Paths come from the environment, so tests holding one of these run one at a time.
     pub struct Home {
         pub path: PathBuf,
         _turn: MutexGuard<'static, ()>,

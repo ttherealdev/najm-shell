@@ -1,6 +1,3 @@
-//! Pictures: read, shrunk to the size they are shown at and uploaded, without anybody waiting for it.
-//! A picture is asked for every frame it is on screen; what no window shows any more is let go.
-
 use crate::gl::Renderer;
 use crate::paint::Texture;
 use crate::video::{Videos, is_video};
@@ -12,7 +9,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// Pixels somebody sent us, RGBA, not premultiplied
 #[derive(Debug, PartialEq)]
 pub struct Pixels {
     pub w: u32,
@@ -23,21 +19,15 @@ pub struct Pixels {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Source {
     File(PathBuf),
-    /// The same, very much out of focus
     Blurred(PathBuf),
-    /// A GIF that plays
     Moving(PathBuf),
-    /// With a number that tells it from every other
     Pixels(u64, Arc<Pixels>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Fit {
-    /// All of it, centred
     Contain,
-    /// Fills the box; what sticks out is cut
     Cover,
-    /// As big as it is, in the middle
     Center,
 }
 
@@ -54,7 +44,6 @@ struct Key {
 enum State {
     Loading,
     Ready(Texture),
-    /// It can't be read. Remembered, so it isn't tried again every frame.
     Bad,
 }
 
@@ -72,22 +61,16 @@ pub struct Images {
     jobs: mpsc::Sender<Job>,
     videos: Videos,
     gifs: HashMap<Key, Gif>,
-    /// How threads that play a GIF hand in its frames
     done: Arc<dyn Fn(Loaded) + Send + Sync>,
-    /// What the window that is being drawn shows, and what each window showed when it was drawn last. A window at rest
-    /// asks for nothing, but still shows it.
     now: HashSet<Key>,
     shown: HashMap<u64, HashSet<Key>>,
 }
 
 const WORKERS: usize = 2;
-/// How long a picture stays after it was last shown
 const KEEP: Duration = Duration::from_secs(4);
-/// A whole screen's picture is too big for that
 const KEEP_BIG: Duration = Duration::from_millis(500);
 
 impl Images {
-    /// `done` is called on another thread with every finished picture, to be given to [`Images::arrived`]
     pub fn new(done: impl Fn(Loaded) + Send + Sync + Clone + 'static, videos: Videos) -> Self {
         let (jobs, queue) = mpsc::channel::<Job>();
         let queue = Arc::new(Mutex::new(queue));
@@ -105,7 +88,6 @@ impl Images {
         Self { all: HashMap::new(), jobs, videos, gifs: HashMap::new(), done: Arc::new(done), now: HashSet::new(), shown: HashMap::new() }
     }
 
-    /// The picture at this size in real pixels, once it is there, and the number of the frame if it moves
     pub fn get(&mut self, r: &Renderer, source: &Source, size: (u32, u32), fit: Fit) -> Option<(Texture, u64)> {
         let (file, number) = match source {
             Source::File(p) | Source::Blurred(p) | Source::Moving(p) => (Some(p.clone()), 0),
@@ -127,24 +109,20 @@ impl Images {
         *seen = Instant::now();
         if let State::Ready(t) = state { Some((*t, 0)) } else { None }
     }
-    /// Whether there is any point in leaving room for it
     pub fn is_bad(&self, source: &Source) -> bool {
         let (Source::File(p) | Source::Blurred(p) | Source::Moving(p)) = source else { return false };
         self.all.iter().any(|(k, (s, _))| k.file.as_ref() == Some(p) && matches!(s, State::Bad)) || is_video(p) && self.videos.is_bad(p)
     }
-    /// Draw the frames of videos that are due. True if there are any.
     pub fn follow(&mut self, r: &Renderer) -> bool {
         self.videos.follow(r)
     }
     pub fn pause(&mut self, yes: bool) {
         self.videos.pause(yes);
     }
-    /// This window has a video in it
     pub fn moves(&self, window: u64) -> bool {
         self.shown.get(&window).is_some_and(|s| s.iter().any(|k| k.file.as_ref().is_some_and(|f| is_video(f))))
     }
 
-    /// Take in a picture. Returns the windows it matters to; none said is all of them.
     pub fn arrived(&mut self, r: &Renderer, l: Loaded) -> Option<Vec<u64>> {
         if l.key.moving {
             if let (Some(g), Some(p)) = (self.gifs.get_mut(&l.key), l.pixels) {
@@ -166,7 +144,6 @@ impl Images {
         }
         None
     }
-    /// This window is drawn: let go of what is no longer on any
     pub fn tidy(&mut self, r: &Renderer, window: u64) {
         self.shown.insert(window, std::mem::take(&mut self.now));
         self.clean(r);
@@ -197,11 +174,9 @@ impl Images {
     }
 }
 
-/// A GIF: a thread of its own reads frame after frame, so only one of them is ever kept
 struct Gif {
     texture: Option<Texture>,
     frame: u64,
-    /// The last frame was taken in, so there is room for another
     wanted: Arc<AtomicBool>,
     going: Arc<AtomicBool>,
 }
@@ -224,14 +199,12 @@ impl Gif {
                         return;
                     }
                     let wait = Duration::from(f.delay()).max(Duration::from_millis(20));
-                    // Nobody took the last one: they are busy, or can't be seen
                     if want.swap(false, Ordering::AcqRel) {
                         done(Loaded { key: key.clone(), pixels: Some(fitted(f.into_buffer(), key.size, key.fit)) });
                     }
                     (shown, due) = (shown + 1, due + wait);
                     std::thread::sleep(due.saturating_duration_since(Instant::now()));
                 }
-                // one frame stands still by itself
                 if shown < 2 {
                     return;
                 }
@@ -241,14 +214,12 @@ impl Gif {
     }
 }
 
-/// How much smaller a blurred picture is kept: nobody can tell, and it is much less work
 const COARSE: u32 = 4;
 
 fn read(source: &Source, size: (u32, u32), fit: Fit) -> Option<RgbaImage> {
     if let Source::Blurred(p) = source {
         let small = read(&Source::File(p.clone()), (size.0 / COARSE, size.1 / COARSE), fit)?;
         let mut soft = image::imageops::fast_blur(&small, 22.0 / COARSE as f32);
-        // blurring takes some of the colour away; this gives it back
         for p in soft.pixels_mut() {
             let [r, g, b, _] = p.0.map(f32::from);
             let grey = r * 0.2126 + g * 0.7152 + b * 0.0722;
@@ -292,7 +263,8 @@ fn premultiply(i: &mut RgbaImage) {
 
 fn draw_svg(path: &Path, size: (u32, u32)) -> Option<RgbaImage> {
     use resvg::{tiny_skia, usvg};
-    // A picture inside may be in the file itself, but not in another one: whoever sent the icon doesn't get to pick files
+    // NOTE: Icons come from other programs: a picture inside may be in the file itself, never in another
+    // one.
     let image_href = usvg::ImageHrefResolver { resolve_string: Box::new(|_, _, _| None), ..Default::default() };
     let tree = usvg::Tree::from_data(&std::fs::read(path).ok()?, &usvg::Options::default(), &usvg::Resolvers { image_href }).ok()?;
     let mut map = tiny_skia::Pixmap::new(size.0.max(1), size.1.max(1))?;
@@ -300,7 +272,6 @@ fn draw_svg(path: &Path, size: (u32, u32)) -> Option<RgbaImage> {
     let k = (size.0 as f32 / w).min(size.1 as f32 / h);
     let to = tiny_skia::Transform::from_scale(k, k).post_translate((size.0 as f32 - w * k) / 2.0, (size.1 as f32 - h * k) / 2.0);
     resvg::render(&tree, to, &mut map.as_mut());
-    // it draws premultiplied already
     RgbaImage::from_raw(map.width(), map.height(), map.take())
 }
 
@@ -310,7 +281,6 @@ mod tests {
 
     #[test]
     fn covers_and_contains() {
-        // left half red, right half see-through
         let data = (0..8 * 4).flat_map(|i| if i % 8 < 4 { [255, 0, 0, 255] } else { [255, 0, 0, 0] }).collect();
         let s = Source::Pixels(1, Arc::new(Pixels { w: 8, h: 4, data }));
         let all = read(&s, (8, 8), Fit::Contain).unwrap();

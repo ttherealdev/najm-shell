@@ -1,5 +1,3 @@
-//! What the clipboard looks like: `modules/clip/ClipBoard.qml`
-
 use super::{Clips, Do, FILTERS, Filter, act};
 use crate::act::Act;
 use crate::app::{Look, Shape};
@@ -26,7 +24,6 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> Option<(El<Act>, Hang)> {
     })
 }
 
-/// How each kind looks: icon, shape, name, colours
 fn kind(look: &Look, k: Kind) -> (&'static str, Shape, &'static str, Color, Color) {
     let c = &look.c;
     match k {
@@ -38,7 +35,6 @@ fn kind(look: &Look, k: Kind) -> (&'static str, Shape, &'static str, Color, Colo
         Kind::Text => ("notes", Shape::Circle, "Text", c.primary_container, c.on_primary_container),
     }
 }
-// ── The list ────────────────────────────────────────────────────────────
 
 fn list(look: &Look, ui: &mut Ui<Act>, id: Id, s: &Clips) -> El<Act> {
     let (c, m) = (&look.c, &look.m);
@@ -68,7 +64,6 @@ fn list(look: &Look, ui: &mut Ui<Act>, id: Id, s: &Clips) -> El<Act> {
         chips = chips.kid(chip.kid(icon(sign, 16.0, 0.0, quiet)).kid(text(name, Type { weight: DEMI, ..SMALL }, ink)));
     }
 
-    // Only those that can be seen are made: there may be hundreds
     const ROW: f32 = 58.0;
     const STEP: f32 = ROW + 4.0;
     let view = id.with(("list", s.filter));
@@ -111,8 +106,6 @@ fn entry(look: &Look, ui: &mut Ui<Act>, id: Id, e: &Entry, i: usize, on: bool) -
     let line = row().fill_w().pad([10.0, 0.0, 12.0, 0.0]).gap(12.0).middle().round(18.0).bg(bg).id(id).click(act(Do::Click(i))).middle_click(act(Do::Forget(Some(i))));
     line.kid(face).kid(words).kids(e.pinned.then(|| icon("push_pin", 16.0, 1.0, c.primary)))
 }
-
-// ── The one that is looked at ───────────────────────────────────────────
 
 fn size(b: u64) -> String {
     match b {
@@ -173,7 +166,6 @@ fn one(look: &Look, ui: &mut Ui<Act>, id: Id, s: &Clips, width: f32) -> El<Act> 
             let size = if code { 12.0 } else if e.chars < 80 { 22.0 } else { 14.0 };
             let face = if kind == Kind::Text { Face::Sans } else { Face::Mono };
             let pad = if code { 14.0 } else { 2.0 };
-            // A novel would take long to lay out, and nobody reads it here
             let shown: String = s.text().chars().take(20_000).collect();
             let words = text(shown, Type { size, face, lines: 0, line_height: 1.15, ..BODY }, c.text).w(inner - pad * 2.0);
             let page = stack().pad_all(pad).round(14.0).bg(if code { c.surface_container_highest.fade(0.6) } else { Color::CLEAR }).kid(words);

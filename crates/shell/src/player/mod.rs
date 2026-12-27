@@ -1,5 +1,3 @@
-//! The player: what is on, its picture and its words, in a drawer that comes out of the left edge
-
 mod view;
 
 pub use view::view;
@@ -20,7 +18,6 @@ pub enum Do {
     Edge(bool),
     Card(bool),
     Waited(Wait),
-    /// Dragged sideways this far
     Pull(f32),
     Pin,
     Unpin,
@@ -31,7 +28,6 @@ pub enum Do {
     NextPlayer,
     Shuffle,
     Repeat,
-    /// Dragged to this part of the song; let go there
     Seeking(f32),
     Seek(f32),
     SeekDone(u32),
@@ -42,7 +38,6 @@ pub enum Do {
     Levels(Arc<[f32]>),
     Fall,
     Lyrics(String, Lyrics),
-    /// Scrolled through the words by hand, and back after a moment
     Nudge(f32),
     Back(u32),
 }
@@ -51,9 +46,7 @@ pub enum Effect {
     Ask(Player, media::Do),
     Volume(Target, f32),
     Mute(Target, bool),
-    /// Fetch a picture and its colours
     Picture(String),
-    /// Look for the words: key, title, artist, from a browser, length
     Words(String, String, String, bool, f64),
 }
 
@@ -63,7 +56,6 @@ pub struct Music {
     on_edge: bool,
     on_card: bool,
     pub players: Arc<[Player]>,
-    /// The chosen one's name on the bus
     chosen: String,
     pub art: Option<PathBuf>,
     art_url: String,
@@ -75,21 +67,16 @@ pub struct Music {
     nudge: f32,
     nudges: u32,
 
-    /// What the bars show: they rise fast and fall slowly
     levels: Vec<f32>,
     falling: bool,
-    /// Where the hand is on the song, while it is there and until the player has followed
     seeking: Option<f32>,
     sought: Option<f32>,
     seeks: u32,
-    /// Another song came in: its picture drops in
     changes: u32,
-    /// The song that was on when it opened: that one is just there
     opened_at: u32,
 }
 
 const LEAVE_MS: u64 = 300;
-/// How many bars there are to see: the low notes in the middle
 const COUNT: usize = 36;
 
 impl Music {
@@ -102,7 +89,6 @@ impl Music {
     pub fn pinned(&self) -> bool {
         self.machine.pinned()
     }
-    /// Somebody can see the bars move
     pub fn listens(&self) -> bool {
         self.shown() && self.player().is_some_and(|p| p.playing)
     }
@@ -110,7 +96,6 @@ impl Music {
         self.players.iter().position(|p| p.bus == self.chosen).unwrap_or(0)
     }
 
-    /// Its own volume in the mixer; without that, the player's word for it
     fn stream<'a>(&self, a: &'a Audio) -> Option<&'a crate::services::audio::Playing> {
         let p = self.player()?;
         let keys: Vec<String> = [&p.desktop, &p.identity].into_iter().filter(|k| !k.is_empty()).map(|k| k.to_lowercase()).collect();
@@ -132,10 +117,8 @@ impl Music {
         }
     }
 
-    /// The players have something new to say
     pub fn heard(&mut self, players: Arc<[Player]>) -> Vec<Effect> {
         let before = self.player().map(Player::key);
-        // One that starts to play comes to the front, unless the one there still plays
         let was = |bus: &str| self.players.iter().any(|p| p.bus == bus && p.playing);
         let started = players.iter().find(|p| p.playing && !was(&p.bus)).map(|p| p.bus.clone());
         let here = players.iter().find(|p| p.bus == self.chosen);
@@ -150,7 +133,6 @@ impl Music {
         self.changed(before, &mut out);
         out
     }
-    /// See whether it is another song, and get what belongs to it
     fn changed(&mut self, before: Option<String>, out: &mut Vec<Effect>) {
         let now = self.player().cloned();
         if now.as_ref().map(Player::key) != before {
@@ -172,7 +154,6 @@ impl Music {
         }
         self.words(out);
     }
-    /// Look for the words, but only when they can be seen
     fn words(&mut self, out: &mut Vec<Effect>) {
         let Some(p) = self.player().filter(|p| self.shown() && !p.title.is_empty()) else { return };
         let key = format!("{}\u{1}{}", p.title, p.artist);
@@ -186,14 +167,12 @@ impl Music {
         }
         self.lyrics_key = key;
     }
-    /// Its picture (and its colours) are there
     pub fn pictured(&mut self, url: &str, file: PathBuf, palette: Option<Arc<Palette>>) {
         if url == self.art_url {
             self.art = Some(file);
             self.palette = palette.or(self.palette.take());
         }
     }
-    /// It got darker or lighter: the picture's colours are others now
     pub fn repaint(&self) -> Option<Effect> {
         (!self.art_url.is_empty()).then(|| Effect::Picture(self.art_url.clone()))
     }
@@ -203,14 +182,12 @@ impl Music {
         self.levels.resize(COUNT, 0.0);
         let half = (COUNT as f32 - 1.0) / 2.0;
         for (i, level) in self.levels.iter_mut().enumerate() {
-            // from the middle outwards, low to high
             let at = (i as f32 - half).abs() / half * (heard.len() as f32 - 1.0);
             let (a, f) = (at as usize, at.fract());
             let v = (heard[a] * (1.0 - f) + heard.get(a + 1).unwrap_or(&heard[a]) * f).min(1.0);
             *level += (v - *level) * if v > *level { 1.0 - SMOOTH * 0.45 } else { 1.0 - SMOOTH };
         }
     }
-    /// How hard the low notes hit
     fn bass(&self) -> f32 {
         let middle = COUNT / 2;
         self.levels.get(middle - 2..middle + 2).map_or(0.0, |l| l.iter().sum::<f32>() / 4.0)
@@ -275,7 +252,6 @@ impl Music {
                     (self.sought, self.seeks) = (Some(to), self.seeks + 1);
                     out.push(Effect::In(1500, Do::SeekDone(self.seeks)));
                     out.push(Effect::Ask(p.clone(), media::Do::Seek(to as f64 * p.length)));
-                    // Not every player says that it moved
                     let mut all = self.players.to_vec();
                     all.iter_mut().filter(|x| x.bus == p.bus).for_each(|x| x.moved(to as f64 * p.length));
                     self.players = all.into();

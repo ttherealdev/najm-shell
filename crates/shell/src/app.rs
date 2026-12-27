@@ -41,7 +41,6 @@ use std::time::Duration;
 
 pub type Shape = najm_ui::shapes::Kind;
 
-/// The whole state of the shell
 pub struct Shell {
     pub settings: Arc<Config>,
     pub palette: Arc<Palette>,
@@ -52,7 +51,6 @@ pub struct Shell {
     pub weather: Option<Arc<Weather>>,
     pub weather_busy: bool,
     pub now: Zoned,
-    /// The shape the current workspace has, new with every switch
     pub focus_shape: Shape,
     pub notifs: Notifs,
     pub quick: Quick,
@@ -70,47 +68,33 @@ pub struct Shell {
     pub monitor: Monitor,
     pub capture: Capture,
     outside: Outside,
-    /// How the tablet's screen was set up last
     pad: Option<najm_core::config::Tablet>,
     pub plugins: Plugins,
-    /// Wi-Fi is being looked for, for the settings
     scans: bool,
     pub prefs: Prefs,
-    /// Settings that change under the hand and aren't written yet
     tuned: Map<String, Value>,
     tunes: u32,
-    /// Films the last seconds, with these settings on that output
     replay: Option<(Helper, Record, String)>,
-    /// The settings were read: until then they are only the defaults
     known: bool,
-    /// Tells when something is plugged in, and how it was asked to
     devices: Option<(Helper, Vec<&'static str>)>,
-    /// Watches the system, this often
     system: Option<(Helper, u32)>,
-    /// The watcher that keeps what is copied, and how many it keeps
     keeper: Option<(Helper, u32)>,
     pub icons: Icons,
     pub layout_names: Arc<LayoutNames>,
-    /// Bluetooth devices on their way to being connected (or not)
     pub pairing: HashMap<String, bool>,
     pub game_mode: bool,
-    /// The night light's switch, until the next evening or morning
     pub night_force: Option<bool>,
     was_night: bool,
-    /// What the screens were last told: how warm, how bright
     glow: (u32, f32),
     pub tablet_busy: bool,
     pub tablet_error: String,
     awake: Option<Awake>,
-    /// The minute the weather was last asked for
     asked: Option<i64>,
     brightness_turn: u32,
-    /// The screen a panel is open on; empty is the one in use
     pub screen: String,
     news: Option<News>,
 }
 
-/// What a view gets to see: the state, today's colours and sizes
 pub struct Look<'a> {
     pub s: &'a Shell,
     pub c: Palette,
@@ -174,11 +158,9 @@ impl Shell {
         }
     }
 
-    /// Something is open that a click beside it closes
     fn holding(&self) -> bool {
         self.notifs.sheet.open || self.notifs.replying().is_some() || self.quick.pinned() || self.launcher.engaged() || self.winmenu.shown || self.tray.is_open() || self.clips.open || self.emoji.open
     }
-    /// It needs the keyboard
     fn typing(&self) -> bool {
         self.notifs.sheet.open || self.notifs.replying().is_some() || matches!(self.quick.shown(), Some(Page::Calendar | Page::Walls)) || self.launcher.shown() || self.clips.open || self.emoji.open
     }
@@ -194,7 +176,6 @@ impl Shell {
         self.tray.act(tray::Do::Close);
         self.winmenu.act(winmenu::Do::Close, 0, 0);
     }
-    /// Panels open on one screen: where one already is, or the one in use
     fn here(&self, output: &str, all: &[Output]) -> bool {
         let known = |n: &str| all.iter().any(|o| o.name == n) || all.is_empty();
         let focused = self.desk.outputs.iter().find(|o| o.focused).map_or("", |o| o.name.as_str());
@@ -274,7 +255,6 @@ impl Shell {
                     self.set_all(section, all);
                 }
                 Effect::Tune(section, all) => {
-                    // Seen at once; the file is written when the hand rests
                     let mut now = serde_json::to_value(&*self.settings).unwrap_or(Value::Null);
                     let later = self.tuned.entry(section).or_insert_with(|| Value::Object(Map::new()));
                     for (k, v) in all {
@@ -298,7 +278,6 @@ impl Shell {
                     if let Some(n) = self.news.clone() {
                         hypr::own_look(n);
                     }
-                    // the pictures of the pages show the wallpaper
                     if self.walls.list.is_empty() {
                         self.wall(wallpaper::Do::Strip(strip::Do::Find(String::new())), cx);
                     }
@@ -318,7 +297,6 @@ impl Shell {
                 Effect::Run(c) => services::launch(&c.iter().map(String::as_str).collect::<Vec<_>>()),
                 Effect::Shoot(capture::Do::Now(_)) => {
                     let on = self.focused_output();
-                    // the window has to be off the screen first
                     cx.after(Duration::from_millis(500), Act::Capture(capture::Do::Now(on)));
                 }
                 Effect::Shoot(d) => cx.after(Duration::from_millis(500), Act::Capture(d)),
@@ -427,7 +405,6 @@ impl Shell {
         self.replay.is_some()
     }
     fn picker(&mut self, what: emoji::Do, cx: &mut Cx<Self>) {
-        // switched off is really off
         if !self.settings.plugins.emoji && matches!(what, emoji::Do::Open(_) | emoji::Do::Toggle) {
             return;
         }
@@ -445,7 +422,6 @@ impl Shell {
                 Effect::Copy(t) => najm_ui::window::copy(t),
                 Effect::Recent(sign) => self.used_emoji(sign),
                 Effect::Skin(n) => self.set("emoji", "skin", n.into()),
-                // after the drawer has let go of the keyboard
                 Effect::Paste => services::launch(&["sh", "-c", "sleep 0.22; exec ydotool key 29:1 47:1 47:0 29:0"]),
                 Effect::Search(q, from, turn) => gifs::search(self.settings.emoji.clone(), q, from, turn, news),
                 Effect::Thumbs(all) => gifs::thumbs(all, news),
@@ -488,7 +464,6 @@ impl Shell {
         }
         self.held(was);
     }
-    /// Somebody asked the launcher for wallpapers. Where they are shown is a matter of taste.
     fn show_walls(&mut self, cx: &mut Cx<Self>) {
         let words = self.launcher.wall_words();
         let find = wallpaper::Do::Strip(strip::Do::Find(words.clone()));
@@ -506,7 +481,6 @@ impl Shell {
             _ => {}
         }
     }
-    /// What was chosen in the launcher
     fn run(&mut self, what: launcher::Run, cx: &mut Cx<Self>) {
         use launcher::Run;
         match what {
@@ -533,7 +507,6 @@ impl Shell {
         self.warmth().label(&self.settings.night, self.night_force)
     }
 
-    /// What a keyboard layout from the settings is called
     pub fn layout_name(&self, l: &Value) -> String {
         let (code, variant) = (l["layout"].as_str().unwrap_or_default(), l["variant"].as_str().unwrap_or_default());
         let name = |k: &str| self.layout_names.get(k);
@@ -585,9 +558,7 @@ impl Shell {
         }
     }
 
-    /// Bring the world in line with the state: what follows from settings, the clock and the desk together
     fn follow(&mut self, cx: &mut Cx<Self>) {
-        // A look at a wallpaper ends with what it was shown in
         let looking = self.launcher.shown() && self.launcher.mode() == Mode::Walls || self.quick.shown() == Some(Page::Walls);
         if !looking {
             self.walls.preview(None);
@@ -611,7 +582,6 @@ impl Shell {
                 cx.after(Duration::ZERO, Act::Player(player::Do::Levels([].into())));
             }
         }
-        // One that died is started again, but not in a hurry: this comes by at least every minute
         let keep = self.settings.clip.enabled.then_some(self.settings.clip.max);
         let kept = self.keeper.as_mut().and_then(|k| k.0.alive().then_some(k.1));
         if kept != keep {
@@ -623,7 +593,6 @@ impl Shell {
         }
         let on = self.focused_output();
         let film = (self.settings.record.replay && !self.game_mode && !on.is_empty()).then(|| self.settings.record.clone());
-        // It stays on the screen it began on: starting anew would lose what it has
         let had = self.replay.as_mut().and_then(|r| r.0.alive().then_some(&r.1));
         if had != film.as_ref() {
             self.replay = None;
@@ -661,7 +630,6 @@ impl Shell {
             self.awake = if self.settings.idle.caffeine { awake::hold() } else { None };
         }
     }
-    /// The forecast is asked for once every quarter of an hour, and when what to ask changed
     fn ask_weather(&mut self, again: bool) {
         let Some(news) = self.news.clone().filter(|_| self.settings.weather.enabled && !self.weather_busy) else { return };
         let minute = self.now.timestamp().as_second() / 60;
@@ -687,7 +655,6 @@ impl Shell {
         }
         if self.lock.shown() && !was {
             self.close_all(cx);
-            // of a video it shows a still picture, and has to know which
             if self.walls.still().is_none() {
                 self.wall(wallpaper::Do::Look, cx);
             }
@@ -707,7 +674,6 @@ impl Shell {
             }
         }
     }
-    /// Say something at the edge of the screen for a moment
     fn say(&mut self, what: Say, cx: &mut Cx<Self>) {
         if self.launcher.shown() || self.lock.shown() || (self.clips.open || self.emoji.open) && self.settings.osd.position != "right" {
             return self.osd.blocked();
@@ -743,12 +709,10 @@ impl Shell {
         let v = v.clamp(method.least(), 1.0);
         self.lamps.apply(method, &output, v);
         self.lamps.levels.insert(output, v);
-        // Written down when the hand has stopped
         self.brightness_turn += 1;
         cx.after(Duration::from_millis(600), Act::KeepBrightness(self.brightness_turn));
         v
     }
-    /// Remember which screen a panel was opened on until it is closed
     fn held(&mut self, was: bool) {
         match (was, self.holding()) {
             (false, true) => self.screen = self.focused_output(),
@@ -877,7 +841,6 @@ impl Shell {
         "ok".into()
     }
 
-    /// Change one setting: here at once, in the file right after
     fn set(&mut self, section: &str, key: &str, value: Value) {
         self.set_all(section, Map::from_iter([(key.to_string(), value)]));
     }
@@ -888,7 +851,6 @@ impl Shell {
         }
         self.renew();
     }
-    /// The launcher says what is in use
     fn renew(&mut self) {
         if self.launcher.shown() {
             let night = self.night_label();
@@ -921,7 +883,6 @@ impl App for Shell {
         let m = Metrics::new(&self.settings);
         let mut all = vec![];
         for o in outputs {
-            // The shell draws on one window over the whole screen, which reserves nothing itself…
             let shell = Window {
                 key: "shell",
                 output: o.name.clone(),
@@ -935,7 +896,6 @@ impl App for Shell {
                 touch: Touch::Elements,
                 keyboard: if self.typing() && self.here(&o.name, outputs) { Keyboard::Exclusive } else { Keyboard::None },
             };
-            // …so empty ones along the edges keep other windows off the bar and the frame
             let edge = |key, anchor, room: f32| {
                 let (w, h) = (room.max(1.0) as u32, room.max(1.0) as u32);
                 let size = if anchor == TOP || key == "side-bottom" { (0, h) } else { (w, 0) };
@@ -977,7 +937,6 @@ impl App for Shell {
             key,
             output: String::new(),
             kind: Kind::Normal(title, least),
-            // the window rules know this one
             namespace: "org.quickshell",
             layer: Layer::Top,
             anchor: Anchor::empty(),
@@ -1000,7 +959,6 @@ impl App for Shell {
         if !matches!(window.key, "shell" | "monitor" | "prefs" | "capture" | "countdown" | "wallpaper" | "picker" | "lock" | "lock-preview" | "sleepy") {
             return najm_ui::el::stack();
         }
-        // New colours come in over a moment. The palette fades as one, so nothing is ever half recoloured.
         let c = fade(ui, &self.palette);
         let look = Look { s: self, c, m: Metrics::new(&self.settings) };
         match window.key {
@@ -1022,7 +980,6 @@ impl App for Shell {
         let here = self.here(&window.output, &[]);
         let sheet = if here { notifs::sheet::view(&look, ui) } else { None };
         let from = self.settings.notifs.popup_at.as_str();
-        // Not where another panel already hangs
         let taken = self.quick.shown().is_some_and(|p| from == if p.under_clock() { "clock" } else { "right" }) || self.winmenu.shown && from == "left";
         let popups = notifs::popups::view(&look, ui, !here || sheet.is_some() || taken);
         let quick = if here { quick::view(&look, ui) } else { None };
@@ -1042,7 +999,6 @@ impl App for Shell {
         }
         let mut all = najm_ui::el::stack().fill_w().fill_h();
         if self.holding() && here {
-            // A click beside what is open closes it
             all = all.kid(najm_ui::el::stack().fill_w().fill_h().click(Act::Away));
         }
         all.kid(frame::surface(&look, ui.size, hangs)).kids(islands).kid(edge).kid(side).kids(panels).kids(bar::tray::over(&look, ui).filter(|_| here))
@@ -1057,7 +1013,6 @@ impl App for Shell {
     }
 
     fn first(&mut self, window: &Window, key: &Key) -> Option<Act> {
-        // With wallpapers in front, the arrows are for them and not for the text
         let launcher = self.launcher.shown() && self.launcher.mode() == Mode::Walls;
         if window.key == "prefs" {
             return self.prefs.first(key, self).map(Act::Prefs);
@@ -1075,7 +1030,6 @@ impl App for Shell {
         Some(strip::act(match key.sym {
             Sym::Right => strip::Do::Step(1),
             Sym::Left => strip::Do::Step(-1),
-            // in the launcher the row is a dock at the bottom: up is on
             Sym::Up => strip::Do::Step(if launcher { 1 } else { -1 }),
             Sym::Down => strip::Do::Step(if launcher { -1 } else { 1 }),
             Sym::Home => strip::Do::First,
@@ -1139,7 +1093,6 @@ impl App for Shell {
         match act {
             Act::Reloaded => self.outside.forgotten(),
             Act::LightsOut => self.outside.let_go(&self.settings),
-            // it is older than what the hand is doing right now, which is written in a moment
             Act::Settings(_) if !self.tuned.is_empty() => {}
             Act::Settings(s) => {
                 self.known = true;
@@ -1161,7 +1114,6 @@ impl App for Shell {
                 let turned = p.dark() != self.palette.dark();
                 self.palette = p;
                 if turned {
-                    // the colours of a song's picture are made for dark or for light
                     let again = self.music.repaint().into_iter().collect();
                     self.music(again, cx);
                 }
@@ -1170,7 +1122,6 @@ impl App for Shell {
                 if d.focused() != self.desk.focused() {
                     self.focus_shape = bar::workspaces::another_shape(self.focus_shape, self.now.subsec_nanosecond() as usize + d.focused() as usize);
                 }
-                // A screen that wasn't there before may have a lamp of its own
                 if self.desk.outputs.iter().map(|o| &o.name).ne(d.outputs.iter().map(|o| &o.name))
                     && !self.desk.outputs.is_empty()
                     && let Some(news) = self.news.clone()
@@ -1291,7 +1242,7 @@ impl App for Shell {
                 self.plugin(plugins::Do::Refresh, cx);
                 cx.after(Duration::from_millis(1500), Act::OsdWake);
                 if lock::was_locked() {
-                    // The shell before this one died while it was locked: carry on where it was
+                    // NOTE: The shell before this one died while it was locked: stay locked.
                     self.locking(lock::Do::Lock, cx);
                 }
             }
@@ -1407,7 +1358,6 @@ impl App for Shell {
 }
 
 fn fade(ui: &mut Ui<Act>, to: &Palette) -> Palette {
-    // One number drives it: how far from the palette before to this one
     thread_local!(static LAST: std::cell::Cell<Option<(Palette, Palette, u32)>> = const { std::cell::Cell::new(None) });
     let (mut from, mut now, mut turn) = LAST.get().unwrap_or((*to, *to, 0));
     if now != *to {

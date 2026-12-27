@@ -1,6 +1,3 @@
-//! What plugins add: a tile in the quick panel, a button on the bar, a page behind either, commands in the launcher.
-//! What they say about it is only data. One that hangs, crashes or talks nonsense harms nobody but itself.
-
 mod view;
 
 pub use view::{bar, page};
@@ -19,20 +16,14 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug)]
 pub enum Do {
-    /// See which there are
     Refresh,
     List(Arc<[Program]>),
     Said(String, u32, Arc<Value>),
     Gone(String, u32),
-    /// Start it again after it fell over
     Again(String, u32),
-    /// The user did something of its: a command, the tile, something on its page
     Press(String, String, Value),
-    /// Show its page
     Page(String),
-    /// Its page is on the screen, or no longer
     Looked(bool),
-    /// The colours are others
     Coloured,
 }
 pub enum Effect {
@@ -42,11 +33,8 @@ pub enum Effect {
     Set(String, String, Value),
     Notify(String, String, String),
     OpenPage,
-    /// What it adds to the launcher changed
     Commands,
 }
-
-// ── What a plugin shows ─────────────────────────────────────────────────
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
@@ -56,7 +44,6 @@ pub struct Order {
     pub icon: String,
     #[serde(rename = "do")]
     pub what: String,
-    /// The launcher stays open after it
     pub keep: bool,
 }
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -74,7 +61,6 @@ pub struct Card {
 pub struct Button {
     pub icon: String,
     pub label: String,
-    /// primary, error, or the usual
     pub tint: String,
     pub active: bool,
     #[serde(rename = "do")]
@@ -90,7 +76,6 @@ pub struct Sheet {
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Piece {
-    /// The name of what follows
     Head { text: String },
     Text {
         text: String,
@@ -99,7 +84,6 @@ pub enum Piece {
         #[serde(default)]
         quiet: bool,
     },
-    /// Something to press
     Row {
         title: String,
         #[serde(default)]
@@ -113,7 +97,6 @@ pub enum Piece {
         #[serde(default, rename = "do")]
         what: String,
     },
-    /// Some next to each other
     Buttons { buttons: Vec<Small> },
     Toggle {
         title: String,
@@ -124,7 +107,6 @@ pub enum Piece {
         #[serde(rename = "do")]
         what: String,
     },
-    /// 0 to 1
     Slider {
         #[serde(default)]
         title: String,
@@ -160,7 +142,6 @@ pub struct Small {
     pub what: String,
 }
 
-/// More than this on one page is a mistake
 const MOST: usize = 60;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -171,7 +152,6 @@ pub struct Shown {
     pub page: Option<Sheet>,
 }
 impl Shown {
-    /// Take over the parts that were said; `null` takes one away. What can't be understood is told, and changes nothing.
     fn take(&mut self, v: &Value) -> Result<(), String> {
         fn part<T: for<'a> Deserialize<'a> + Default>(v: &Value, name: &str, to: &mut T) -> Result<(), String> {
             match v.get(name) {
@@ -195,7 +175,6 @@ impl Shown {
     }
 }
 
-/// Icons are looked up by a name that lives as long as the shell. Plugins only ever use a handful of names.
 pub fn sign(name: &str, or: &'static str) -> &'static str {
     static KNOWN: LazyLock<Mutex<HashSet<&'static str>>> = LazyLock::new(Default::default);
     let fine = !name.is_empty() && name.len() <= 40 && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
@@ -211,16 +190,12 @@ pub fn sign(name: &str, or: &'static str) -> &'static str {
     }
 }
 
-// ── Those that are there ────────────────────────────────────────────────
-
 struct Plugin {
     program: Program,
     shown: Shown,
     line: Option<Line>,
-    /// Which start this is, counted
     run: u32,
     starting: bool,
-    /// What to tell it as soon as it is there
     waiting: Vec<Value>,
     falls: Vec<Instant>,
 }
@@ -230,7 +205,6 @@ impl Plugin {
         p.rest();
         p
     }
-    /// What it shows while it doesn't run
     fn rest(&mut self) {
         self.shown = Shown::default();
         if let Err(e) = self.shown.take(&self.program.shown) {
@@ -254,12 +228,10 @@ impl Plugin {
 #[derive(Default)]
 pub struct Plugins {
     all: Vec<Plugin>,
-    /// Whose page is shown
     page: String,
     looked: bool,
 }
 
-/// One that falls over is picked up this often within [`WHILE`]
 const FALLS: usize = 3;
 const WHILE: Duration = Duration::from_secs(300);
 
@@ -267,7 +239,6 @@ impl Plugins {
     fn find(&mut self, id: &str) -> Option<&mut Plugin> {
         self.all.iter_mut().find(|p| p.program.id == id)
     }
-    /// It is there now, or couldn't be started
     pub fn started(&mut self, id: &str, line: Result<Line, String>, colours: Value) -> Vec<Effect> {
         let looked = self.looked && self.page == id;
         let Some(p) = self.find(id) else { return vec![] };
@@ -298,7 +269,6 @@ impl Plugins {
                 for program in new.iter() {
                     let at = old.iter().position(|o| {
                         let o = &o.program;
-                        // the same but for its settings
                         *program == Program { settings: program.settings.clone(), ..o.clone() }
                     });
                     let mut p = at.map_or_else(|| Plugin::new(program.clone()), |at| old.swap_remove(at));
@@ -362,7 +332,6 @@ impl Plugins {
             Do::Page(id) => {
                 if self.all.iter().any(|p| p.program.id == id && p.shown.page.is_some()) {
                     if self.looked && self.page != id {
-                        // the panel is open already: only another plugin moves in
                         out.extend(self.act(Do::Looked(false)));
                     } else {
                         out.push(Effect::OpenPage);
@@ -377,7 +346,6 @@ impl Plugins {
                 if now {
                     p.start(&mut out);
                 }
-                // `started` tells one that isn't there yet
                 if p.line.is_some() {
                     p.say(json!({ "type": "page", "open": now }));
                 }
@@ -401,7 +369,6 @@ impl Plugins {
     fn orders(&self) -> Vec<(String, Order)> {
         self.all.iter().flat_map(|p| p.shown.commands.iter().map(|o| (p.program.id.clone(), o.clone()))).collect()
     }
-    /// What they add to the launcher
     pub fn commands(&self) -> Vec<Item> {
         let one = |p: &Plugin, o: &Order| Item {
             id: format!("plugin-{}-{}", p.program.id, o.what),
@@ -432,7 +399,6 @@ impl Plugins {
         };
         self.all.iter().filter_map(one).collect()
     }
-    /// For `najm ipc plugins list`
     pub fn state(&self) -> String {
         let one = |p: &Plugin| json!({ "id": p.program.id, "running": p.line.is_some(), "background": p.program.background });
         Value::from(self.all.iter().map(one).collect::<Vec<_>>()).to_string()
@@ -477,10 +443,8 @@ mod tests {
         say(&mut p, 1, json!({ "type": "show", "tile": { "title": "Timer", "subtitle": "24:59", "active": true, "do": "stop" }, "page": { "rows": [{ "kind": "progress", "value": 0.5 }] } }));
         let t = p.tiles(Id::new(0));
         assert!(t[0].active && t[0].subtitle == "24:59" && t[0].more.is_some() && p.commands().len() == 1);
-        // nonsense changes nothing
         say(&mut p, 1, json!({ "type": "show", "tile": 5, "commands": [] }));
         assert!(p.all[0].shown.tile.is_some() && p.commands().len() == 1);
-        // what an earlier one said is too late
         say(&mut p, 0, json!({ "type": "show", "tile": null }));
         assert!(p.all[0].shown.tile.is_some());
         p.act(Do::Gone("timer".into(), 1));

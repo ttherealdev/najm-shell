@@ -1,5 +1,3 @@
-//! The wallpaper: what is on the screen, how the next one comes, and its colours
-
 pub mod colours;
 mod layer;
 pub mod picker;
@@ -21,44 +19,34 @@ use std::sync::Arc;
 #[derive(Clone, Debug)]
 pub enum Do {
     List(Arc<[Wall]>),
-    /// Use this one. It opens from this point of the screen, 0 to 1 across and down.
     Set(String, (f32, f32)),
     Random,
     Next,
-    /// Find out what there is, if that isn't known
     Look,
-    /// The pictures of this change are there (or it has waited long enough)
     Started(u32),
     Settled(u32),
     SchemeSoon(u32),
     SchemeDone,
     KeepMemory(u32),
-    /// The main colour a wallpaper would give
     Accent(String, Color),
     Picker(picker::Do),
     Strip(strip::Do),
-    /// Look what is in the folders again
     Again,
-    /// This wallpaper has no colours of its own any more, or none has
     ForgetThis,
     ForgetAll,
-    /// The colours of this one are for all that have none
     MakeDefault,
 }
 pub enum Effect {
     In(u64, Do),
-    /// Change settings: a section, and what in it
     Set(&'static str, Map<String, Value>),
     List,
     Scheme(Vec<String>),
     ThemeApps,
     Remember(Value),
     LookAt(String, Vec<String>),
-    /// One was chosen in the strip: whatever shows it can close
     Chosen,
 }
 
-/// How a wallpaper takes the place of another
 pub struct Change {
     pub from: Option<PathBuf>,
     pub to: PathBuf,
@@ -67,13 +55,11 @@ pub struct Change {
     pub turn: u32,
     pub started: bool,
     pub origin: (f32, f32),
-    /// Small pictures of others, for a transition that is made of them
     pub thumbs: Vec<PathBuf>,
 }
 
-/// najm's own, in one shader; the first is not among the surprises
 pub const OWN: [&str; 6] = ["fade", "ripple", "burn", "glitch", "iris", "blinds"];
-/// Ported from skwd: a shader file each
+// NOTE: Ported from skwd by liixini (MIT): a shader file each.
 pub const PORTED: [&str; 44] = [
     "bounce", "chromatic-bloom", "circle-crop", "colour-distance", "crazy-parametric", "crosshatch", "crosswarp", "directional",
     "directional-scaled", "directional-wipe", "edge-transition", "fadecolor", "flyeye", "glitch-displace", "heat-melt", "ink-splash",
@@ -82,24 +68,19 @@ pub const PORTED: [&str; 44] = [
     "static-fade", "voronoi-shatter", "wave-warp", "zoom-blur-pull", "skwd-glitch", "skwd-iris", "crossfade", "photo-cutout", "crop-relay",
     "paper-heart", "slat-turn", "sunlit-arcade",
 ];
-/// How long it waits for pictures before it goes on without them
 const PATIENCE_MS: u64 = 1500;
 
 pub struct Walls {
     pub list: Arc<[Wall]>,
     pub listing: bool,
-    /// On the screen, or on its way there
     pub shown: Option<PathBuf>,
     pub change: Option<Change>,
     preview: Option<String>,
     turn: u32,
-    /// Transitions still to come before one comes again
     deck: Vec<&'static str>,
     last: &'static str,
     chance: u64,
-    /// Go on to the next one once the list is there: at random, or in order
     waiting: Option<Do>,
-    /// The minute since which this one has been up
     since: Option<i64>,
 
     memory: Option<Memory>,
@@ -109,7 +90,6 @@ pub struct Walls {
     scheme_turn: u32,
     engine: bool,
     again: bool,
-    /// What the scheme on disk was made from
     pub tag: String,
 
     pub picker: Option<Picker>,
@@ -151,9 +131,7 @@ impl Walls {
     pub fn new(tag: String) -> Self {
         Self { tag, ..Self::default() }
     }
-    /// A number below `n`
     fn dice(&mut self, n: usize) -> usize {
-        // xorshift: good enough for surprises
         self.chance ^= self.chance << 13;
         self.chance ^= self.chance >> 7;
         self.chance ^= self.chance << 17;
@@ -172,7 +150,6 @@ impl Walls {
         if self.deck.is_empty() {
             let mut all: Vec<_> = OWN[1..].iter().chain(&PORTED).copied().collect();
             self.mix(&mut all);
-            // not the same one twice in a row
             if all.last() == Some(&self.last) {
                 all.rotate_right(1);
             }
@@ -182,7 +159,6 @@ impl Walls {
         self.last
     }
 
-    /// Bring a picture up. `from` is what is seen now, unless something else is said.
     fn show(&mut self, to: PathBuf, from: Option<PathBuf>, origin: (f32, f32), fancy: bool, s: &Config, out: &mut Vec<Effect>) {
         self.turn += 1;
         let fancy = fancy && s.wallpaper.transition != "fade";
@@ -198,12 +174,10 @@ impl Walls {
         self.change = Some(Change { from, to, kind, ms, turn: self.turn, started: false, origin, thumbs });
         out.push(Effect::In(PATIENCE_MS, Do::Started(self.turn)));
     }
-    /// What the settings say it should be
     fn chosen(s: &Config) -> Option<PathBuf> {
         Some(whole(&s.wallpaper.path)).filter(|p| !p.as_os_str().is_empty())
     }
 
-    /// Bring this in line with the settings and the clock
     pub fn follow(&mut self, s: &Config, now: &Zoned, gaming: bool) -> Vec<Effect> {
         let mut out = vec![];
         let path = s.wallpaper.path.clone();
@@ -211,7 +185,6 @@ impl Walls {
         if want != self.shown {
             match (want, self.shown.take()) {
                 (Some(to), Some(from)) => self.show(to, Some(from), (0.5, 0.5), self.preview.is_none(), s, &mut out),
-                // the first one is just there
                 (to, _) => (self.shown, self.change) = (to, None),
             }
         }
@@ -223,7 +196,6 @@ impl Walls {
             out.push(Effect::In(0, Do::Next));
         }
 
-        // ── Colours ──
         let state = (path.clone(), s.colors.clone());
         if self.seen.as_ref() != Some(&state) {
             let memory = self.memory.get_or_insert_with(|| {
@@ -234,7 +206,6 @@ impl Walls {
                 Some((old, _)) if s.colors.per_wall && old != path && !path.is_empty() => {
                     let change = memory.recall(&path, &s.colors);
                     if !change.is_empty() {
-                        // They come from there: this is not somebody choosing them
                         self.seen = Some((path.clone(), colours::with(&s.colors, &change)));
                         out.push(Effect::Set("colors", change));
                     }
@@ -291,7 +262,6 @@ impl Walls {
             Do::Set(path, origin) => {
                 let to = whole(&path);
                 let real = Self::chosen(s);
-                // Chosen while it was only looked at, or chosen again: it comes in once more, properly
                 if self.shown.as_ref() == Some(&to) {
                     if s.wallpaper.transition != "fade" {
                         self.show(to, real, origin, true, s, &mut out);
@@ -324,7 +294,6 @@ impl Walls {
             Do::Started(turn) => {
                 if let Some(c) = self.change.as_mut().filter(|c| c.turn == turn && !c.started) {
                     c.started = true;
-                    // a few frames more, so the last one is drawn
                     out.push(Effect::In(c.ms as u64 + 60, Do::Settled(turn)));
                 }
             }
@@ -373,7 +342,6 @@ impl Walls {
         }
         out
     }
-    /// What is on the screen as a picture: of a video, its small one
     pub fn still(&self) -> Option<PathBuf> {
         let p = self.shown.as_ref()?;
         if !najm_ui::video::is_video(p) {
@@ -381,11 +349,9 @@ impl Walls {
         }
         self.list.iter().find(|w| whole(&w.path) == *p)?.thumb.clone()
     }
-    /// Show one, but don't keep it; nothing for the real one
     pub fn preview(&mut self, p: Option<String>) {
         self.preview = p;
     }
-    /// Whether this wallpaper has colours of its own, and how many do
     pub fn own_colours(&self, path: &str) -> (bool, usize) {
         self.memory.as_ref().map_or((false, 0), |m| (m.has(path), m.count()))
     }
@@ -394,7 +360,6 @@ impl Walls {
         let Some(m) = &mut self.memory else { return };
         f(m);
         let change = m.recall(&path, &s.colors);
-        // these come from the memory: they are no choice to remember
         self.seen = Some((path, colours::with(&s.colors, &change)));
         if !change.is_empty() {
             out.push(Effect::Set("colors", change));
@@ -414,7 +379,6 @@ impl Walls {
         if matches!(d, picker::Do::Toggle | picker::Do::Open) && self.picker.is_none() {
             let mut p = Picker::default();
             out.extend(p.listed(&self.list, s, now));
-            // Show what is known, and see if there is more
             self.look(&mut out);
             out.push(Effect::In(30, Do::Picker(picker::Do::Shown)));
             self.picker = Some(p);

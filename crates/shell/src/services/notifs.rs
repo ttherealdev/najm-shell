@@ -1,5 +1,3 @@
-//! The notification server: `org.freedesktop.Notifications` on the session bus
-
 use super::News;
 use crate::act::Act;
 use najm_ui::images::{Pixels, Source};
@@ -13,30 +11,22 @@ use zbus::zvariant::{OwnedValue, Structure, Value};
 const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 
-/// A notification as it arrives
 #[derive(Debug, PartialEq)]
 pub struct Incoming {
     pub id: u32,
     pub app: String,
-    /// A name, a path or an address
     pub icon: String,
     pub picture: Option<Source>,
     pub summary: String,
     pub body: String,
-    /// 0 low, 1 normal, 2 critical
     pub urgency: u8,
-    /// What it can do: an id and what to call it
     pub actions: Vec<(String, String)>,
-    /// It can be answered in place; this is what the empty field says
     pub reply: Option<String>,
-    /// Milliseconds, 0 for never, -1 for "you decide"
     pub timeout: i32,
     pub transient: bool,
-    /// Stays after something is done with it
     pub resident: bool,
 }
 
-/// Why one is gone, as the protocol counts them
 #[derive(Clone, Copy, Debug)]
 pub enum Why {
     Dismissed = 2,
@@ -69,7 +59,7 @@ struct Server {
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl Server {
-    #[allow(clippy::too_many_arguments)] // the protocol has eight
+    #[allow(clippy::too_many_arguments)]
     fn notify(
         &self,
         app_name: String,
@@ -86,7 +76,6 @@ impl Server {
         let yes = |k: &str| hints.get(k).and_then(|v| v.downcast_ref::<bool>().ok()).unwrap_or(false);
         let entry = text("desktop-entry");
         let pixels = ["image-data", "image_data", "icon_data"].iter().find_map(|k| pixels(hints.get(*k)?));
-        // `image-path` is a picture when it is a file; otherwise it is one more way to name the icon
         let at = [text("image-path"), text("image_path")].into_iter().find(|p| !p.is_empty()).unwrap_or_default();
         let file = Some(at.strip_prefix("file://").unwrap_or(&at)).filter(|p| p.starts_with('/')).map(|p| Source::File(p.into()));
         let icon = [app_icon, if file.is_none() { at.clone() } else { String::new() }, entry.clone()].into_iter().find(|i| !i.is_empty()).unwrap_or_default();
@@ -122,7 +111,6 @@ impl Server {
     }
 }
 
-/// `(width, height, bytes per row, has alpha, bits per colour, colours, bytes)`
 fn pixels(v: &OwnedValue) -> Option<Source> {
     static NUMBER: AtomicU64 = AtomicU64::new(1);
     let s = v.downcast_ref::<Structure>().ok()?;
@@ -131,7 +119,7 @@ fn pixels(v: &OwnedValue) -> Option<Source> {
     let (w, h, row, bits, colours) = (int(w)?, int(h)?, int(row)?, int(bits)?, int(colours)?);
     let Value::Array(data) = data else { return None };
     let data: Vec<u8> = data.iter().filter_map(|b| b.downcast_ref::<u8>().ok()).collect();
-    // The numbers come from another program: don't believe them
+    // NOTE: The numbers come from another program: don't trust them.
     let fine = bits == 8 && (3..=4).contains(&colours) && (1..=4096).contains(&w) && (1..=4096).contains(&h) && row >= w * colours;
     if !fine || data.len() < row * (h - 1) + w * colours {
         return None;
@@ -154,7 +142,6 @@ pub fn watch(news: News) {
 
 fn serve(news: News) -> zbus::Result<()> {
     let bus = connection::Builder::session()?.serve_at(PATH, Server { news, next: AtomicU32::new(1) })?.build()?;
-    // If another server has the name we wait in line, and get it when that one goes
     if bus.request_name_with_flags(NAME, Default::default())? == RequestNameReply::InQueue {
         eprintln!("najm: another notification server is running; najm takes over when it stops");
     }

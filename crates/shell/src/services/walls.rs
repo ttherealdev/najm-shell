@@ -1,5 +1,3 @@
-//! The wallpapers there are, and the colours made from them. The CLI looks, shrinks and calculates.
-
 use super::{News, cli};
 use crate::act::Act;
 use crate::wallpaper::Do;
@@ -24,7 +22,6 @@ fn video<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
     Ok(String::deserialize(d)? == "video")
 }
 
-/// A ready-made scheme
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Preset {
@@ -46,7 +43,6 @@ pub fn presets(news: News) {
     });
 }
 
-/// "~/Pictures" to where that is
 pub fn whole(p: &str) -> PathBuf {
     p.strip_prefix("~/").map_or_else(|| p.into(), |rest| paths::home().join(rest))
 }
@@ -60,20 +56,17 @@ pub fn list(folders: Vec<String>, news: News) {
     });
 }
 
-/// Make the colours. `args` say from what; the file they go to is watched, so the shell hears of them by itself.
 pub fn scheme(args: Vec<String>, news: News) {
     std::thread::spawn(move || {
         cli::ask(&args.iter().map(String::as_str).collect::<Vec<_>>(), None);
         news.send(Act::Wall(Do::SchemeDone));
     });
 }
-/// Give the colours to the other apps
 pub fn theme_apps(off: &[String]) {
     let off = off.join(",");
     if off.is_empty() { cli::tell(&["theme", "apply"]) } else { cli::tell(&["theme", "apply", "--skip", &off]) }
 }
 
-/// The main colour a wallpaper would give, without using it. Asked for again it comes from a file.
 pub fn accent(path: String, args: Vec<String>, news: News) {
     std::thread::spawn(move || {
         let mut h = DefaultHasher::new();

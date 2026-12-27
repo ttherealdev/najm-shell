@@ -1,5 +1,3 @@
-//! The calendar: a month, what the weather will be, and notes on days
-
 use crate::act::Act;
 use crate::app::{Look, Shape};
 use crate::clock;
@@ -18,7 +16,6 @@ use std::sync::{Arc, LazyLock};
 #[derive(Clone, Debug)]
 pub enum Do {
     Step(i32),
-    /// Show the months of a year to pick from
     Months,
     Jump(i16, i8),
     Today,
@@ -29,17 +26,14 @@ pub enum Do {
 }
 
 pub struct Calendar {
-    /// The first of the month on screen
     month: Date,
     picked: Option<Date>,
-    /// The year whose months are shown to pick from
     year: Option<i16>,
-    /// The way the last month came in, and which one it was
     slide: f32,
     turn: u32,
     draft: String,
     pub notes: Arc<Notes>,
-    /// Without having read them, writing would lose the ones there are
+    // NOTE: Without having read the notes, writing would lose the ones there are.
     pub loaded: bool,
 }
 impl Default for Calendar {
@@ -53,12 +47,10 @@ fn today() -> Date {
 }
 
 impl Calendar {
-    /// Start at this month
     pub fn today(&mut self) {
         (self.month, self.picked, self.year, self.slide) = (today().first_of_month(), None, None, 0.0);
         self.draft.clear();
     }
-    /// The day's note can be typed
     pub fn writing(&self) -> bool {
         self.picked.is_some() && self.year.is_none()
     }
@@ -70,7 +62,6 @@ impl Calendar {
         }
     }
 
-    /// The notes, if they changed
     pub fn act(&mut self, what: Do) -> Option<Arc<Notes>> {
         match what {
             Do::Step(by) => match &mut self.year {
@@ -120,7 +111,6 @@ impl Calendar {
     }
 }
 
-/// The day a week starts with, where this computer thinks it is
 static FIRST: LazyLock<Weekday> = LazyLock::new(|| {
     let locale = ["LC_ALL", "LC_TIME", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.is_empty()).unwrap_or_default();
     first_weekday(&locale)
@@ -141,7 +131,6 @@ fn first_weekday(locale: &str) -> Weekday {
 
 fn moon(d: Date) -> (&'static str, &'static str) {
     const MONTH: f64 = 29.530588853;
-    // noon, counted from the new moon of 6 January 2000, 18:14
     let days = (d - Date::constant(2000, 1, 6)).get_days() as f64 + (12.0 - 18.0 - 14.0 / 60.0) / 24.0;
     let p = days.rem_euclid(MONTH) / MONTH;
     let phases = [
@@ -242,7 +231,6 @@ fn months(look: &Look, ui: &mut Ui<Act>, id: Id, year: i16, today: Date, inner: 
 }
 
 const ROW: f32 = 44.0;
-/// The column of week numbers
 const WEEKS: f32 = 26.0;
 
 fn month(look: &Look, ui: &mut Ui<Act>, id: Id, today: Date, inner: f32) -> El<Act> {
@@ -319,7 +307,6 @@ fn cell(look: &Look, ui: &mut Ui<Act>, id: Id, d: Date, today: Date) -> El<Act> 
     e
 }
 
-/// One day: how far away it is, its weather and its notes
 fn detail(look: &Look, ui: &mut Ui<Act>, id: Id, d: Date, today: Date) -> El<Act> {
     let (cal, c, m) = (&look.s.quick.calendar, &look.c, &look.m);
     let (face, phase) = moon(d);
@@ -381,7 +368,6 @@ mod tests {
 
     #[test]
     fn knows_the_moon() {
-        // full on 24 December 2026, new on 9 December 2026
         assert_eq!(moon(Date::constant(2026, 12, 24)).1, "Full moon");
         assert_eq!(moon(Date::constant(2026, 12, 9)).1, "New moon");
     }

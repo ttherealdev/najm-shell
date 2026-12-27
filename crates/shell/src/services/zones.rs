@@ -1,5 +1,3 @@
-//! The time zone, for the settings
-
 use super::News;
 use crate::act::Act;
 use crate::prefs::Do;
@@ -13,7 +11,6 @@ fn read_zones() -> Option<Do> {
 pub fn ask(news: News) {
     std::thread::spawn(move || read_zones().map(|d| news.send(Act::Prefs(d))));
 }
-/// Only root may, so a small terminal asks for the password
 pub fn set(zone: String, news: News) {
     std::thread::spawn(move || {
         const SCRIPT: &str = r#"echo "Time zone → $1"; sudo timedatectl set-timezone "$1" && echo "Done." || { echo "Failed."; sleep 3; }; sleep 0.8"#;

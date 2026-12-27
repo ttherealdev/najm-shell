@@ -1,5 +1,3 @@
-//! What the launcher looks like: `modules/LauncherDrawer.qml`, `LauncherPanel.qml` and `AppTile.qml`
-
 use super::find::{CATEGORIES, Face, Item, Mode, search};
 use super::{Do, Launcher, act};
 use crate::act::Act;
@@ -15,7 +13,6 @@ use najm_ui::text::{BLACK, BOLD, DEMI, MEDIUM, Type};
 
 const W: f32 = 720.0;
 const H: f32 = 540.0;
-/// With wallpapers in it, it is wide and low
 const DOCK_H: f32 = 290.0;
 const PAD: f32 = 18.0;
 const GAP: f32 = 12.0;
@@ -28,12 +25,10 @@ pub const COLUMNS: usize = 6;
 pub fn cell_height(m: Mode) -> f32 {
     if m.rows() { 62.0 } else { 112.0 }
 }
-/// The room for results
 pub fn grid_height(m: Mode) -> f32 {
     H - PAD * 2.0 - HEAD - FIELD - GAP * 3.0 - if m.rows() { 0.0 } else { CHIPS }
 }
 
-/// The strip along the edge it comes out of, and the panel while it is out
 pub fn view(look: &Look, ui: &mut Ui<Act>) -> (El<Act>, Option<(El<Act>, Hang)>) {
     let l = &look.s.launcher;
     let id = Id::new("launcher");
@@ -78,8 +73,6 @@ fn found(look: &Look, l: &Launcher) -> usize {
     if l.mode == Mode::Walls { look.s.walls.strip.items.len() } else { l.results.len() }
 }
 
-// ── The line on top ─────────────────────────────────────────────────────
-
 fn head(look: &Look, l: &Launcher) -> El<Act> {
     let c = &look.c;
     let title = match l.mode {
@@ -111,8 +104,6 @@ fn head(look: &Look, l: &Launcher) -> El<Act> {
     line
 }
 
-// ── The results ─────────────────────────────────────────────────────────
-
 fn grid(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Launcher) -> El<Act> {
     let all = stack().clip().id(id).scroll(|steps| act(Do::Wheel(steps)));
     if l.results.is_empty() {
@@ -122,12 +113,10 @@ fn grid(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Launcher) -> El<Act> {
     let cell_w = INNER / columns as f32;
     let place = |i: usize| ((i % columns) as f32 * cell_w, (i / columns) as f32 * cell_h);
 
-    // A new list starts at its top, without a way there
     let y = ui.glide(id.with(("scroll", l.turn)), l.scroll, Tween::new(500.0 * look.m.pace, EMPHASIZED)).round();
     let light = highlight(look, ui, id.with(("light", l.mode.rows())), l, place(l.current), (cell_w, cell_h));
     let mut all = all.kid(light(y));
 
-    // Only what can be seen, and a little more so nothing comes in too late
     const MORE: f32 = 320.0;
     let first = (((y - MORE) / cell_h).floor().max(0.0) as usize * columns).min(l.results.len());
     let last = (((y + grid_height(l.mode) + MORE) / cell_h).ceil() as usize * columns).min(l.results.len());
@@ -149,12 +138,10 @@ fn grid(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Launcher) -> El<Act> {
     all
 }
 
-/// The light behind the chosen one. The edge that leads moves faster than the one that follows, so it stretches.
 fn highlight(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Launcher, at: (f32, f32), cell: (f32, f32)) -> impl Fn(f32) -> El<Act> + use<> {
     let rows = l.mode.rows();
     let (ix, iy, under) = if rows { (0.0, 0.0, 4.0) } else { (6.0, 2.0, 0.0) };
     let (lead, trail) = (300.0 * look.m.pace, 510.0 * look.m.pace);
-    // which way its edge is the leading one
     let mut side = |name: &str, to: f32, leads: std::cmp::Ordering| {
         let id = id.with(name);
         let now = ui.now_at(id).unwrap_or(to);
@@ -182,13 +169,10 @@ struct State {
     armed: bool,
     launching: bool,
     index: usize,
-    /// The launcher just opened: tiles come one after the other
     fresh: bool,
-    /// How far the shape of the chosen one has turned
     spin: f32,
 }
 
-/// Every app has a shape and a colour of its own, always the same ones
 fn seed(id: &str) -> usize {
     id.encode_utf16().fold(7u64, |h, c| (h * 31 + c as u64) % 1_000_003) as usize
 }
@@ -299,8 +283,6 @@ fn line(look: &Look, ui: &mut Ui<Act>, id: Id, item: &Item, s: State) -> El<Act>
     stack().kid(inside.opacity(pop.clamp(0.0, 1.0)).shift((1.0 - pop) * -24.0, 0.0))
 }
 
-// ── Categories, and where one types ─────────────────────────────────────
-
 fn chips(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Launcher) -> El<Act> {
     let (c, m) = (&look.c, &look.m);
     let mut line = row().gap(6.0).id(id.with("all"));
@@ -316,7 +298,6 @@ fn chips(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Launcher) -> El<Act> {
         let chip = row().h(36.0).pad_xy(13.0, 0.0).gap(6.0).middle().round(r).bg(bg).scale(press).soft(id, m.island()).id(id);
         line = line.kid(chip.click(act(Do::Category(i))).kid(sign).kid(name));
     }
-    // The chosen one is always in view
     let list = id.with("list");
     if ui.now_at(id.with("last")) != Some(l.category as f32)
         && let (Some(at), Some(all)) = (ui.place(id.with(l.category)), ui.place(id.with("all")))

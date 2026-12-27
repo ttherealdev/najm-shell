@@ -1,5 +1,3 @@
-//! What plays: every player that speaks MPRIS, its picture and the colours in it
-
 use super::{News, cli};
 use crate::act::Act;
 use crate::theme::Palette;
@@ -25,7 +23,6 @@ pub enum Loop {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Player {
-    /// Its name on the bus
     pub bus: String,
     pub identity: String,
     pub desktop: String,
@@ -35,7 +32,6 @@ pub struct Player {
     pub album: String,
     pub art: String,
     pub url: String,
-    /// Seconds; 0 is unknown
     pub length: f64,
     track: String,
     pub can_seek: bool,
@@ -45,7 +41,6 @@ pub struct Player {
     pub shuffle: Option<bool>,
     pub repeat: Option<Loop>,
     pub volume: Option<f32>,
-    /// Where it was, and when that was
     position: f64,
     at: Instant,
     rate: f64,
@@ -54,7 +49,6 @@ pub struct Player {
 const BROWSERS: [&str; 12] = ["firefox", "zen", "librewolf", "floorp", "chromium", "chrome", "brave", "vivaldi", "edge", "opera", "thorium", "helium"];
 
 impl Player {
-    /// Where it is now
     pub fn position(&self) -> f64 {
         let gone = if self.playing { self.at.elapsed().as_secs_f64() * self.rate } else { 0.0 };
         let now = (self.position + gone).max(0.0);
@@ -81,24 +75,19 @@ impl Player {
     pub fn glyph(&self) -> &'static str {
         if self.is_youtube() { "smart_display" } else if self.is_browser() { "web" } else { "music_note" }
     }
-    /// Another track, or another player
     pub fn key(&self) -> String {
         format!("{}|{}|{}", self.bus, self.title, self.artist)
     }
-    /// It is somewhere else now: until the player says so itself
     pub fn moved(&mut self, to: f64) {
         (self.position, self.at) = (to, Instant::now());
     }
 }
 
-/// "1:02:03" or "2:03"
 pub fn time(s: f64) -> String {
     let s = if s.is_finite() { s.max(0.0) as u64 } else { 0 };
     let (h, m, s) = (s / 3600, s / 60 % 60, s % 60);
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
-
-// ── The bus ─────────────────────────────────────────────────────────────
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PATH: &str = "/org/mpris/MediaPlayer2";
@@ -111,12 +100,10 @@ pub enum Do {
     Toggle,
     Next,
     Previous,
-    /// Seconds from the start
     Seek(f64),
     Shuffle(bool),
     Repeat(Loop),
     Volume(f32),
-    /// Ask where it is: some players only say so when asked
     Look,
 }
 static ORDERS: OnceLock<UnboundedSender<(Player, Do)>> = OnceLock::new();
@@ -129,7 +116,6 @@ pub fn ask(p: &Player, d: Do) {
 fn get<T: TryFrom<OwnedValue>>(p: &Props, name: &str) -> Option<T> {
     T::try_from(p.get(name)?.try_clone().ok()?).ok()
 }
-/// Players disagree about which kind of number a number is
 fn number(p: &Props, name: &str) -> Option<f64> {
     match &**p.get(name)? {
         Value::F64(v) => Some(*v),
@@ -189,7 +175,6 @@ async fn carry_out(bus: &Connection, p: &Player, d: &Do) -> zbus::Result<()> {
         Do::Next => call("Next").await?,
         Do::Previous => call("Previous").await?,
         Do::Seek(to) => {
-            // A place needs the track's name; without one it can only go forwards and back
             let (now, to) = ((p.position() * 1e6) as i64, (to * 1e6) as i64);
             match zbus::zvariant::ObjectPath::try_from(p.track.as_str()) {
                 Ok(track) => bus.call_method(Some(p.bus.as_str()), PATH, Some(PLAYER), "SetPosition", &(track, to)).await?,
@@ -228,7 +213,6 @@ async fn follow(news: &News) -> zbus::Result<()> {
         signals.push(MessageStream::for_match_rule(rule, &bus, None).await?);
     }
 
-    // The names players sign with, and the ones they are called by. playerctld only repeats the others.
     let mut owners: HashMap<String, String> = HashMap::new();
     let mut players: Vec<Player> = vec![];
     let real = |n: &str| n.starts_with(PREFIX) && !n.starts_with("org.mpris.MediaPlayer2.playerctld");
@@ -286,15 +270,12 @@ async fn follow(news: &News) -> zbus::Result<()> {
     }
 }
 
-// ── Pictures ────────────────────────────────────────────────────────────
-
 fn number_of(s: &str) -> u64 {
     let mut h = DefaultHasher::new();
     s.hash(&mut h);
     h.finish()
 }
 
-/// The picture as a file (from the web it is fetched once), and the colours in it
 pub fn picture(url: String, dark: bool, news: News) {
     std::thread::spawn(move || {
         let cache = paths::cache();
@@ -330,7 +311,6 @@ pub fn picture(url: String, dark: bool, news: News) {
         }
     });
 }
-/// "%20" is a space
 fn plain(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());

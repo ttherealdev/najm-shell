@@ -1,6 +1,3 @@
-//! `najm guard`: run when the shell starts. Another shell may have run in between and left its own colours, cursor
-//! and settings behind; this finds what is no longer najm's and puts only that back.
-
 use crate::{hypr, theme};
 use anyhow::Result;
 use najm_core::config::Config;
@@ -8,7 +5,6 @@ use najm_core::store;
 use serde_json::json;
 use std::fs;
 
-/// Programs that do a part of najm's job; two at once fight over the bar, notifications or wallpaper
 const RIVALS: &[&str] =
     &["waybar", "ags", "gjs", "eww", "hyprpanel", "dunst", "mako", "swaync", "hyprpaper", "swww-daemon", "awww-daemon", "noctalia-shell"];
 
@@ -19,10 +15,8 @@ pub fn run(dry_run: bool) -> Result<()> {
     println!(
         "{}",
         json!({
-            // the settings may have been repaired before the shell started, with nobody there to say so
             "repair": if dry_run { None } else { store::take_repair() },
             "apps": apps,
-            // najm's Hyprland config was linked in, and now something else is in its place
             "hyprlandReplaced": hypr::replaced(),
             "rivals": rivals(),
         })

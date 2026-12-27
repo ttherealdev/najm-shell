@@ -1,5 +1,3 @@
-//! The GPU side: one context for every window, and the programs that draw a [`Scene`].
-
 use crate::effect::{Drawn, Value, for_es};
 use crate::liquid::Liquid;
 use crate::paint::{Clip, Corner, Item, Quad, Rect, Scene, Texture, Vertex};
@@ -13,7 +11,6 @@ use std::path::{Path, PathBuf};
 
 type Egl = egl::Instance<egl::Static>;
 
-/// EGL: where contexts and window surfaces come from
 pub struct Display {
     egl: Egl,
     display: egl::Display,
@@ -70,14 +67,11 @@ impl Display {
     }
 }
 
-/// A window's picture. It remembers the last scene and what the buffers in flight are missing.
 pub struct Canvas {
     surface: egl::Surface,
-    // dropped after the surface that draws into it
     window: wayland_egl::WlEglSurface,
     size: (i32, i32),
     last: Scene,
-    /// What changed in each of the last frames, newest first
     history: Vec<Rect>,
 }
 
@@ -95,7 +89,6 @@ impl Canvas {
             self.forget();
         }
     }
-    /// Draw everything next time
     pub fn forget(&mut self) {
         self.last.clear();
         self.history.clear();
@@ -105,7 +98,6 @@ impl Canvas {
         let _ = d.egl.destroy_surface(d.display, self.surface);
     }
 
-    /// Show `scene`, drawing only where it differs. False if there was nothing to draw.
     pub fn show(&mut self, d: &Display, r: &mut Renderer, scene: &mut Scene, scale: f32) -> Result<bool> {
         let (w, h) = self.size;
         let all = Rect::new(0.0, 0.0, w as f32 / scale, h as f32 / scale);
@@ -115,7 +107,6 @@ impl Canvas {
             return Ok(false);
         }
         d.egl.make_current(d.display, Some(self.surface), Some(self.surface), Some(d.context))?;
-        // The buffer we get was shown `age` frames ago: it misses what changed in every frame since
         let age = if d.has_age && !fresh { d.egl.query_surface(d.display, self.surface, BUFFER_AGE).unwrap_or(0) } else { 0 };
         self.history.insert(0, changed);
         self.history.truncate(4);
@@ -126,7 +117,6 @@ impl Canvas {
         let px = |r: &Rect| {
             let (x0, y0) = ((r.x * scale).floor().max(0.0) as i32, (r.y * scale).floor().max(0.0) as i32);
             let (x1, y1) = ((r.right() * scale).ceil().min(w as f32) as i32, (r.bottom() * scale).ceil().min(h as f32) as i32);
-            // GL counts from the bottom
             [x0, h - y1, x1 - x0, y1 - y0]
         };
         r.draw(scene, (w, h), scale, px(&stale), &stale);
@@ -143,13 +133,11 @@ impl Canvas {
         Ok(true)
     }
     pub fn no_vsync(&self, d: &Display) {
-        // Frames are paced by the compositor's callbacks; the driver must not wait as well
+        // NOTE: Frames are paced by the compositor's callbacks; the driver must not wait as well.
         let _ = d.egl.make_current(d.display, Some(self.surface), Some(self.surface), Some(d.context));
         let _ = d.egl.swap_interval(d.display, 0);
     }
 }
-
-// ── Drawing ─────────────────────────────────────────────────────────────
 
 const QUAD_VERT: &str = "#version 310 es
 layout(location=0) in vec4 rect; layout(location=1) in vec4 matrix; layout(location=2) in vec4 place;
@@ -238,8 +226,6 @@ const LIQUID_VERT: &str = "#version 310 es
 layout(location=0) out vec2 qt_TexCoord0;
 void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1); qt_TexCoord0 = p; gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0); }";
 
-/// najm's surface shader as it is, with the soft shadow Qt adds in a blur pass worked out from the distance instead.
-/// The falloff is fitted to what that pass draws; like a blur, the shadows of the frame and an island add up.
 fn liquid_frag() -> String {
     let source = include_str!("../../../shaders/surface.frag");
     let head = "#version 310 es\nprecision highp float;\nuniform float shadow;\nfloat shade(float d) { return 0.265 * exp(-max(d, 0.0) / 3.1); }";
@@ -257,9 +243,7 @@ pub struct Renderer {
     liquid: Program,
     cut: Program,
     block: glow::Buffer,
-    /// Compiled when first wanted; nothing for those that don't
     effects: RefCell<HashMap<PathBuf, Option<Program>>>,
-    /// The textures letters and emoji are in
     atlases: Cell<[Option<Texture>; 2]>,
 }
 
@@ -270,12 +254,11 @@ struct Program {
 }
 
 fn bytes<T: Copy>(v: &[T]) -> &[u8] {
-    // Quad, Vertex, Corner and f32 are plain floats without padding
+    // NOTE: Safe: Quad, Vertex, Corner and f32 are plain floats without padding.
     unsafe { std::slice::from_raw_parts(v.as_ptr().cast(), std::mem::size_of_val(v)) }
 }
 
 impl Program {
-    /// `layout` is the number of floats in each attribute
     unsafe fn new(gl: &glow::Context, vert: &str, frag: &str, layout: &[i32], per_instance: bool) -> Result<Self> {
         unsafe {
             let program = gl.create_program().map_err(anyhow::Error::msg)?;
@@ -330,7 +313,6 @@ impl Renderer {
             Ok(r)
         }
     }
-    /// Put back what somebody else who draws with this context may have changed
     pub fn restore(&self) {
         let gl = &self.gl;
         unsafe {
@@ -355,7 +337,6 @@ impl Renderer {
             }
         }
     }
-    /// Something to draw into that ends up in this texture
     pub fn frame_for(&self, t: Texture) -> Result<glow::Framebuffer> {
         let gl = &self.gl;
         unsafe {
@@ -367,7 +348,6 @@ impl Renderer {
             if fine { Ok(f) } else { bail!("the graphics card doesn't draw into textures") }
         }
     }
-    /// Read and compile a shader before it is needed: that can take a moment. False if it can't be used.
     pub fn prepare(&self, shader: &Path) -> bool {
         if let Some(p) = self.effects.borrow().get(shader) {
             return p.is_some();
@@ -412,13 +392,11 @@ impl Renderer {
             unsafe { self.gl.delete_texture(t) };
         }
     }
-    /// Which textures letters and emoji are in
     pub fn atlases(&self, letters: Texture, emoji: Texture) {
         self.atlases.set([Some(letters), Some(emoji)]);
         self.restore();
     }
 
-    /// Draw the part of `scene` inside `part`; `scissor` is the same in GL's pixels
     fn draw(&mut self, scene: &Scene, size: (i32, i32), scale: f32, scissor: [i32; 4], part: &Rect) {
         let area = (size.0 as f32 / scale, size.1 as f32 / scale);
         let gl = &self.gl;
@@ -451,7 +429,6 @@ impl Renderer {
                 }
                 Item::Cut(t, _, v, clip) => {
                     self.flush(&mut batch, area, image);
-                    // it takes the place of the last picture
                     image = None;
                     self.draw_cut(*t, v, clip, area);
                 }
@@ -515,7 +492,6 @@ impl Renderer {
             gl.use_program(Some(p.program));
             gl.bind_vertex_array(Some(p.vao));
             let place = |name: &str| gl.get_uniform_location(p.program, name);
-            // 0 and 1 are the letters', 2 is for pictures
             for (i, (name, t, _)) in e.textures.iter().enumerate() {
                 let Some(place) = place(name) else { continue };
                 gl.active_texture(glow::TEXTURE3 + i as u32);

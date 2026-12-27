@@ -1,5 +1,3 @@
-//! Is this the user's password? PAM knows, and may take its time to say so.
-
 use super::News;
 use crate::act::Act;
 use crate::lock::Do;
@@ -33,14 +31,13 @@ const BUFFER_ERROR: c_int = 5;
 const CONVERSATION_ERROR: c_int = 19;
 const PROMPT_SECRET: c_int = 1;
 const ERROR: c_int = 3;
-/// More questions than this at once is not a conversation (PAM_MAX_NUM_MSG)
+// NOTE: More questions than this at once is not a conversation (PAM_MAX_NUM_MSG).
 const MOST: c_int = 32;
 
 struct Talk {
     password: Zeroizing<Secret>,
     said: String,
 }
-/// A C string: bytes with a zero at the end, wiped when they are done with
 #[derive(Default)]
 struct Secret(Vec<u8>);
 impl zeroize::Zeroize for Secret {
@@ -53,7 +50,7 @@ extern "C" fn answer(n: c_int, messages: *const *const Message, answers: *mut *m
     if !(1..=MOST).contains(&n) || messages.is_null() || answers.is_null() || about.is_null() {
         return CONVERSATION_ERROR;
     }
-    // PAM frees what it gets, so it has to come from malloc
+    // NOTE: PAM frees what it gets, so it has to come from malloc.
     unsafe {
         let talk = &mut *(about as *mut Talk);
         let all = libc::calloc(n as usize, size_of::<Response>()) as *mut Response;
@@ -73,7 +70,7 @@ extern "C" fn answer(n: c_int, messages: *const *const Message, answers: *mut *m
     SUCCESS
 }
 
-/// `Ok(false)` is a wrong password; an error is that nobody could tell
+// NOTE: `Ok(false)` is a wrong password; an error means nobody could tell.
 fn check(service: &str, user: &str, password: &str) -> Result<bool, String> {
     let bad = |_| "a name with a zero in it".to_string();
     let (service, user) = (CString::new(service).map_err(bad)?, CString::new(user).map_err(bad)?);
@@ -98,7 +95,6 @@ fn check(service: &str, user: &str, password: &str) -> Result<bool, String> {
 }
 
 pub fn user() -> String {
-    // the environment can say anything; the system knows whose session this is
     let entry = unsafe { libc::getpwuid(libc::getuid()) };
     if entry.is_null() {
         return std::env::var("USER").unwrap_or_default();
@@ -106,13 +102,12 @@ pub fn user() -> String {
     unsafe { CStr::from_ptr((*entry).pw_name) }.to_string_lossy().into_owned()
 }
 
-/// Ask for the password in the terminal and say whether the lock screen would take it. Nothing is locked.
 pub fn rehearse() -> anyhow::Result<()> {
     use std::io::{IsTerminal, Write};
     anyhow::ensure!(std::io::stdin().is_terminal(), "this asks for your password, so it needs a terminal");
     print!("Password of {} (nothing is locked): ", user());
     std::io::stdout().flush()?;
-    // SAFETY: plain calls on our own terminal; `was` is filled in before it is read
+    // NOTE: Safe: plain calls on our own terminal; `was` is filled in before it is read.
     let was = unsafe {
         let mut was: libc::termios = std::mem::zeroed();
         anyhow::ensure!(libc::tcgetattr(0, &mut was) == 0, "this terminal can't hide what is typed");
