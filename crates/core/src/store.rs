@@ -70,7 +70,12 @@ pub fn check() -> Result<Checked> {
         Found::Settings(v) => {
             if !good.as_ref().is_some_and(|g| wiped(g, &v)) {
                 remember(&v)?;
-                return Ok(Checked { status: Status::Ok, restored: 0, kept: None, value: v });
+                return Ok(Checked {
+                    status: Status::Ok,
+                    restored: 0,
+                    kept: None,
+                    value: v,
+                });
             }
             (Status::Wiped, v)
         }
@@ -83,11 +88,25 @@ pub fn check() -> Result<Checked> {
         let value = defaults();
         write_json(&file(), &value)?;
         remember(&value)?;
-        let status = if status == Status::Missing { Status::Fresh } else { status };
-        return Ok(Checked { status, restored: 0, kept, value });
+        let status = if status == Status::Missing {
+            Status::Fresh
+        } else {
+            status
+        };
+        return Ok(Checked {
+            status,
+            restored: 0,
+            kept,
+            value,
+        });
     };
     write_json(&file(), &value)?;
-    let done = Checked { status, restored: diff(&broken, &value).len(), kept, value };
+    let done = Checked {
+        status,
+        restored: diff(&broken, &value).len(),
+        kept,
+        value,
+    };
     write_json(&repair_note(), &serde_json::to_value(&done)?)?;
     Ok(done)
 }
@@ -103,7 +122,9 @@ pub fn take_repair() -> Option<Checked> {
 
 fn wiped(good: &Value, found: &Value) -> bool {
     let not_default = diff(&defaults(), found);
-    let (edited, reset): (Vec<_>, Vec<_>) = diff(good, found).into_iter().partition(|k| not_default.contains(k));
+    let (edited, reset): (Vec<_>, Vec<_>) = diff(good, found)
+        .into_iter()
+        .partition(|k| not_default.contains(k));
     reset.len() >= WIPED && edited.len() * 4 <= reset.len()
 }
 
@@ -122,7 +143,9 @@ fn remember(v: &Value) -> Result<()> {
     }
     let t = now();
     let newest = versions().into_iter().next();
-    let at = newest.filter(|n| t.saturating_sub(n.time) < SAME_SITTING).map_or(t, |n| n.time);
+    let at = newest
+        .filter(|n| t.saturating_sub(n.time) < SAME_SITTING)
+        .map_or(t, |n| n.time);
     write_atomic(&history_dir().join(format!("{at}.json")), text.as_bytes())?;
     prune("");
     Ok(())
@@ -141,12 +164,22 @@ pub struct Version {
 }
 
 fn stamped(prefix: &str) -> Vec<Version> {
-    let time = |name: &str| name.strip_prefix(prefix)?.strip_suffix(".json")?.parse().ok();
+    let time = |name: &str| {
+        name.strip_prefix(prefix)?
+            .strip_suffix(".json")?
+            .parse()
+            .ok()
+    };
     let mut all: Vec<Version> = fs::read_dir(history_dir())
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|e| Some(Version { time: time(e.file_name().to_str()?)?, path: e.path() }))
+        .filter_map(|e| {
+            Some(Version {
+                time: time(e.file_name().to_str()?)?,
+                path: e.path(),
+            })
+        })
         .collect();
     all.sort_by_key(|v| Reverse(v.time));
     all
@@ -168,7 +201,10 @@ pub fn restore(n: usize) -> Result<Version> {
     let _lock = Lock::take("config")?;
     let all = versions();
     let have = all.len();
-    let v = all.into_iter().nth(n).with_context(|| format!("there are {} earlier versions", have.saturating_sub(1)))?;
+    let v = all
+        .into_iter()
+        .nth(n)
+        .with_context(|| format!("there are {} earlier versions", have.saturating_sub(1)))?;
     let value = read_json(&v.path).context("that version can't be read")?;
     write_json(&file(), &value)?;
     remember(&value)?;
@@ -180,13 +216,23 @@ pub fn merge(changes: &Map<String, Value>) -> Result<Value> {
     let mut all = match look(&file())? {
         Found::Settings(v) => v,
         Found::Nothing => read_json(&last_good()).unwrap_or_else(defaults),
-        Found::Garbage => read_json(&last_good()).context("config.json is damaged: run `najm config check`")?,
+        Found::Garbage => {
+            read_json(&last_good()).context("config.json is damaged: run `najm config check`")?
+        }
     };
     let root = all.as_object_mut().context("config.json isn't an object")?;
     for (section, keys) in changes {
-        let into = root.entry(section.clone()).or_insert_with(|| Value::Object(Map::new()));
-        let into = into.as_object_mut().with_context(|| format!("{section} isn't a section"))?;
-        into.extend(keys.as_object().with_context(|| format!("{section} needs keys"))?.clone());
+        let into = root
+            .entry(section.clone())
+            .or_insert_with(|| Value::Object(Map::new()));
+        let into = into
+            .as_object_mut()
+            .with_context(|| format!("{section} isn't a section"))?;
+        into.extend(
+            keys.as_object()
+                .with_context(|| format!("{section} needs keys"))?
+                .clone(),
+        );
     }
     write_json(&file(), &all)?;
     remember(&all)?;
@@ -257,9 +303,16 @@ mod tests {
     #[test]
     fn a_change_keeps_what_someone_else_wrote() {
         let _h = home();
-        write_json(&file(), &json!({ "bar": { "height": 32 }, "fromTheFuture": { "x": 1 } })).unwrap();
+        write_json(
+            &file(),
+            &json!({ "bar": { "height": 32 }, "fromTheFuture": { "x": 1 } }),
+        )
+        .unwrap();
         merge(json!({ "bar": { "gap": 9 } }).as_object().unwrap()).unwrap();
-        assert_eq!(read().unwrap(), json!({ "bar": { "height": 32, "gap": 9 }, "fromTheFuture": { "x": 1 } }));
+        assert_eq!(
+            read().unwrap(),
+            json!({ "bar": { "height": 32, "gap": 9 }, "fromTheFuture": { "x": 1 } })
+        );
     }
 
     #[test]

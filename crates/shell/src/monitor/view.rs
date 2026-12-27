@@ -1,465 +1,411 @@
-use super::{Do, Monitor, Past, Sort, act, percent, remarks};
+use super::chart::{band_ink, chart, rest_ink, spark, top};
+use super::who::{Group, SERVICES};
+use super::{Do, Moment, Monitor, Topic, Use, act, percent, share, warning};
 use crate::act::Act;
 use crate::app::{Look, Shape};
-use crate::bar::snowflake;
-use crate::services::apps;
 use crate::services::system::{Proc, Stats, bytes, duration, rate};
 use crate::theme::{BODY, SMALL};
 use crate::widgets::input;
 use najm_ui::anim::{Curve, Id, Tween};
-use najm_ui::el::{Axis, El, FieldLook, Ui, col, draw, filler, flow, icon, image, row, scroll, space, stack, text};
+use najm_ui::el::{Axis, El, FieldLook, Ui, col, draw, filler, icon, image, row, scroll, space, stack, text};
 use najm_ui::images::Fit;
-use najm_ui::paint::{Color, Rect};
+use najm_ui::paint::{Color, Painter, Rect};
 use najm_ui::text::{BOLD, DEMI, Face, MEDIUM, Type};
+use std::sync::Arc;
 
-const LARGE: Type = Type { size: 16.0, ..BODY };
-const NUMBER: Type = Type { tabular: true, ..SMALL };
+const NUMBER: Type = Type { tabular: true, weight: MEDIUM, ..BODY };
 const TINY: Type = Type { size: 11.0, ..BODY };
-const GAP: f32 = 14.0;
+const GAP: f32 = 10.0;
+const ROW: f32 = 52.0;
+const PROC: f32 = 30.0;
+const PROCS: usize = 6;
+const COLUMNS: [(Topic, &str, f32); 3] = [(Topic::Cpu, "CPU", 84.0), (Topic::Memory, "Memory", 96.0), (Topic::Disk, "Disk", 104.0)];
 
 pub fn view(look: &Look, ui: &mut Ui<Act>) -> El<Act> {
-    let (c, m, id) = (&look.c, &look.s.monitor, Id::new("monitor"));
-    let turn = ui.cycle(30_000.0) * 360.0;
-    let size = ui.size;
-    let room = (size.0 - 220.0 - GAP * 3.0 - 36.0, size.1 - GAP * 2.0 - 36.0);
-    let page = match (&m.now, m.page) {
-        (None, _) => reading(look, ui, id, turn),
-        (Some(s), 0) => overview(look, ui, id, m, s, room),
-        (Some(_), 1) => processes(look, ui, id, m, room, turn),
-        (Some(s), _) => resources(look, m, s),
+    let (c, m, id, (w, h)) = (&look.c, &look.s.monitor, Id::new("monitor"), ui.size);
+    let page = col().sized(w, h).pad_all(14.0).gap(GAP).bg(c.surface);
+    let Some(s) = &m.now else {
+        let plate = ui.shape(id.with("wait"), Shape::SoftBurst, 72.0, c.primary_container, look.m.island());
+        let turn = ui.cycle(6000.0) * 360.0;
+        return page.centered().kid(plate.turn(turn));
     };
-    let page = stack().fill_w().fill_h().pad_all(18.0).round(30.0).clip().bg(c.surface_container_low).kid(page.fill_w().fill_h());
-    row().sized(size.0, size.1).pad_all(GAP).gap(GAP).bg(c.surface).kid(rail(look, ui, id, m, turn).w(220.0).fill_h()).kid(page)
+    let tall = (h * 0.36).clamp(232.0, 380.0);
+    let (graph, back) = chart(look, ui, id.with("chart"), m);
+    let hero = hero(look, ui, id, m, s, graph, back);
+    page.kid(tiles(look, ui, id, m, s, w - 28.0)).kid(hero.h(tall)).kid(apps(look, ui, id, m, s, back, h - tall))
 }
 
-fn reading(look: &Look, ui: &mut Ui<Act>, id: Id, turn: f32) -> El<Act> {
-    let plate = ui.shape(id.with("wait"), Shape::SoftBurst, 80.0, look.c.primary_container, look.m.island()).turn(turn * 4.0);
-    stack().centered().kid(col().gap(12.0).middle().kid(plate).kid(text("Reading the system…", BODY, look.c.text_quiet)))
+fn brief(t: Topic, s: &Stats) -> (&'static str, String, String) {
+    let heat = |v: Option<f32>| v.filter(|t| *t > 0.0).map(|t| format!("{t:.0}°"));
+    let free = |d: &crate::services::system::Disk| format!("{} free", bytes(d.total - d.used));
+    match t {
+        Topic::Cpu => ("memory", format!("{:.0}%", s.cpu.total), heat(s.cpu.temp).unwrap_or_default()),
+        Topic::Memory => ("memory_alt", bytes(s.mem.used), format!("of {}", bytes(s.mem.total))),
+        Topic::Graphics => ("developer_board", format!("{:.0}%", s.gpu.as_ref().map_or(0.0, |g| g.busy)), heat(s.gpu.as_ref().and_then(|g| g.temp)).unwrap_or_default()),
+        Topic::Network => (if s.net.iface.starts_with('w') { "wifi" } else { "lan" }, rate(s.net.rx), format!("↑ {}", rate(s.net.tx))),
+        Topic::Disk => ("hard_drive", rate(s.io.read + s.io.write), s.disks.iter().find(|d| d.mount == "/").map(free).unwrap_or_default()),
+    }
 }
 
-fn load_ink(look: &Look, percent: f32) -> Color {
-    if percent > 85.0 { look.c.error } else if percent > 60.0 { look.c.tertiary } else { look.c.primary }
-}
-fn heat_ink(look: &Look, degrees: f32) -> Color {
-    if degrees >= 85.0 { look.c.error } else if degrees >= 70.0 { look.c.tertiary } else { look.c.primary }
+fn tiles(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, w: f32) -> El<Act> {
+    let c = &look.c;
+    let all = Topic::all(s);
+    const WIDER: f32 = 1.45;
+    let one = (w - GAP * (all.len() - 1) as f32) / (all.len() as f32 - 1.0 + WIDER);
+    let mut out = row().fill_w().h(98.0).gap(GAP);
+    let mut left = w - GAP * (all.len() - 1) as f32;
+    for (i, t) in all.iter().copied().enumerate() {
+        let (id, on) = (id.with(("tile", t)), m.topic == t);
+        let (sign, value, sub) = brief(t, s);
+        let warn = warning(s, t);
+        let wide = ui.glide(id.with("w"), if on { one * WIDER } else { one }, look.m.spatial(0.8));
+        let wide = if i + 1 == all.len() { left } else { wide };
+        left -= wide;
+        let bg = if on { c.primary_container } else if ui.hot(id) { c.surface_container_high } else { c.surface_container };
+        let bg = ui.tint(id.with("bg"), bg, look.m.fast_ms());
+        let r = ui.glide(id.with("r"), if on { 32.0 } else if ui.held(id) { 14.0 } else { 22.0 }, look.m.island());
+        let (ink, quiet) = if on { (c.on_primary_container, c.on_primary_container.fade(0.75)) } else { (c.text, c.text_quiet) };
+        let (sub, sub_ink) = warn.map_or((sub, quiet), |w| (w, c.error));
+
+        let name = row().gap(6.0).middle().kid(icon(sign, 17.0, if on { 1.0 } else { 0.0 }, quiet)).kid(text(t.name(), Type { weight: DEMI, ..SMALL }, quiet));
+        let value = text(value, Type { size: 23.0, weight: BOLD, tabular: true, ..BODY }, ink);
+        let words = col().fill_h().pad_xy(16.0, 12.0).gap(1.0).kid(name).kid(filler()).kid(value).kid(text(sub, Type { tabular: true, ..SMALL }, sub_ink));
+        let line = spark(m, t, if on { c.on_primary_container } else { c.primary });
+        let line = stack().w((wide - 150.0).clamp(0.0, 240.0)).h(52.0).opacity(if on { 0.9 } else { 0.7 }).kid(line).float((1.0, 1.0), (0.0, 0.0));
+        let line = if wide < 210.0 { space(0.0, 0.0) } else { line };
+        out = out.kid(stack().w(wide).fill_h().round(r).clip().bg(bg).id(id).click(act(Do::About(t))).kid(line).kid(words));
+    }
+    out
 }
 
-fn rail(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, turn: f32) -> El<Act> {
-    let (c, t) = (&look.c, &look.m);
-    let now = m.now.as_deref();
-    let busy = now.map_or(0.0, |s| s.cpu.total);
-    let tone = ui.tint(id.with("sign"), load_ink(look, busy), 800.0);
-    let plate = ui.shape(id.with("plate"), Shape::Cookie9Sided, 52.0, tone, t.island()).turn(turn);
-    let sign = stack().sized(52.0, 52.0).centered().kid(plate).kid(icon("monitor_heart", 26.0, 1.0, c.surface));
-    let up = now.map_or("starting…".into(), |s| format!("up {}", duration(s.uptime)));
-    let name = col().kid(text("Monitor", Type { size: 20.0, weight: BOLD, ..BODY }, c.text)).kid(text(up, SMALL, c.text_quiet));
-    let mut all = col().gap(6.0).kid(row().gap(12.0).middle().pad([0.0, 0.0, 0.0, 14.0]).kid(sign).kid(name));
+fn swatch(ink: Color, words: String, look: &Look) -> El<Act> {
+    row().gap(7.0).middle().kid(space(10.0, 10.0).round(4.0).bg(ink)).kid(text(words, Type { tabular: true, ..SMALL }, look.c.text_quiet))
+}
+fn short(name: &str) -> String {
+    if name.chars().count() > 20 { name.chars().take(18).collect::<String>().trim_end().to_string() + "…" } else { name.into() }
+}
+fn amount(t: Topic, u: &Use) -> String {
+    match t {
+        Topic::Memory => bytes(u.mem),
+        Topic::Disk => rate(u.io),
+        _ => share(u.cpu),
+    }
+}
+fn ago(back: usize) -> String {
+    match back {
+        0 => "Right now".into(),
+        s if s < 60 => format!("{s} seconds ago"),
+        s => format!("{} min {} s ago", s / 60, s % 60),
+    }
+}
 
-    for (i, (title, sign, shape)) in [("Overview", "dashboard", Shape::Cookie9Sided), ("Processes", "list_alt", Shape::Pill), ("Resources", "monitoring", Shape::SoftBurst)].into_iter().enumerate() {
-        let (id, on) = (id.with(("page", i)), m.page == i);
-        let r = ui.glide(id.with("r"), if on { 27.0 } else { 16.0 }, t.island());
-        let bg = if on { c.secondary_container } else if ui.hot(id) { c.surface_container_high } else { c.surface_container };
-        let bg = ui.tint(id.with("bg"), bg, t.fast_ms());
-        let (tone, ink, words) = if on { (c.primary_container, c.on_primary_container, c.on_secondary_container) } else { (c.surface_container_high, c.primary, c.text) };
-        let plate = ui.shape(id.with("shape"), if on { shape } else { Shape::Circle }, 38.0, tone, t.island());
-        let sign = stack().sized(38.0, 38.0).centered().kid(plate).kid(icon(sign, 20.0, if on { 1.0 } else { 0.0 }, ink));
-        let title = text(title, Type { size: 15.0, weight: if on { DEMI } else { MEDIUM }, ..BODY }, words).fill_w();
-        let line = row().fill_w().h(54.0).pad([8.0, 0.0, 14.0, 0.0]).gap(12.0).middle().round(r).bg(bg).id(id).click(act(Do::Page(i)));
-        all = all.kid(line.kid(sign).kid(title).kid(text((i + 1).to_string(), SMALL, c.text_quiet.fade(0.6))));
+fn hero(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, graph: El<Act>, back: Option<usize>) -> El<Act> {
+    let c = &look.c;
+    let then: Option<&Moment> = m.past.len().checked_sub(1 + back.unwrap_or(0)).map(|i| &m.past[i]);
+    let big = Type { size: 21.0, weight: BOLD, ..BODY };
+    let title = match (back, then) {
+        (Some(b), Some(p)) => {
+            let v = p.total(m.topic);
+            let value = match m.topic {
+                Topic::Cpu | Topic::Graphics => format!("{v:.0}%"),
+                Topic::Memory => bytes(v as f64),
+                Topic::Network => format!("↓ {}  ↑ {}", rate(p.down as f64), rate(p.up as f64)),
+                Topic::Disk => rate(v as f64),
+            };
+            row().fill_w().gap(10.0).kid(text(value, Type { tabular: true, ..big }, c.primary)).kid(text(ago(b), big, c.text_quiet))
+        }
+        _ => row().fill_w().kid(text(m.headline(s), big, c.text).fill_w()),
+    };
+    let mut legend = row().fill_w().h(18.0).gap(16.0).middle().clip();
+    match (m.topic, then) {
+        (Topic::Network, _) => legend = legend.kid(swatch(c.primary, "Down".into(), look)).kid(swatch(c.tertiary, "Up".into(), look)),
+        (Topic::Graphics, _) => legend = legend.kid(swatch(c.primary, "Busy".into(), look)),
+        (t, Some(p)) => {
+            let mut seen = 0.0;
+            for (i, key) in m.bands.iter().enumerate() {
+                let Some((key, (name, _))) = key.as_ref().and_then(|k| Some((k, m.known.get(k)?))) else { continue };
+                let u = p.of(key);
+                seen += u.of(t) as f32;
+                legend = legend.kid(swatch(band_ink(look, i), format!("{}  {}", short(name), amount(t, &u)), look));
+            }
+            let rest = (p.total(t) - seen).max(0.0);
+            legend = legend.kid(swatch(rest_ink(look), format!("Everything else  {}", amount(t, &Use { cpu: rest, mem: rest as f64, io: rest as f64 })), look));
+        }
+        _ => {}
     }
 
-    let mut glance = col().fill_w().pad([14.0, 14.0, 14.0, 10.0]).gap(8.0).round(22.0).bg(c.surface_container);
-    let mem = now.map_or((0.0, 0.0), |s| (percent(s.mem.used, s.mem.total), s.mem.used));
-    let mut minis = vec![("CPU", busy, format!("{busy:.0}%")), ("Memory", mem.0, bytes(mem.1))];
-    minis.extend(now.and_then(|s| s.gpu.as_ref()).map(|g| ("GPU", g.busy, format!("{:.0}%", g.busy))));
-    for (name, value, words) in minis {
-        let k = ui.glide(id.with(("mini", name)), (value / 100.0).clamp(0.0, 1.0), Tween::new(500.0, Curve::Linear));
-        let words = row().w(62.0).kid(filler()).kid(text(words, NUMBER, c.text));
-        glance = glance.kid(row().fill_w().gap(8.0).middle().kid(text(name, SMALL, c.text_quiet).w(56.0)).kid(track(k, 6.0, load_ink(look, value), c.surface_container_highest)).kid(words));
-    }
-    let mut every = row().fill_w().gap(4.0).middle().kid(text("Every", SMALL, c.text_quiet).pad([0.0, 0.0, 4.0, 0.0]));
-    for ms in [500, 1000, 2000] {
-        let (id, on) = (id.with(("every", ms)), m.every == ms);
-        let bg = if on { c.primary } else if ui.hot(id) { c.surface_container_highest } else { c.surface_container_high };
-        let bg = ui.tint(id.with("bg"), bg, t.fast_ms());
-        let words = text(format!("{} s", ms as f32 / 1000.0), Type { weight: DEMI, ..SMALL }, if on { c.on_primary } else { c.text });
-        every = every.kid(row().fill_w().h(30.0).centered().round(if on { 10.0 } else { 15.0 }).bg(bg).id(id).click(act(Do::Every(ms))).kid(words));
-    }
-    all.kid(space(1.0, 0.0).fill_h()).kid(glance).kid(every)
+    let label = match m.topic {
+        Topic::Cpu | Topic::Graphics => format!("{:.0}%", top(m)),
+        Topic::Memory => bytes(top(m) as f64),
+        _ => rate(top(m) as f64),
+    };
+    let label = text(label, TINY, c.text_quiet).float((1.0, 0.0), (-6.0, 6.0));
+    let long = m.past.len().saturating_sub(1).max(23);
+    let time = row().fill_w().kid(text(if long < 60 { format!("{long} s ago") } else { format!("{} min ago", (long as f32 / 60.0).round()) }, TINY, c.text_quiet)).kid(filler()).kid(text("now", TINY, c.text_quiet));
+    let graph = stack().fill_w().fill_h().kid(graph).kid(label);
+    let left = col().fill_w().fill_h().gap(8.0).kid(col().fill_w().gap(4.0).kid(title).kid(legend)).kid(graph).kid(time);
+    let facts = stack().w(236.0).fill_h().pad_all(16.0).round(20.0).bg(c.surface_container_high).kid(facts(look, ui, id, m, s).fill_w().fill_h());
+    row().fill_w().pad([20.0, 14.0, 14.0, 14.0]).gap(18.0).round(28.0).bg(c.surface_container).kid(left).kid(facts)
 }
 
 fn track(k: f32, h: f32, tint: Color, back: Color) -> El<Act> {
-    let full = move |p: &mut najm_ui::paint::Painter, r: Rect| {
-        let w = r.w * k.clamp(0.0, 1.0);
-        p.boxed(Rect::new(r.x, r.y, w, r.h), [(r.h / 2.0).min(w / 2.0); 4], tint, None);
+    let full = move |p: &mut Painter, r: Rect| {
+        let w = (r.w * k.clamp(0.0, 1.0)).max(if k > 0.0 { r.h } else { 0.0 });
+        p.boxed(Rect::new(r.x, r.y, w, r.h), [r.h / 2.0; 4], tint, None);
     };
     stack().fill_w().h(h).round(h / 2.0).bg(back).kid(draw(full).fill_w().h(h))
 }
-
-fn card(look: &Look, sign: &'static str, title: &str, note: impl Into<String>) -> El<Act> {
+fn fact(look: &Look, name: &str, value: String) -> El<Act> {
     let c = &look.c;
-    let plate = stack().sized(34.0, 34.0).round(12.0).bg(c.primary_container).centered().kid(icon(sign, 18.0, 1.0, c.on_primary_container));
-    let title = text(title, Type { weight: BOLD, ..LARGE }, c.text);
-    let note = text(note, SMALL, c.text_quiet);
-    col().fill_w().fill_h().pad_all(16.0).gap(10.0).round(26.0).bg(c.surface_container).kid(row().fill_w().gap(10.0).middle().kid(plate).kid(title).kid(filler()).kid(note))
+    row().fill_w().gap(8.0).kid(text(name, SMALL, c.text_quiet).fill_w()).kid(text(value, Type { weight: DEMI, tabular: true, ..SMALL }, c.text))
+}
+fn measure(look: &Look, ui: &mut Ui<Act>, id: Id, name: &str, value: String, full: f32, tint: Color) -> El<Act> {
+    let k = ui.glide(id, full / 100.0, Tween::new(500.0, Curve::OutCubic));
+    col().fill_w().gap(5.0).kid(fact(look, name, value)).kid(track(k, 6.0, tint, look.c.surface_container_highest.mix(look.c.text, 0.06)))
 }
 
-fn ring(look: &Look, ui: &mut Ui<Act>, id: Id, value: f32, color: Color, words: String, label: String) -> El<Act> {
+fn facts(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats) -> El<Act> {
     let c = &look.c;
-    let k = ui.glide(id, value, Tween::new(600.0, Curve::OutCubic)) / 100.0;
-    let back = c.surface_container_highest;
-    let arc = move |p: &mut najm_ui::paint::Painter, r: Rect| {
-        let ((x, y), radius) = (r.centre(), r.w / 2.0 - 6.0);
-        let line = |k: f32| -> Vec<(f32, f32)> {
-            let steps = (72.0 * k).ceil().max(2.0);
-            let at = |i: f32| std::f32::consts::PI * (0.75 + 1.5 * k * i / steps);
-            (0..=steps as usize).map(|i| at(i as f32).sin_cos()).map(|(s, c)| (x + c * radius, y + s * radius)).collect()
-        };
-        p.stroke(&line(1.0), 12.0, back);
-        p.stroke(&line(k.clamp(0.005, 1.0)), 12.0, color);
-    };
-    let words = col().middle().kid(text(words, Type { size: 28.0, weight: BOLD, tabular: true, ..BODY }, c.text)).kid(text(label, SMALL, c.text_quiet));
-    stack().sized(132.0, 132.0).centered().kid(draw(arc).sized(132.0, 132.0)).kid(words)
-}
-
-struct Graph<'a> {
-    lines: [Option<(&'a Past, Color)>; 2],
-    top: f32,
-    slots: usize,
-    grid: bool,
-}
-impl Graph<'_> {
-    fn build(self, look: &Look) -> El<Act> {
-        let lines: Vec<(Vec<f32>, Color)> = self.lines.into_iter().flatten().map(|(p, c)| (p.all(), c)).collect();
-        let highest = lines.iter().flat_map(|l| &l.0).fold(1.0f32, |a, v| a.max(*v)) * 1.15;
-        let (top, slots, grid) = (if self.top > 0.0 { self.top } else { highest }, self.slots, self.grid.then_some(look.c.outline_quiet.alpha(0.35)));
-        let paint = move |p: &mut najm_ui::paint::Painter, r: Rect| {
-            for (i, ink) in grid.iter().flat_map(|g| [1.0, 2.0, 3.0].map(|i| (i, *g))) {
-                p.boxed(Rect::new(r.x, r.y + (r.h * i / 4.0).round(), r.w, 1.0), [0.0; 4], ink, None);
-            }
-            for (i, (values, color)) in lines.iter().enumerate() {
-                let step = r.w / (slots - 1) as f32;
-                let seen = &values[values.len().saturating_sub(slots)..];
-                let at = |(i, v): (usize, &f32)| (r.right() - (seen.len() - 1 - i) as f32 * step, r.y + r.h - (v / top).min(1.0) * (r.h - 2.0) - 1.0);
-                let line: Vec<(f32, f32)> = seen.iter().enumerate().map(at).collect();
-                if line.len() < 2 {
-                    continue;
+    let id = id.with(("fact", m.topic));
+    let title = |t: &str| text(t, Type { weight: DEMI, ..SMALL }, c.text).fill_w();
+    let heat = |now: Option<f32>, i: usize| now.filter(|t| *t > 0.0).map(|t| fact(look, "Temperature", format!("{t:.0}°  · highest {:.0}°", m.most_heat[i])));
+    let all = col().gap(10.0);
+    match m.topic {
+        Topic::Cpu => {
+            let levels: Vec<f32> = s.cpu.cores.iter().enumerate().map(|(i, v)| ui.glide(id.with(("core", i)), *v / 100.0, Tween::new(400.0, Curve::OutCubic))).collect();
+            let (back, low, high) = (c.surface_container_highest.mix(c.text, 0.05), c.primary, c.error);
+            let cores = move |p: &mut Painter, r: Rect| {
+                let lines = if levels.len() > 16 { 2 } else { 1 };
+                let columns = levels.len().div_ceil(lines).max(1);
+                let (w, h) = ((r.w + 4.0) / columns as f32 - 4.0, (r.h + 6.0) / lines as f32 - 6.0);
+                for (i, k) in levels.iter().enumerate() {
+                    let cell = Rect::new(r.x + (i % columns) as f32 * (w + 4.0), r.y + (i / columns) as f32 * (h + 6.0), w, h);
+                    let round = (w / 2.0).min(6.0);
+                    p.boxed(cell, [round; 4], back, None);
+                    let tall = (h * k.clamp(0.0, 1.0)).max(w.min(4.0));
+                    p.boxed(Rect::new(cell.x, cell.bottom() - tall, w, tall), [round.min(tall / 2.0); 4], low.mix(high, ((k - 0.8) * 5.0).clamp(0.0, 1.0)), None);
                 }
-                if i == 0 {
-                    p.under(&line, r.bottom(), |y| color.alpha(0.45 - 0.42 * (y - r.y) / r.h));
-                }
-                p.stroke(&line, 2.0, *color);
-            }
-        };
-        stack().fill_w().fill_h().clip().kid(draw(paint).fill_w().fill_h())
-    }
-}
-fn graph(past: &Past, color: Color) -> Graph<'_> {
-    Graph { lines: [Some((past, color)), None], top: 100.0, slots: 120, grid: true }
-}
-
-fn bar(look: &Look, ui: &mut Ui<Act>, id: Id, label: &str, value: f32, words: String, tint: Color) -> El<Act> {
-    let c = &look.c;
-    let k = ui.glide(id, (value / 100.0).clamp(0.0, 1.0), Tween::new(500.0, Curve::OutCubic));
-    let line = row().fill_w().gap(5.0).kid(text(label, SMALL, c.text).fill_w()).kid(text(words, NUMBER, c.text_quiet));
-    col().fill_w().gap(4.0).kid(line).kid(track(k, 10.0, tint, c.surface_container_highest))
-}
-
-fn legend(look: &Look, all: [(&str, Color); 2]) -> El<Act> {
-    row().gap(14.0).kids(all.map(|(name, tint)| row().gap(6.0).middle().kid(space(12.0, 4.0).round(2.0).bg(tint)).kid(text(name, SMALL, look.c.text_quiet))))
-}
-
-struct Chip<'a> {
-    text: &'a str,
-    icon: Option<&'static str>,
-    on: bool,
-    danger: bool,
-}
-impl Chip<'_> {
-    fn build(self, look: &Look, ui: &mut Ui<Act>, id: Id, d: Do) -> El<Act> {
-        let (c, m, hot) = (&look.c, &look.m, ui.hot(id));
-        let bg = match (self.on, self.danger, hot) {
-            (true, ..) => c.secondary_container,
-            (_, true, true) => c.error_container,
-            (_, _, true) => c.surface_container_highest,
-            _ => c.surface_container_high,
-        };
-        let bg = ui.tint(id.with("bg"), bg, m.fast_ms());
-        let r = ui.glide(id.with("r"), if self.on { 14.0 } else { 20.0 }, m.island());
-        let ink = if self.danger { c.error } else if self.on { c.on_secondary_container } else { c.text };
-        let sign = self.icon.map(|i| icon(i, 17.0, 0.0, ink));
-        row().h(40.0).pad_xy(13.0, 0.0).gap(6.0).centered().round(r).bg(bg).id(id).click(act(d)).kids(sign).kid(text(self.text, Type { weight: DEMI, ..BODY }, ink))
-    }
-}
-
-fn face(look: &Look, name: &str, size: f32) -> Option<El<Act>> {
-    let app = apps::of_class(look.s.launcher.apps(), name)?;
-    Some(image(look.s.icons.find(&app.icon)?, Fit::Contain).sized(size, size))
-}
-
-fn process(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Proc, small: bool, (group, on): (bool, bool)) -> El<Act> {
-    let (c, hot) = (&look.c, ui.hot(id));
-    let bg = if on { c.secondary_container } else { c.surface_container_high.fade(if hot { 1.0 } else { 0.0 }) };
-    let bg = ui.tint(id.with("bg"), bg, look.m.fast_ms());
-    let size = if small { 30.0 } else { 38.0 };
-    let own = face(look, &p.name, (size * 0.62f32).round()).unwrap_or_else(|| icon("terminal", 16.0, 0.0, c.text_quiet));
-    let plate = stack().sized(size, size).round(size / 2.0).bg(c.surface_container_highest).centered().kid(own);
-
-    let name = if group && p.count > 1 { format!("{}  ×{}", p.name, p.count) } else { p.name.clone() };
-    let mut words = col().fill_w().kid(text(name, Type { weight: DEMI, ..BODY }, if on { c.on_secondary_container } else { c.text }).fill_w());
-    if !small {
-        let who = if group { p.user.clone() } else { format!("{} · {}", p.pid, p.user) };
-        words = words.kid(text(who + if p.state == "T" { " · paused" } else { "" }, TINY, c.text_quiet).fill_w());
-    }
-    let right = |w: f32, words: String| row().w(w).kid(filler()).kid(text(words, NUMBER, c.text));
-    let busy = row().w(if small { 110.0 } else { 150.0 }).gap(8.0).middle().kid(track(p.cpu / 100.0, 6.0, load_ink(look, p.cpu), c.surface_container_highest)).kid(right(48.0, format!("{:.1}%", p.cpu)));
-    let edge = if hot && !on { c.primary.alpha(0.35) } else { Color::CLEAR };
-    let line = row().fill_w().h(if small { 42.0 } else { 52.0 }).pad([10.0, 0.0, 16.0, 0.0]).gap(12.0).middle().round(if small { 14.0 } else { 18.0 }).bg(bg).edge(1.0, edge).id(id);
-    line.kid(plate).kid(words).kid(busy).kid(right(if small { 80.0 } else { 110.0 }, bytes(p.mem)))
-}
-
-fn header(look: &Look, m: &Monitor, s: &Stats) -> El<Act> {
-    let c = &look.c;
-    let about = [s.os.clone(), format!("kernel {}", s.kernel), format!("up {}", duration(s.uptime))].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("  ·  ");
-    let name = col().gap(1.0).kid(text(&s.host, Type { size: 18.0, weight: BOLD, ..BODY }, c.text)).kid(text(about, SMALL, c.text_quiet));
-    let mut line = row().fill_w().gap(16.0).middle().kid(snowflake(40.0)).kid(name).kid(filler());
-
-    let big = Type { weight: DEMI, tabular: true, ..LARGE };
-    let heat = [("CPU", s.cpu.temp), ("GPU", s.gpu.as_ref().and_then(|g| g.temp)), ("Disk", s.disk_temp)];
-    for ((name, now), most) in heat.into_iter().zip(m.past.most) {
-        let Some(t) = now.filter(|t| *t > 0.0) else { continue };
-        let ink = heat_ink(look, t);
-        let top = row().gap(4.0).middle().kid(icon("thermostat", 16.0, 0.0, ink)).kid(text(format!("{t:.0}°"), big, ink));
-        line = line.kid(col().kid(top).kid(text(format!("{name} · max {most:.0}°"), TINY, c.text_quiet)));
-    }
-    line = line.kid(space(1.0, 36.0).bg(c.outline_quiet));
-    for (name, load) in ["1 min", "5 min", "15 min"].into_iter().zip(&s.load) {
-        let ink = load_ink(look, 100.0 * load / s.cpu.count.max(1.0));
-        line = line.kid(col().kid(text(format!("{load:.2}"), big, ink)).kid(text(format!("load {name}"), TINY, c.text_quiet)));
-    }
-
-    let chip = |sign, words: String, bg, sign_ink, ink| {
-        let words = text(words, Type { weight: DEMI, ..SMALL }, ink);
-        row().h(30.0).pad_xy(11.0, 0.0).gap(6.0).middle().round(15.0).bg(bg).kid(icon(sign, 16.0, 1.0, sign_ink)).kid(words)
-    };
-    let mut health = flow().fill_w().gap(6.0);
-    let all = remarks(s);
-    if all.is_empty() {
-        health = health.kid(chip("verified", "All good: nothing hot, full or overloaded".into(), c.primary.alpha(0.14), c.primary, c.primary));
-    }
-    for r in all {
-        let (bg, sign, ink) = if r.bad { (c.error_container, c.on_error_container, c.on_error_container) } else { (c.tertiary.alpha(0.18), c.tertiary, c.text) };
-        health = health.kid(chip(r.icon, r.text, bg, sign, ink));
-    }
-    col().fill_w().pad_xy(20.0, 14.0).gap(12.0).round(24.0).bg(c.surface_container).kid(line).kid(health)
-}
-
-fn overview(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, (_, h): (f32, f32)) -> El<Act> {
-    let c = &look.c;
-    const CARDS: f32 = 270.0;
-    let quiet = |s: String| text(s, SMALL, c.text_quiet).fill_w();
-    let small = |lines, top| Graph { lines, top, slots: 60, grid: false }.build(look);
-
-    let heat = format!("{:.0} °C", s.cpu.temp.unwrap_or(0.0));
-    let ink = load_ink(look, s.cpu.total);
-    let cpu = card(look, "memory", "CPU", format!("{:.2} GHz", s.cpu.freq / 1000.0)).kid(ring(look, ui, id.with("cpu"), s.cpu.total, ink, format!("{:.0}%", s.cpu.total), heat));
-    let cpu = cpu.kid(small([Some((&m.past.cpu, ink)), None], 100.0)).kid(quiet(s.cpu.name.clone()));
-
-    let used = percent(s.mem.used, s.mem.total);
-    let words = bytes(s.mem.used);
-    let mut mem = card(look, "memory_alt", "Memory", bytes(s.mem.total)).gap(8.0).kid(ring(look, ui, id.with("mem"), used, c.secondary, words, format!("{used:.0}% used")));
-    mem = mem.kid(bar(look, ui, id.with("cached"), "Cached", percent(s.mem.cached, s.mem.total), bytes(s.mem.cached), c.tertiary));
-    if s.mem.swap_total > 0.0 {
-        let words = format!("{} / {}", bytes(s.mem.swap_used), bytes(s.mem.swap_total));
-        mem = mem.kid(bar(look, ui, id.with("swap"), "Swap", percent(s.mem.swap_used, s.mem.swap_total), words, c.error));
-    }
-
-    let gpu = match &s.gpu {
-        None => card(look, "developer_board", "Graphics", "not found"),
-        Some(g) => {
-            let mut all = card(look, "developer_board", "Graphics", format!("{:.0} °C", g.temp.unwrap_or(0.0)));
-            all = all.kid(ring(look, ui, id.with("gpu"), g.busy, c.tertiary, format!("{:.0}%", g.busy), "busy".into()));
-            if let (Some(total), used) = (g.vram_total.filter(|t| *t > 0.0), g.vram_used.unwrap_or(0.0)) {
-                all = all.kid(bar(look, ui, id.with("vram"), "Video memory", percent(used, total), format!("{} / {}", bytes(used), bytes(total)), c.tertiary));
-            }
-            all
-        }
-    };
-
-    let speed = |sign, label, words: String, tint| {
-        let top = row().gap(4.0).middle().kid(icon(sign, 16.0, 0.0, tint)).kid(text(label, SMALL, c.text_quiet));
-        col().kid(top).kid(text(words, Type { size: 20.0, weight: BOLD, tabular: true, ..BODY }, c.text))
-    };
-    let net = card(look, if s.net.iface.starts_with('w') { "wifi" } else { "lan" }, "Network", &s.net.iface);
-    let net = net.kid(row().gap(16.0).kid(speed("south", "Down", rate(s.net.rx), c.primary)).kid(speed("north", "Up", rate(s.net.tx), c.tertiary)));
-    let net = net.kid(small([Some((&m.past.down, c.primary)), Some((&m.past.up, c.tertiary))], 0.0));
-    let net = net.kid(quiet(format!("Since start  ↓ {}   ↑ {}", bytes(s.net.rx_total), bytes(s.net.tx_total))));
-
-    let head = header(look, m, s);
-    let top = 110.0 + CARDS + GAP * 2.0;
-    let disks_need = 32.0 + 44.0 + s.disks.len() as f32 * 39.0;
-    let rest = (h - top).max(disks_need + GAP + 190.0);
-    let low = (rest - GAP) / 2.0;
-    let disks_h = disks_need.max(low);
-
-    let load: Vec<String> = s.load.iter().map(|l| format!("{l:.2}")).collect();
-    let mut cores = card(look, "grid_view", "Cores", format!("{:.0} threads · load {}", s.cpu.count, load.join("  ")));
-    let columns = s.cpu.cores.len().div_ceil(2).max(1);
-    let mut lines = col().fill_w().fill_h().gap(8.0);
-    for (r, line) in s.cpu.cores.chunks(columns).enumerate() {
-        let mut cells = row().fill_w().fill_h().gap(8.0);
-        for (k, v) in line.iter().enumerate() {
-            let n = r * columns + k;
-            let level = ui.glide(id.with(("core", n)), *v, Tween::new(500.0, Curve::OutCubic));
-            let tint = load_ink(look, *v).alpha(0.30 + v / 200.0);
-            let fill = move |p: &mut najm_ui::paint::Painter, r: Rect| {
-                let most = r.h - 6.0;
-                let high = (most * level / 100.0).max(if level > 0.5 { 6.0 } else { 0.0 }).min(most);
-                p.boxed(Rect::new(r.x + 3.0, r.bottom() - 3.0 - high, r.w - 6.0, high), [13.0f32.min(high / 2.0); 4], tint, None);
             };
-            let words = col().middle().kid(text(format!("{v:.0}%"), Type { weight: BOLD, tabular: true, ..BODY }, c.text)).kid(text(format!("core {n}"), Type { size: 10.0, ..BODY }, c.text_quiet));
-            let cell = stack().fill_w().fill_h().round(16.0).bg(c.surface_container_high).centered();
-            cells = cells.kid(cell.kid(draw(fill).fill_w().fill_h()).kid(words));
+            all.kid(title(&s.cpu.name)).kid(draw(cores).fill_w().fill_h()).kid(fact(look, &format!("{:.0} threads at", s.cpu.count), format!("{:.2} GHz", s.cpu.freq / 1000.0))).kids(heat(s.cpu.temp, 0)).kid(fact(look, "Running for", duration(s.uptime)))
         }
-        lines = lines.kid(cells);
+        Topic::Memory => {
+            let of = |v: f64| percent(v, s.mem.total);
+            let free = (s.mem.total - s.mem.used).max(0.0);
+            let mut all = all.gap(14.0).kid(measure(look, ui, id.with("used"), "In use", bytes(s.mem.used), of(s.mem.used), c.primary));
+            all = all.kid(measure(look, ui, id.with("cache"), "Files kept ready", bytes(s.mem.cached), of(s.mem.cached), c.tertiary));
+            if s.mem.swap_total > 0.0 {
+                all = all.kid(measure(look, ui, id.with("swap"), "Swap, on disk", bytes(s.mem.swap_used), percent(s.mem.swap_used, s.mem.swap_total), c.secondary));
+            }
+            all.kid(filler()).kid(fact(look, "Free for apps", bytes(free)))
+        }
+        Topic::Graphics => {
+            let Some(g) = &s.gpu else { return all };
+            let mut all = all.gap(14.0).kid(title(if g.name.is_empty() { "Graphics" } else { &g.name })).kid(measure(look, ui, id.with("busy"), "Busy", format!("{:.0}%", g.busy), g.busy, c.primary));
+            if let (Some(total), used) = (g.vram_total.filter(|t| *t > 0.0), g.vram_used.unwrap_or(0.0)) {
+                all = all.kid(measure(look, ui, id.with("vram"), "Video memory", format!("{} of {}", bytes(used), bytes(total)), percent(used, total), c.tertiary));
+            }
+            all.kid(filler()).kids(heat(g.temp, 1))
+        }
+        Topic::Network => {
+            let speed = |sign, words: String, tint| row().gap(8.0).middle().kid(icon(sign, 20.0, 0.0, tint)).kid(text(words, Type { size: 19.0, weight: BOLD, tabular: true, ..BODY }, c.text));
+            let most = |f: fn(&Moment) -> f32| m.past.iter().map(f).fold(0.0, f32::max) as f64;
+            all.kid(speed("south", rate(s.net.rx), c.primary)).kid(speed("north", rate(s.net.tx), c.tertiary)).kid(filler()).kid(fact(look, "Fastest down", rate(most(|p| p.down)))).kid(fact(look, "Since start", format!("↓ {}  ↑ {}", bytes(s.net.rx_total), bytes(s.net.tx_total)))).kid(fact(look, "Through", s.net.iface.clone()))
+        }
+        Topic::Disk => {
+            let mut disks = col().fill_w().gap(12.0);
+            for d in &s.disks {
+                let full = percent(d.used, d.total);
+                let tint = if full >= 90.0 { c.error } else { c.primary };
+                disks = disks.kid(measure(look, ui, id.with(("disk", &d.mount)), &d.mount, format!("{} free", bytes(d.total - d.used)), full, tint));
+            }
+            let speed = fact(look, "Read · write", format!("{} · {}", rate(s.io.read), rate(s.io.write)));
+            all.kid(scroll(id.with("disks"), Axis::Y, disks).fill_w().fill_h().link_ink(c.outline)).kid(speed).kids(heat(s.disk_temp, 2))
+        }
     }
-    cores = cores.kid(lines);
-
-    let mut note = format!("read {} · write {}", rate(s.io.read), rate(s.io.write));
-    if let Some(t) = s.disk_temp {
-        note += &format!(" · {t:.0} °C");
-    }
-    let mut disks = card(look, "hard_drive", "Disks", note);
-    for d in &s.disks {
-        let full = percent(d.used, d.total);
-        let name = format!("{}   {}", d.mount, d.dev.trim_start_matches("/dev/"));
-        let tint = if full > 90.0 { c.error } else { c.primary };
-        disks = disks.kid(bar(look, ui, id.with(("disk", &d.mount)), &name, full, format!("{} / {}", bytes(d.used), bytes(d.total)), tint));
-    }
-
-    let mut top_ones = card(look, "local_fire_department", "Busiest now", format!("{} processes · {} threads", s.tasks, s.threads));
-    let fit = ((rest - 32.0 - 34.0 - 50.0) / 52.0).max(1.0) as usize;
-    for p in s.procs.iter().take(fit.min(8)) {
-        top_ones = top_ones.kid(process(look, ui, id.with(("busy", p.pid)), p, true, (false, false)).click(act(Do::Inspect(p.pid))));
-    }
-    let all = id.with("all");
-    let bg = ui.tint(all.with("bg"), if ui.hot(all) { c.primary_container } else { c.surface_container_high }, look.m.fast_ms());
-    let ink = ui.tint(all.with("ink"), if ui.hot(all) { c.on_primary_container } else { c.text }, look.m.fast_ms());
-    let more = row().fill_w().h(40.0).centered().round(20.0).bg(bg).id(all).click(act(Do::Page(1))).kid(text("All processes  →", Type { weight: DEMI, ..BODY }, ink));
-    top_ones = top_ones.kid(space(1.0, 0.0).fill_h()).kid(more);
-
-    let cards = row().fill_w().h(CARDS).gap(GAP).kids([cpu, mem, gpu, net]);
-    let left = col().fill_w().fill_h().gap(GAP).kid(cores.fill_h()).kid(disks.h(disks_h));
-    let page = col().fill_w().gap(GAP).kid(head).kid(cards).kid(row().fill_w().h(rest).gap(GAP).kid(left).kid(top_ones));
-    scroll(id.with("overview"), Axis::Y, page).link_ink(c.outline)
 }
 
-fn processes(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, (_, h): (f32, f32), turn: f32) -> El<Act> {
+fn face(look: &Look, key: &str, name: Option<&str>, size: f32) -> El<Act> {
+    let own = name.and_then(|i| look.s.icons.find(i)).map(|s| image(s, Fit::Contain).sized(size, size));
+    let sign = if key == SERVICES { "settings_suggest" } else { "terminal" };
+    own.unwrap_or_else(|| icon(sign, size * 0.75, 0.0, look.c.text_quiet))
+}
+
+fn small_button(look: &Look, ui: &mut Ui<Act>, id: Id, words: &str, danger: bool, d: Do) -> El<Act> {
+    let (c, hot) = (&look.c, ui.hot(id));
+    let (bg, ink) = match (danger, hot) {
+        (true, true) => (c.error, c.surface),
+        (true, false) => (c.error_container, c.on_error_container),
+        (false, true) => (c.primary, c.on_primary),
+        (false, false) => (c.secondary_container, c.on_secondary_container),
+    };
+    let (bg, ink) = (ui.tint(id.with("bg"), bg, look.m.fast_ms()), ui.tint(id.with("ink"), ink, look.m.fast_ms()));
+    let r = ui.glide(id.with("r"), if ui.held(id) { 8.0 } else { 15.0 }, look.m.fast());
+    row().h(30.0).pad_xy(14.0, 0.0).centered().round(r).bg(bg).id(id).click(act(d)).kid(text(words, Type { weight: DEMI, ..SMALL }, ink))
+}
+
+fn apps(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, back: Option<usize>, h: f32) -> El<Act> {
     let c = &look.c;
     let field = id.with("search");
     if m.searching {
         ui.focus(field);
+    } else if m.leaving_field {
+        ui.unfocus();
     }
-    let ty = FieldLook { text: BODY, ink: c.text, hint: "Name, command, PID or user".into(), hint_ink: c.text_quiet, accent: c.primary };
+    let ty = FieldLook { text: BODY, ink: c.text, hint: format!("Find among {} processes", s.tasks), hint_ink: c.text_quiet, accent: c.primary };
     let line = input(look, ui, field, &m.query, ty, |t| act(Do::Query(t)));
-    let search = row().fill_w().h(46.0).pad([16.0, 0.0, 10.0, 0.0]).gap(5.0).middle().round(23.0).bg(c.surface_container_high);
-    let search = search.kid(icon("search", 20.0, 0.0, c.primary)).kid(line).kid(text(m.rows.len().to_string(), SMALL, c.text_quiet));
-    let mut top = row().fill_w().gap(8.0).middle().kid(search);
-    for (sort, name) in [(Sort::Cpu, "CPU"), (Sort::Memory, "Memory"), (Sort::Name, "Name"), (Sort::Pid, "PID")] {
-        top = top.kid(Chip { text: name, icon: None, on: m.sort == sort, danger: false }.build(look, ui, id.with(("sort", sort)), Do::Sort(sort)));
+    let search = row().w(300.0).h(38.0).pad([14.0, 0.0, 8.0, 0.0]).gap(8.0).middle().round(19.0).bg(c.surface_container_high).kid(icon("search", 18.0, 0.0, c.text_quiet)).kid(line);
+    let mut head = row().fill_w().h(38.0).pad([0.0, 0.0, 12.0, 0.0]).middle().kid(search).kid(filler());
+    for (t, name, w) in COLUMNS {
+        let (id, on) = (id.with(("column", t)), m.topic == t);
+        let ink = if on { c.primary } else if ui.hot(id) { c.text } else { c.text_quiet };
+        let words = row().gap(2.0).middle().kids(on.then(|| icon("arrow_drop_down", 18.0, 1.0, ink))).kid(text(name, Type { weight: if on { BOLD } else { MEDIUM }, ..SMALL }, ink));
+        head = head.kid(row().w(w).fill_h().middle().id(id).click(act(Do::About(t))).kid(filler()).kid(words));
     }
-    top = top.kid(Chip { text: "By app", icon: Some("stacks"), on: m.grouped, danger: false }.build(look, ui, id.with("group"), Do::Group));
 
-    let word = |s: &str| text(s, SMALL, c.text_quiet);
-    let names = row().fill_w().pad([62.0, 0.0, 16.0, 0.0]).gap(5.0).kid(word(if m.grouped { "App" } else { "Process" }).fill_w()).kid(word("CPU").w(150.0)).kid(word("Memory").w(110.0));
-
-    const STEP: f32 = 56.0;
+    let then = back.filter(|b| *b > 0).and_then(|b| m.past.get(m.past.len().checked_sub(1 + b)?));
+    let list: Vec<(Arc<str>, Use)> = match (then, m.past.back()) {
+        (Some(p), _) => m.sorted(p),
+        (None, Some(p)) => m.order.iter().map(|k| (k.clone(), p.of(k))).collect(),
+        _ => vec![],
+    };
+    let most = list.iter().map(|a| a.1.of(m.topic)).fold(match m.topic { Topic::Memory => 1e8, Topic::Disk => 1e6, _ => 4.0 }, f64::max);
     let view = id.with("list");
     let from = ui.scrolled(view);
-    let mut rows = stack().fill_w().h((m.rows.len() as f32 * STEP).max(1.0));
-    let (first, last) = (((from - 100.0) / STEP).max(0.0) as usize, ((from + h) / STEP) as usize + 1);
-    for (i, p) in m.rows.iter().enumerate().take(last).skip(first) {
-        let on = !m.grouped && m.selected == Some(p.pid);
-        let row = process(look, ui, id.with(("row", p.pid)), p, false, (m.grouped, on));
-        rows = rows.kid(row.click(act(Do::Select(p.pid))).float((0.0, 0.0), (0.0, i as f32 * STEP)));
-    }
-    let list = scroll(view, Axis::Y, rows).fill_w().fill_h().link_ink(c.outline);
-    let list = stack().fill_w().fill_h().id(id.with("over")).enter(act(Do::Hold(true))).leave(act(Do::Hold(false))).kid(list);
-    let left = col().fill_w().fill_h().gap(10.0).kid(top).kid(names).kid(list);
-    row().gap(GAP).kid(left).kids(m.chosen().map(|p| chosen(look, ui, id, m, p, turn).w(300.0).fill_h()))
-}
-
-fn chosen(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, p: &Proc, turn: f32) -> El<Act> {
-    let c = &look.c;
-    let plate = ui.shape(id.with("chosen"), Shape::Cookie6Sided, 52.0, c.primary_container, look.m.island()).turn(turn);
-    let own = face(look, &p.name, 30.0).unwrap_or_else(|| icon("terminal", 24.0, 0.0, c.on_primary_container));
-    let name = col().fill_w().kid(text(&p.name, Type { size: 18.0, weight: BOLD, ..BODY }, c.text).fill_w()).kid(text(format!("PID {} · {}", p.pid, p.user), SMALL, c.text_quiet));
-    let head = row().fill_w().gap(12.0).middle().kid(stack().sized(52.0, 52.0).centered().kid(plate).kid(own)).kid(name);
-
-    let state = match p.state.as_str() {
-        "R" => "Running",
-        "S" => "Sleeping",
-        "D" => "Waiting on disk",
-        "Z" => "Zombie",
-        "T" => "Stopped",
-        "I" => "Idle",
-        other => other,
-    };
-    let started = jiff::Timestamp::from_second(p.start as i64).map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%a %H:%M").to_string()).unwrap_or_default();
-    let fact = |name: &str, value: String| col().fill_w().kid(text(name, Type { size: 10.0, ..BODY }, c.text_quiet)).kid(text(value, Type { weight: DEMI, ..SMALL }, c.text));
-    let facts = col().fill_w().gap(4.0);
-    let facts = facts.kid(row().fill_w().gap(12.0).kid(fact("State", state.into())).kid(fact("Threads", p.threads.to_string())));
-    let facts = facts.kid(row().fill_w().gap(12.0).kid(fact("Parent", p.ppid.to_string())).kid(fact("Started", started)));
-
-    let command = if p.cmd.is_empty() { "(none)" } else { &p.cmd };
-    let command = text(command, Type { face: Face::Mono, lines: 0, ..SMALL }, c.text).w(244.0);
-    let command = scroll(id.with(("command", p.pid)), Axis::Y, command).fill_w().fill_h().link_ink(c.outline);
-    let paused = p.state == "T";
-    let button = |ui: &mut Ui<Act>, text, sign, danger, d| Chip { text, icon: Some(sign), on: false, danger }.build(look, ui, id.with(("do", sign)), d).pad_xy(6.0, 0.0).fill_w();
-    let (word, sign) = if paused { ("Resume", "play_circle") } else { ("Pause", "pause_circle") };
-    let buttons = row().fill_w().gap(8.0);
-    let buttons = buttons.kid(button(ui, word, sign, false, Do::Pause)).kid(button(ui, "End", "stop_circle", false, Do::End));
-    let buttons = buttons.kid(button(ui, if m.armed { "Sure?" } else { "Kill" }, "dangerous", true, Do::Kill));
-
-    let all = col().pad_all(18.0).gap(12.0).round(26.0).bg(c.surface_container).kid(head);
-    let all = all.kid(bar(look, ui, id.with(("own cpu", p.pid)), "CPU", p.cpu, format!("{:.1}%", p.cpu), load_ink(look, p.cpu)));
-    let all = all.kid(bar(look, ui, id.with(("own mem", p.pid)), "Memory", p.mem_pct * 4.0, format!("{} · {:.1}%", bytes(p.mem), p.mem_pct), c.secondary));
-    let all = all.kid(facts).kid(text("Command", SMALL, c.text_quiet));
-    all.kid(stack().fill_w().fill_h().pad_all(10.0).round(14.0).bg(c.surface_container_high).kid(command)).kid(buttons)
-}
-
-fn resources(look: &Look, m: &Monitor, s: &Stats) -> El<Act> {
-    let (c, past) = (&look.c, &m.past);
-    let mut cores = col().fill_w().gap(4.0);
-    for line in past.cores.chunks(6) {
-        let cell = |p: &Past| {
-            let g = Graph { lines: [Some((p, c.secondary)), None], top: 100.0, slots: 60, grid: false }.build(look);
-            stack().fill_w().h(30.0).round(8.0).clip().bg(c.surface_container_high).kid(g)
-        };
-        cores = cores.kid(row().fill_w().gap(4.0).kids(line.iter().map(cell)).kids((line.len()..6).map(|_| space(0.0, 30.0).fill_w())));
-    }
-    let cpu = card(look, "memory", "CPU", format!("{:.0}% · {:.2} GHz", s.cpu.total, s.cpu.freq / 1000.0)).kid(graph(&past.cpu, c.primary).build(look)).kid(cores);
-
-    let two = |a, b, top| Graph { lines: [Some(a), Some(b)], top, slots: 120, grid: true }.build(look);
-    let mem = card(look, "memory_alt", "Memory & swap", format!("{} of {}", bytes(s.mem.used), bytes(s.mem.total)));
-    let mem = mem.kid(two((&past.mem, c.secondary), (&past.swap, c.error), 100.0)).kid(legend(look, [("Memory", c.secondary), ("Swap", c.error)]));
-
-    let gpu = s.gpu.as_ref();
-    let graphics = card(look, "developer_board", "Graphics", format!("{:.0}% busy", gpu.map_or(0.0, |g| g.busy))).kid(graph(&past.gpu, c.tertiary).build(look));
-
-    let mut note = format!("CPU {:.0} °C", s.cpu.temp.unwrap_or(0.0));
-    for (name, t) in [("GPU", gpu.and_then(|g| g.temp)), ("disk", s.disk_temp)] {
-        if let Some(t) = t.filter(|t| *t > 0.0) {
-            note += &format!(" · {name} {t:.0} °C");
+    let mut rows = stack().fill_w();
+    let mut y = 0.0;
+    for (key, u) in &list {
+        let id = id.with(("app", key));
+        let group = m.groups.get(key).filter(|_| then.is_none());
+        let open = ui.glide(id.with("open"), if group.is_some() && m.unfolded.as_ref() == Some(key) { 1.0 } else { 0.0 }, look.m.emphasized());
+        let more = group.filter(|_| open > 0.0).map_or(0.0, |g| detail_height(g) * open);
+        if y + ROW + more > from - 80.0 && y < from + h {
+            let app = App { key, u, group, picked: m.picked.as_ref() == Some(key), share: (u.of(m.topic) / most) as f32 };
+            let e = app.build(look, ui, id, m, open, more);
+            rows = rows.kid(e.float((0.0, 0.0), (0.0, y)).settle(id.with("at"), if then.is_some() { Tween::new(0.0, Curve::Linear) } else { look.m.emphasized() }));
         }
+        if m.picked.as_ref() == Some(key) && ui.now_at(id.with("found")).is_none() {
+            ui.reveal(view, y, y + ROW + more);
+        }
+        if m.picked.as_ref() == Some(key) {
+            ui.glide(id.with("found"), 1.0, look.m.fast());
+        }
+        y += ROW + more + 3.0;
     }
-    let heat = card(look, "thermostat", "Temperature", note).kid(graph(&past.temp, c.error).build(look));
+    let rows = scroll(view, Axis::Y, rows.h(y.max(1.0))).fill_w().fill_h().link_ink(c.outline);
+    let nothing = col().gap(6.0).middle().kid(icon("search_off", 30.0, 0.0, c.text_quiet)).kid(text("Nothing by that name is running", BODY, c.text_quiet));
+    let body = if list.is_empty() { stack().fill_w().fill_h().centered().kid(nothing) } else { rows };
+    let body = stack().fill_w().fill_h().id(id.with("over")).enter(act(Do::Hold(true))).leave(act(Do::Hold(false))).kid(body);
+    col().fill_w().fill_h().pad([12.0, 12.0, 8.0, 0.0]).gap(8.0).round(28.0).clip().bg(c.surface_container).kid(head).kid(body)
+}
 
-    let net = card(look, "swap_vert", "Network", format!("↓ {}  ↑ {}", rate(s.net.rx), rate(s.net.tx)));
-    let net = net.kid(two((&past.down, c.primary), (&past.up, c.tertiary), 0.0)).kid(legend(look, [("Down", c.primary), ("Up", c.tertiary)]));
-    let disk = card(look, "hard_drive", "Disk activity", format!("read {} · write {}", rate(s.io.read), rate(s.io.write)));
-    let disk = disk.kid(two((&past.read, c.secondary), (&past.write, c.tertiary), 0.0)).kid(legend(look, [("Read", c.secondary), ("Write", c.tertiary)]));
+fn detail_height(g: &Group) -> f32 {
+    g.procs.len().min(PROCS) as f32 * PROC + if g.procs.len() > PROCS { 24.0 } else { 0.0 } + 62.0
+}
 
-    let pair = |a, b| row().fill_w().fill_h().gap(GAP).kid(a).kid(b);
-    col().gap(GAP).kid(pair(cpu, mem)).kid(pair(graphics, heat)).kid(pair(net, disk))
+struct App<'a> {
+    key: &'a Arc<str>,
+    u: &'a Use,
+    group: Option<&'a Group>,
+    picked: bool,
+    share: f32,
+}
+impl App<'_> {
+    fn build(&self, look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, open: f32, more: f32) -> El<Act> {
+        let c = &look.c;
+        let (name, sign) = m.known.get(self.key).cloned().unwrap_or_default();
+        let hot = ui.hot(id);
+        let band = m.bands.iter().position(|b| b.as_ref() == Some(self.key)).filter(|_| m.topic.has_apps());
+        let bg = if open > 0.0 || self.picked { c.surface_container_high } else { c.surface_container_high.fade(if hot { 1.0 } else { 0.0 }) };
+        let bg = ui.tint(id.with("bg"), bg, look.m.fast_ms());
+        let k = ui.glide(id.with("share"), if self.share.is_finite() { self.share } else { 0.0 }, Tween::new(500.0, Curve::OutCubic));
+        let tint = band.map_or(c.text.alpha(0.05), |b| band_ink(look, b).alpha(0.20));
+        let part = move |p: &mut Painter, r: Rect| {
+            let w = r.w * k.clamp(0.0, 1.0);
+            if w > 1.0 {
+                p.boxed(Rect::new(r.x, r.y, w, r.h), [3.0f32.min(w / 2.0); 4], tint, None);
+            }
+        };
+
+        let count = m.groups.get(self.key).map_or(0, |g| g.procs.len());
+        let paused = self.group.is_some_and(Group::paused);
+        let ending = m.stuck(self.key);
+        let sub = match (ending, paused, count) {
+            (Some(true), ..) => "Doesn't answer".into(),
+            (Some(false), ..) => "Closing…".into(),
+            (_, true, _) => "Paused".into(),
+            (.., 0 | 1) => String::new(),
+            (.., n) => format!("{n} processes"),
+        };
+        let dot = band.map(|b| space(10.0, 10.0).round(4.0).bg(band_ink(look, b)));
+        let title = row().gap(8.0).middle().kid(text(name, Type { weight: DEMI, ..BODY }, c.text)).kids(dot);
+        let mut words = col().fill_w().kid(title);
+        if !sub.is_empty() {
+            words = words.kid(text(sub, TINY, if ending == Some(true) { c.error } else { c.text_quiet }));
+        }
+        let plate = stack().sized(34.0, 34.0).centered().kid(face(look, self.key, sign.as_deref(), 28.0));
+        let mut line = row().fill_w().h(ROW).pad([12.0, 0.0, 12.0, 0.0]).middle().kid(plate).kid(space(12.0, 1.0)).kid(words);
+        if let Some(g) = self.group.filter(|g| (hot || self.picked || ending.is_some()) && m.can_end(g)) {
+            let words = if ending == Some(true) { "Force it" } else { "End" };
+            if ending != Some(false) {
+                line = line.kid(small_button(look, ui, id.with("end"), words, true, Do::End(g.key.clone())));
+            }
+        }
+        for (t, _, w) in COLUMNS {
+            let value = match t {
+                Topic::Disk if self.u.io < 1024.0 => "–".into(),
+                t => amount(t, self.u),
+            };
+            let on = t == m.topic || t == Topic::Cpu && !m.topic.has_apps();
+            line = line.kid(row().w(w).kid(filler()).kid(text(value, Type { weight: if on { BOLD } else { MEDIUM }, ..NUMBER }, if on { c.text } else { c.text_quiet })));
+        }
+        let line = line.id(id.with("row")).click(act(Do::Unfold(self.key.clone())));
+        let mut all = col().fill_w().h(ROW + more).round(16.0).clip().bg(bg).id(id).kid(stack().fill_w().h(ROW).kid(draw(part).fill_w().fill_h()).kid(line));
+        if let Some(g) = self.group.filter(|_| more > 0.0) {
+            all = all.kid(detail(look, ui, id, m, g).opacity(open));
+        }
+        all
+    }
+}
+
+fn detail(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, g: &Group) -> El<Act> {
+    let c = &look.c;
+    let me = std::env::var("USER").unwrap_or_default();
+    let mut all = col().fill_w().h(detail_height(g)).pad([58.0, 4.0, 12.0, 12.0]);
+    for p in g.procs.iter().take(PROCS) {
+        all = all.kid(process(look, ui, id.with(("proc", p.pid)), g, p, p.user == me && !g.is_core() || &*g.key == SERVICES && p.user == me));
+    }
+    if let Some(more) = g.procs.len().checked_sub(PROCS).filter(|n| *n > 0) {
+        all = all.kid(row().h(24.0).middle().kid(text(format!("and {more} smaller ones"), SMALL, c.text_quiet)));
+    }
+    let started = g.procs.iter().map(|p| p.start).fold(f64::MAX, f64::min);
+    let running = m.now.as_ref().map(|_| jiff::Timestamp::now().as_second() as f64 - started).filter(|s| *s > 0.0);
+    let threads: u32 = g.procs.iter().map(|p| p.threads).sum();
+    let about = format!("{}{threads} threads", running.map_or(String::new(), |s| format!("Open for {}  ·  ", if s < 60.0 { "less than a minute".into() } else { duration(s) })));
+    let mut foot = row().fill_w().h(42.0).gap(8.0).middle().kid(text(about, SMALL, c.text_quiet).fill_w());
+    if m.can_end(g) {
+        foot = foot.kid(small_button(look, ui, id.with("pause"), if g.paused() { "Resume" } else { "Pause" }, false, Do::Pause(g.key.clone())));
+    } else {
+        foot = foot.kid(text(if g.is_core() { "Part of your desktop: it stays" } else { "Belongs to the system" }, SMALL, c.text_quiet));
+    }
+    all.kid(filler()).kid(foot)
+}
+
+fn process(look: &Look, ui: &mut Ui<Act>, id: Id, g: &Group, p: &Proc, mine: bool) -> El<Act> {
+    let c = &look.c;
+    let hot = ui.hot(id);
+    let (first, rest) = p.cmd.split_once(' ').unwrap_or((&p.cmd, ""));
+    let name = if p.name.starts_with('.') || p.name == "MainThread" { first.rsplit('/').next().unwrap_or(&p.name).trim_start_matches('.') } else { &p.name };
+    let command: String = if rest.is_empty() { first.into() } else { rest.into() };
+    let quiet = |w: f32, s: String| row().w(w).kid(filler()).kid(text(s, Type { tabular: true, ..SMALL }, c.text_quiet));
+    let mut line = row().fill_w().h(PROC).middle().id(id);
+    line = line.kid(text(name, Type { weight: MEDIUM, ..SMALL }, c.text)).kid(text(p.pid.to_string(), Type { tabular: true, ..TINY }, c.text_quiet).pad([8.0, 0.0, 12.0, 0.0]));
+    line = line.kid(text(command, Type { face: Face::Mono, ..TINY }, c.text_quiet.fade(0.7)).fill_w());
+    if hot && mine && g.procs.len() > 1 {
+        let id = id.with("end");
+        let ink = if ui.hot(id) { c.error } else { c.text_quiet };
+        line = line.kid(stack().sized(26.0, 26.0).centered().round(13.0).id(id).click(act(Do::EndOne(p.pid))).kid(icon("close", 16.0, 0.0, ink)));
+    }
+    let cores = look.s.monitor.now.as_ref().map_or(1.0, |s| s.cpu.count.max(1.0));
+    let io = if p.io < 1024.0 { "–".into() } else { rate(p.io) };
+    line.kid(quiet(COLUMNS[0].2, share(p.cpu / cores))).kid(quiet(COLUMNS[1].2, bytes(p.own))).kid(quiet(COLUMNS[2].2, io))
 }

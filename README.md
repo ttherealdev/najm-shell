@@ -56,8 +56,9 @@ screen recording, lock, output and input volume, and per-app volume.
 **Window menu** (`Super + O`, or click the title in the bar). Float, pin, fullscreen, move
 to workspace, hide. Hidden windows don't get lost: `Super + Shift + H` brings them back.
 
-**System monitor.** Its own window, not a terminal app: CPU per core, memory, GPU, disks,
-network, and the processes that are busiest right now.
+**System monitor.** Its own window, not a terminal app: CPU, memory, graphics, network and
+disks on one screen. The chart is coloured by the app that used it, and moving over it shows what
+ran at that moment. Processes are gathered by app, and an app can be paused or ended from its row.
 
 **Settings** (`Super + I`). Sectioned pages: appearance (frame, bar, windows & glass, motion),
 wallpaper & colours, launcher & player, notifications, connections (Wi-Fi, Bluetooth with a

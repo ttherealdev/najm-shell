@@ -3,7 +3,7 @@ use crate::services::audio::{Audio, Target};
 use crate::services::emoji::Emojis;
 use crate::services::media::{self, Player};
 use crate::services::stored::{LayoutNames, Notes};
-use crate::services::{hypr::Desk, links, tray, screen::Lamps, weather::Weather};
+use crate::services::{hypr::Desk, links, screen::Lamps, tray, weather::Weather};
 use crate::theme::Palette;
 use najm_core::config::Config;
 use std::path::PathBuf;
@@ -72,7 +72,10 @@ pub enum Act {
     Open(&'static str),
     OpenPage(&'static str),
 
-    Set(&'static str, Arc<serde_json::Map<String, serde_json::Value>>),
+    Set(
+        &'static str,
+        Arc<serde_json::Map<String, serde_json::Value>>,
+    ),
 
     OsdWake,
     OsdHide(u32),

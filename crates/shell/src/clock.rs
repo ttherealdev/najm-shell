@@ -36,7 +36,11 @@ pub fn format(t: &Zoned, pattern: &str) -> String {
         };
         if let Some(ap) = rest.get(..2).filter(|s| s.eq_ignore_ascii_case("ap")) {
             let half = if t.hour() < 12 { "am" } else { "pm" };
-            out.push_str(&if ap == "AP" { half.to_uppercase() } else { half.to_string() });
+            out.push_str(&if ap == "AP" {
+                half.to_uppercase()
+            } else {
+                half.to_string()
+            });
             rest = &rest[2..];
             continue;
         }

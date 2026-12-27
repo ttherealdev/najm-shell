@@ -76,7 +76,9 @@ pub struct Sheet {
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Piece {
-    Head { text: String },
+    Head {
+        text: String,
+    },
     Text {
         text: String,
         #[serde(default)]
@@ -97,7 +99,9 @@ pub enum Piece {
         #[serde(default, rename = "do")]
         what: String,
     },
-    Buttons { buttons: Vec<Small> },
+    Buttons {
+        buttons: Vec<Small>,
+    },
     Toggle {
         title: String,
         #[serde(default)]
@@ -153,11 +157,17 @@ pub struct Shown {
 }
 impl Shown {
     fn take(&mut self, v: &Value) -> Result<(), String> {
-        fn part<T: for<'a> Deserialize<'a> + Default>(v: &Value, name: &str, to: &mut T) -> Result<(), String> {
+        fn part<T: for<'a> Deserialize<'a> + Default>(
+            v: &Value,
+            name: &str,
+            to: &mut T,
+        ) -> Result<(), String> {
             match v.get(name) {
                 None => {}
                 Some(Value::Null) => *to = T::default(),
-                Some(v) => *to = T::deserialize(v).map_err(|e| format!("its {name} can't be read: {e}"))?,
+                Some(v) => {
+                    *to = T::deserialize(v).map_err(|e| format!("its {name} can't be read: {e}"))?
+                }
             }
             Ok(())
         }
@@ -177,8 +187,14 @@ impl Shown {
 
 pub fn sign(name: &str, or: &'static str) -> &'static str {
     static KNOWN: LazyLock<Mutex<HashSet<&'static str>>> = LazyLock::new(Default::default);
-    let fine = !name.is_empty() && name.len() <= 40 && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-    let Ok(mut known) = KNOWN.lock() else { return or };
+    let fine = !name.is_empty()
+        && name.len() <= 40
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    let Ok(mut known) = KNOWN.lock() else {
+        return or;
+    };
     match known.get(name) {
         Some(k) => k,
         None if fine && known.len() < 400 => {
@@ -201,7 +217,15 @@ struct Plugin {
 }
 impl Plugin {
     fn new(program: Program) -> Self {
-        let mut p = Self { program, shown: Shown::default(), line: None, run: 0, starting: false, waiting: vec![], falls: vec![] };
+        let mut p = Self {
+            program,
+            shown: Shown::default(),
+            line: None,
+            run: 0,
+            starting: false,
+            waiting: vec![],
+            falls: vec![],
+        };
         p.rest();
         p
     }
@@ -241,7 +265,9 @@ impl Plugins {
     }
     pub fn started(&mut self, id: &str, line: Result<Line, String>, colours: Value) -> Vec<Effect> {
         let looked = self.looked && self.page == id;
-        let Some(p) = self.find(id) else { return vec![] };
+        let Some(p) = self.find(id) else {
+            return vec![];
+        };
         p.starting = false;
         match line {
             Ok(mut l) => {
@@ -255,7 +281,11 @@ impl Plugins {
             }
             Err(why) => {
                 p.waiting.clear();
-                vec![Effect::Notify(p.program.name.clone(), "It can't start".into(), why)]
+                vec![Effect::Notify(
+                    p.program.name.clone(),
+                    "It can't start".into(),
+                    why,
+                )]
             }
         }
     }
@@ -269,9 +299,14 @@ impl Plugins {
                 for program in new.iter() {
                     let at = old.iter().position(|o| {
                         let o = &o.program;
-                        *program == Program { settings: program.settings.clone(), ..o.clone() }
+                        *program
+                            == Program {
+                                settings: program.settings.clone(),
+                                ..o.clone()
+                            }
                     });
-                    let mut p = at.map_or_else(|| Plugin::new(program.clone()), |at| old.swap_remove(at));
+                    let mut p =
+                        at.map_or_else(|| Plugin::new(program.clone()), |at| old.swap_remove(at));
                     if p.program.settings != program.settings {
                         p.program.settings = program.settings.clone();
                         if p.line.is_some() {
@@ -285,22 +320,36 @@ impl Plugins {
                 }
             }
             Do::Said(id, run, v) => {
-                let Some(p) = self.find(&id).filter(|p| p.run == run) else { return out };
-                let text = |k: &str| v[k].as_str().unwrap_or_default().chars().take(400).collect::<String>();
+                let Some(p) = self.find(&id).filter(|p| p.run == run) else {
+                    return out;
+                };
+                let text = |k: &str| {
+                    v[k].as_str()
+                        .unwrap_or_default()
+                        .chars()
+                        .take(400)
+                        .collect::<String>()
+                };
                 match v["type"].as_str() {
                     Some("show") => {
                         if let Err(e) = p.shown.take(&v) {
                             eprintln!("najm: {id}: {e}");
                         }
                     }
-                    Some("notify") => out.push(Effect::Notify(p.program.name.clone(), text("title"), text("body"))),
+                    Some("notify") => out.push(Effect::Notify(
+                        p.program.name.clone(),
+                        text("title"),
+                        text("body"),
+                    )),
                     Some("set") => out.push(Effect::Set(id, text("key"), v["value"].clone())),
                     Some("open") => out.extend(self.act(Do::Page(id))),
                     other => eprintln!("najm: {id} said {other:?}, which means nothing here"),
                 }
             }
             Do::Gone(id, run) => {
-                let Some(p) = self.find(&id).filter(|p| p.run == run) else { return out };
+                let Some(p) = self.find(&id).filter(|p| p.run == run) else {
+                    return out;
+                };
                 let well = p.line.take().is_none_or(Line::ended_well);
                 p.rest();
                 if !well {
@@ -311,7 +360,11 @@ impl Plugins {
                         out.push(Effect::In(1000 << n, Do::Again(id, run)));
                     } else {
                         let why = crate::services::plugins::last_words(&id);
-                        out.push(Effect::Notify(p.program.name.clone(), "It stopped working".into(), why));
+                        out.push(Effect::Notify(
+                            p.program.name.clone(),
+                            "It stopped working".into(),
+                            why,
+                        ));
                     }
                 }
             }
@@ -330,7 +383,11 @@ impl Plugins {
                 p.say(v);
             }
             Do::Page(id) => {
-                if self.all.iter().any(|p| p.program.id == id && p.shown.page.is_some()) {
+                if self
+                    .all
+                    .iter()
+                    .any(|p| p.program.id == id && p.shown.page.is_some())
+                {
                     if self.looked && self.page != id {
                         out.extend(self.act(Do::Looked(false)));
                     } else {
@@ -367,26 +424,53 @@ impl Plugins {
     }
 
     fn orders(&self) -> Vec<(String, Order)> {
-        self.all.iter().flat_map(|p| p.shown.commands.iter().map(|o| (p.program.id.clone(), o.clone()))).collect()
+        self.all
+            .iter()
+            .flat_map(|p| {
+                p.shown
+                    .commands
+                    .iter()
+                    .map(|o| (p.program.id.clone(), o.clone()))
+            })
+            .collect()
     }
     pub fn commands(&self) -> Vec<Item> {
         let one = |p: &Plugin, o: &Order| Item {
             id: format!("plugin-{}-{}", p.program.id, o.what),
             name: o.name.clone(),
-            subtitle: if o.subtitle.is_empty() { p.program.name.clone() } else { format!("{}  ·  {}", o.subtitle, p.program.name) },
+            subtitle: if o.subtitle.is_empty() {
+                p.program.name.clone()
+            } else {
+                format!("{}  ·  {}", o.subtitle, p.program.name)
+            },
             face: Face::Icon(sign(&o.icon, sign(&p.program.icon, "extension"))),
             confirm: false,
             keep: o.keep,
-            run: Run::Act(act(Do::Press(p.program.id.clone(), o.what.clone(), Value::Null))),
+            run: Run::Act(act(Do::Press(
+                p.program.id.clone(),
+                o.what.clone(),
+                Value::Null,
+            ))),
         };
-        self.all.iter().flat_map(|p| p.shown.commands.iter().map(|o| one(p, o))).collect()
+        self.all
+            .iter()
+            .flat_map(|p| p.shown.commands.iter().map(|o| one(p, o)))
+            .collect()
     }
     pub fn tiles(&self, id: Id) -> Vec<Tile> {
         let one = |p: &Plugin| {
             let (t, me) = (p.shown.tile.as_ref()?, &p.program.id);
             let open = p.shown.page.is_some().then(|| act(Do::Page(me.clone())));
-            let toggle = if t.what.is_empty() { open.clone()? } else { act(Do::Press(me.clone(), t.what.clone(), Value::Null)) };
-            let title = if t.title.is_empty() { &p.program.name } else { &t.title };
+            let toggle = if t.what.is_empty() {
+                open.clone()?
+            } else {
+                act(Do::Press(me.clone(), t.what.clone(), Value::Null))
+            };
+            let title = if t.title.is_empty() {
+                &p.program.name
+            } else {
+                &t.title
+            };
             Some(Tile {
                 id: id.with(("plugin", me)),
                 icon: sign(&t.icon, sign(&p.program.icon, "extension")),
@@ -416,7 +500,18 @@ mod tests {
     fn program(background: bool) -> Program {
         let shown = json!({ "commands": [{ "name": "Focus", "icon": "timer", "do": "focus" }], "tile": { "title": "Timer", "do": "focus" }, "bar": null, "page": null });
         let settings = json!({ "focus": 25 }).as_object().unwrap().clone();
-        Program { id: "timer".into(), name: "Timer".into(), icon: "timer".into(), dir: "/x".into(), data: "/y".into(), command: vec!["x".into()], background, settings, shown, stamp: Value::Null }
+        Program {
+            id: "timer".into(),
+            name: "Timer".into(),
+            icon: "timer".into(),
+            dir: "/x".into(),
+            data: "/y".into(),
+            command: vec!["x".into()],
+            background,
+            settings,
+            shown,
+            stamp: Value::Null,
+        }
     }
     fn say(p: &mut Plugins, run: u32, v: Value) -> Vec<Effect> {
         p.act(Do::Said("timer".into(), run, v.into()))
@@ -429,10 +524,17 @@ mod tests {
         assert!(matches!(out[..], [Effect::Commands]) && p.commands()[0].name == "Focus");
         let out = p.act(Do::Press("timer".into(), "focus".into(), Value::Null));
         assert!(matches!(&out[..], [Effect::Start(_, 1)]));
-        assert!(p.act(Do::Press("timer".into(), "focus".into(), Value::Null)).is_empty(), "it is on its way");
+        assert!(
+            p.act(Do::Press("timer".into(), "focus".into(), Value::Null))
+                .is_empty(),
+            "it is on its way"
+        );
         assert_eq!(p.all[0].waiting.len(), 2);
         let mut p = Plugins::default();
-        assert!(matches!(p.act(Do::List([program(true)].into()))[0], Effect::Start(_, 1)));
+        assert!(matches!(
+            p.act(Do::List([program(true)].into()))[0],
+            Effect::Start(_, 1)
+        ));
     }
 
     #[test]
@@ -440,10 +542,23 @@ mod tests {
         let mut p = Plugins::default();
         p.act(Do::List([program(false)].into()));
         p.act(Do::Press("timer".into(), "focus".into(), Value::Null));
-        say(&mut p, 1, json!({ "type": "show", "tile": { "title": "Timer", "subtitle": "24:59", "active": true, "do": "stop" }, "page": { "rows": [{ "kind": "progress", "value": 0.5 }] } }));
+        say(
+            &mut p,
+            1,
+            json!({ "type": "show", "tile": { "title": "Timer", "subtitle": "24:59", "active": true, "do": "stop" }, "page": { "rows": [{ "kind": "progress", "value": 0.5 }] } }),
+        );
         let t = p.tiles(Id::new(0));
-        assert!(t[0].active && t[0].subtitle == "24:59" && t[0].more.is_some() && p.commands().len() == 1);
-        say(&mut p, 1, json!({ "type": "show", "tile": 5, "commands": [] }));
+        assert!(
+            t[0].active
+                && t[0].subtitle == "24:59"
+                && t[0].more.is_some()
+                && p.commands().len() == 1
+        );
+        say(
+            &mut p,
+            1,
+            json!({ "type": "show", "tile": 5, "commands": [] }),
+        );
         assert!(p.all[0].shown.tile.is_some() && p.commands().len() == 1);
         say(&mut p, 0, json!({ "type": "show", "tile": null }));
         assert!(p.all[0].shown.tile.is_some());
@@ -459,7 +574,10 @@ mod tests {
         let mut other = program(false);
         other.settings["focus"] = json!(50);
         p.act(Do::List([other].into()));
-        assert_eq!((p.all[0].run, &p.all[0].program.settings["focus"]), (1, &json!(50)));
+        assert_eq!(
+            (p.all[0].run, &p.all[0].program.settings["focus"]),
+            (1, &json!(50))
+        );
         p.act(Do::List([].into()));
         assert!(p.all.is_empty());
     }

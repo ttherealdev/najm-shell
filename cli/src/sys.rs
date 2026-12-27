@@ -169,8 +169,21 @@ fn users() -> HashMap<u32, String> {
         .collect()
 }
 
+#[derive(Clone, Copy, Default)]
 struct ProcSnap {
     ticks: u64,
+    read: u64,
+    write: u64,
+}
+fn proc_io(pid: u32) -> (u64, u64) {
+    let all = read(format!("/proc/{pid}/io"));
+    let of = |k: &str| all.lines().find_map(|l| l.strip_prefix(k)?.trim().parse().ok()).unwrap_or(0);
+    (of("read_bytes:"), of("write_bytes:"))
+}
+fn is_service(pid: u32) -> bool {
+    let group = read(format!("/proc/{pid}/cgroup"));
+    let last = group.trim().rsplit('/').next().unwrap_or("");
+    last.ends_with(".service") && !last.starts_with("app-") || last == "init.scope"
 }
 
 fn clk_tck() -> f64 {
@@ -180,7 +193,7 @@ fn page() -> u64 {
     4096
 }
 
-fn procs(users: &HashMap<u32, String>, boot: f64) -> Vec<(u32, u64, Value)> {
+fn procs(users: &HashMap<u32, String>, boot: f64) -> Vec<(u32, ProcSnap, Value)> {
     let Ok(dir) = std::fs::read_dir("/proc") else { return vec![] };
     let mut out = vec![];
     for e in dir.flatten() {
@@ -211,13 +224,16 @@ fn procs(users: &HashMap<u32, String>, boot: f64) -> Vec<(u32, u64, Value)> {
         } else {
             comm.to_string()
         };
+        // NOTE: Memory of its own: what is shared would be counted once for every process that shares it.
+        let shared: u64 = read(format!("/proc/{pid}/statm")).split_whitespace().nth(2).and_then(|v| v.parse().ok()).unwrap_or(0);
+        let (read, write) = proc_io(pid);
         out.push((
             pid,
-            ticks,
+            ProcSnap { ticks, read, write },
             json!({
                 "pid": pid, "ppid": f[1].parse::<u32>().unwrap_or(0), "name": name, "cmd": cmd.chars().take(300).collect::<String>(),
                 "user": users.get(&uid).cloned().unwrap_or_else(|| uid.to_string()), "state": f[0],
-                "mem": rss_pages * page(), "threads": f[17].parse::<u32>().unwrap_or(1), "start": boot + start,
+                "mem": rss_pages * page(), "own": rss_pages.saturating_sub(shared) * page(), "service": is_service(pid), "threads": f[17].parse::<u32>().unwrap_or(1), "start": boot + start,
             }),
         ));
     }
@@ -295,16 +311,17 @@ pub fn stream(interval: u64, limit: usize) -> Result<()> {
         let threads: u64 = ps.iter().map(|(_, _, v)| v["threads"].as_u64().unwrap_or(1)).sum();
         let mut list: Vec<Value> = ps
             .iter()
-            .map(|(pid, ticks, v)| {
-                let prev = last_procs.get(pid).map(|s| s.ticks).unwrap_or(*ticks);
-                let cpu = (ticks.saturating_sub(prev) as f64 / clk_tck() / dt * 100.0 * 10.0).round() / 10.0;
+            .map(|(pid, now, v)| {
+                let prev = last_procs.get(pid).unwrap_or(now);
+                let cpu = (now.ticks.saturating_sub(prev.ticks) as f64 / clk_tck() / dt * 100.0 * 10.0).round() / 10.0;
                 let mut v = v.clone();
                 v["cpu"] = json!(cpu);
+                v["io"] = json!(((now.read.saturating_sub(prev.read) + now.write.saturating_sub(prev.write)) as f64 / dt).round());
                 v["memPct"] = json!(((v["mem"].as_u64().unwrap_or(0) as f64 / mem_total.max(1) as f64) * 1000.0).round() / 10.0);
                 v
             })
             .collect();
-        last_procs = ps.iter().map(|(pid, ticks, _)| (*pid, ProcSnap { ticks: *ticks })).collect();
+        last_procs = ps.iter().map(|(pid, now, _)| (*pid, *now)).collect();
         list.sort_by(|a, b| {
             b["cpu"].as_f64().unwrap_or(0.0).total_cmp(&a["cpu"].as_f64().unwrap_or(0.0)).then(b["mem"].as_u64().cmp(&a["mem"].as_u64()))
         });
@@ -334,7 +351,7 @@ pub fn stream(interval: u64, limit: usize) -> Result<()> {
     }
 }
 
-pub fn kill(pid: u32, force: bool, signal: Option<String>) -> Result<()> {
+pub fn kill(pids: &[u32], force: bool, signal: Option<String>) -> Result<()> {
     let sig = match signal.as_deref() {
         Some("stop") => "-STOP",
         Some("cont") => "-CONT",
@@ -342,9 +359,9 @@ pub fn kill(pid: u32, force: bool, signal: Option<String>) -> Result<()> {
         _ if force => "-KILL",
         _ => "-TERM",
     };
-    let st = Command::new("kill").arg(sig).arg(pid.to_string()).status()?;
+    let st = Command::new("kill").arg(sig).args(pids.iter().map(u32::to_string)).status()?;
     if !st.success() {
-        bail!("couldn't stop {pid}");
+        bail!("couldn't stop {pids:?}");
     }
     Ok(())
 }

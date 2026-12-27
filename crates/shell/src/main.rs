@@ -26,8 +26,8 @@ mod quick;
 mod services;
 mod theme;
 mod wallpaper;
-mod winmenu;
 mod widgets;
+mod winmenu;
 
 const INNER: &str = "NAJM_SHELL_INNER";
 

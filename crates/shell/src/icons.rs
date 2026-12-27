@@ -10,20 +10,52 @@ pub struct Icons {
     found: RefCell<HashMap<String, Option<PathBuf>>>,
 }
 
-const SIZES: [&str; 9] = ["scalable", "512x512", "256x256", "192x192", "128x128", "96x96", "64x64", "48x48", "32x32"];
-const KINDS: [&str; 6] = ["apps", "devices", "status", "mimetypes", "places", "categories"];
+const SIZES: [&str; 9] = [
+    "scalable", "512x512", "256x256", "192x192", "128x128", "96x96", "64x64", "48x48", "32x32",
+];
+const KINDS: [&str; 6] = [
+    "apps",
+    "devices",
+    "status",
+    "mimetypes",
+    "places",
+    "categories",
+];
 
 impl Icons {
     pub fn new() -> Self {
         let own = najm_core::paths::home().join(".local/share");
-        let dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
-        let dirs: Vec<PathBuf> = std::iter::once(own).chain(dirs.split(':').map(PathBuf::from)).collect();
-        let picked = std::process::Command::new("dconf").args(["read", "/org/gnome/desktop/interface/icon-theme"]).output().ok();
-        let picked = picked.map(|o| String::from_utf8_lossy(&o.stdout).trim().trim_matches('\'').to_string()).filter(|t| !t.is_empty());
-        let themes = picked.iter().map(String::as_str).chain(["hicolor", "Adwaita"]);
+        let dirs =
+            std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+        let dirs: Vec<PathBuf> = std::iter::once(own)
+            .chain(dirs.split(':').map(PathBuf::from))
+            .collect();
+        let picked = std::process::Command::new("dconf")
+            .args(["read", "/org/gnome/desktop/interface/icon-theme"])
+            .output()
+            .ok();
+        let picked = picked
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .trim_matches('\'')
+                    .to_string()
+            })
+            .filter(|t| !t.is_empty());
+        let themes = picked
+            .iter()
+            .map(String::as_str)
+            .chain(["hicolor", "Adwaita"]);
         Self {
-            themes: themes.flat_map(|t| dirs.iter().map(move |d| d.join("icons").join(t))).filter(|d| d.is_dir()).collect(),
-            loose: dirs.iter().map(|d| d.join("pixmaps")).filter(|d| d.is_dir()).collect(),
+            themes: themes
+                .flat_map(|t| dirs.iter().map(move |d| d.join("icons").join(t)))
+                .filter(|d| d.is_dir())
+                .collect(),
+            loose: dirs
+                .iter()
+                .map(|d| d.join("pixmaps"))
+                .filter(|d| d.is_dir())
+                .collect(),
             found: RefCell::default(),
         }
     }
@@ -39,7 +71,9 @@ impl Icons {
         if let Some(p) = self.found.borrow().get(name) {
             return p.clone().map(Source::File);
         }
-        let p = self.search(name).or_else(|| self.search(&name.to_lowercase()));
+        let p = self
+            .search(name)
+            .or_else(|| self.search(&name.to_lowercase()));
         self.found.borrow_mut().insert(name.into(), p.clone());
         p.map(Source::File)
     }
@@ -58,6 +92,9 @@ impl Icons {
                 }
             }
         }
-        self.loose.iter().flat_map(|d| files.iter().map(move |f| d.join(f))).find(|f| f.is_file())
+        self.loose
+            .iter()
+            .flat_map(|d| files.iter().map(move |f| d.join(f)))
+            .find(|f| f.is_file())
     }
 }

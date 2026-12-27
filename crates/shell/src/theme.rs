@@ -87,7 +87,11 @@ impl Metrics {
             height: c.bar.height as f32,
             radius: c.bar.radius as f32,
             flare: c.bar.flare as f32,
-            lift: if style == Style::Pills { c.bar.gap.max(0) as f32 } else { 0.0 },
+            lift: if style == Style::Pills {
+                c.bar.gap.max(0) as f32
+            } else {
+                0.0
+            },
             pace: c.motion.speed.max(0.3),
         }
     }

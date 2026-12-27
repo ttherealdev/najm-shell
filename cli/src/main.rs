@@ -45,7 +45,7 @@ fn main() -> Result<()> {
         },
         Cmd::Sys { cmd } => match cmd {
             SysCmd::Stream { interval, procs } => sys::stream(interval, procs),
-            SysCmd::Kill { pid, force, signal } => sys::kill(pid, force, signal),
+            SysCmd::Kill { pids, force, signal } => sys::kill(&pids, force, signal),
         },
         Cmd::Rgb { cmd } => match cmd {
             RgbCmd::Devices => rgb::devices(),

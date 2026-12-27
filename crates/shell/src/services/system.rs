@@ -46,6 +46,7 @@ pub struct Mem {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Gpu {
+    pub name: String,
     pub busy: f32,
     pub temp: Option<f32>,
     pub vram_total: Option<f64>,
@@ -84,16 +85,15 @@ pub struct Proc {
     pub user: String,
     pub state: String,
     pub cpu: f32,
-    pub mem: f64,
-    pub mem_pct: f32,
-    pub threads: u32,
+    pub own: f64,
+    pub io: f64,
+    pub service: bool,
     pub start: f64,
-    #[serde(skip)]
-    pub count: u32,
+    pub threads: u32,
 }
 
-pub fn watch(every: u32, news: News) -> Option<Helper> {
-    let args = ["sys", "stream", "--interval", &every.to_string(), "--procs", "400"];
+pub fn watch(news: News) -> Option<Helper> {
+    let args = ["sys", "stream", "--interval", "1000", "--procs", "600"];
     let mut h = Helper::start(Command::new(cli::program()).args(args).stdout(Stdio::piped()))?;
     h.lines(move |line| match serde_json::from_str::<Stats>(&line) {
         Ok(s) => news.send(Act::Monitor(Do::Now(Arc::new(s)))),
@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn reads_what_the_cli_says() {
-        let s: Stats = serde_json::from_str(r#"{"cpu":{"cores":[0.0,2.0],"count":2.0,"freq":3297.0,"temp":36.5,"total":1.1},"gpu":null,"mem":{"swapTotal":8,"used":5},"procs":[{"memPct":1.9,"pid":7,"state":"S"}],"new":1}"#).unwrap();
-        assert_eq!((s.cpu.cores.len(), s.mem.swap_total, s.procs[0].mem_pct, s.gpu.is_none()), (2, 8.0, 1.9, true));
+        let s: Stats = serde_json::from_str(r#"{"cpu":{"cores":[0.0,2.0],"count":2.0,"freq":3297.0,"temp":36.5,"total":1.1},"gpu":null,"mem":{"swapTotal":8,"used":5},"procs":[{"own":19,"pid":7,"state":"S"}],"new":1}"#).unwrap();
+        assert_eq!((s.cpu.cores.len(), s.mem.swap_total, s.procs[0].own, s.gpu.is_none()), (2, 8.0, 19.0, true));
     }
 }

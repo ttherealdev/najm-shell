@@ -12,8 +12,15 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let path = &fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let dir = path.parent().context("a file needs a folder")?;
     fs::create_dir_all(dir)?;
-    let name = path.file_name().context("a file needs a name")?.to_string_lossy();
-    let tmp = dir.join(format!(".{name}.{}-{}.tmp", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
+    let name = path
+        .file_name()
+        .context("a file needs a name")?
+        .to_string_lossy();
+    let tmp = dir.join(format!(
+        ".{name}.{}-{}.tmp",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
     let written = (|| {
         let mut f = File::create(&tmp)?;
         if let Ok(meta) = fs::metadata(path) {
@@ -41,7 +48,10 @@ pub fn read_json(path: &Path) -> Option<Value> {
 }
 
 pub fn write_json(path: &Path, value: &Value) -> Result<()> {
-    write_atomic(path, (serde_json::to_string_pretty(value)? + "\n").as_bytes())
+    write_atomic(
+        path,
+        (serde_json::to_string_pretty(value)? + "\n").as_bytes(),
+    )
 }
 
 // NOTE: Held while a file is read, changed and written back, so two najm processes can't lose each other's
@@ -52,12 +62,18 @@ impl Lock {
     pub fn take(name: &str) -> Result<Self> {
         let dir = crate::paths::state();
         fs::create_dir_all(&dir)?;
-        let f = OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(format!("{name}.lock")))?;
+        let f = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(dir.join(format!("{name}.lock")))?;
         f.lock()?;
         Ok(Self(f))
     }
 }
 
 pub fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }

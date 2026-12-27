@@ -309,9 +309,10 @@ pub enum SysCmd {
         #[arg(long, default_value_t = 400)]
         procs: usize,
     },
-    #[command(about = "Stop a process (SIGTERM, or SIGKILL with --force)")]
+    #[command(about = "Stop processes (SIGTERM, or SIGKILL with --force)")]
     Kill {
-        pid: u32,
+        #[arg(required = true)]
+        pids: Vec<u32>,
         #[arg(long)]
         force: bool,
         #[arg(long, help = "stop (pause), cont (resume) or hup (reload) instead of ending it")]

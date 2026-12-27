@@ -1,6 +1,8 @@
 use anyhow::Result;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::net::{AddressFamily, RecvFlags, SocketFlags, SocketType, bind, netlink, recv, socket_with};
+use rustix::net::{
+    AddressFamily, RecvFlags, SocketFlags, SocketType, bind, netlink, recv, socket_with,
+};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -108,7 +110,12 @@ fn read(dir: &Path, port: String) -> Option<Device> {
         (Some(m), None) => format!("{m} device"),
         (None, None) => kind.label().to_string(),
     };
-    Some(Device { port, name, kind, id })
+    Some(Device {
+        port,
+        name,
+        kind,
+        id,
+    })
 }
 
 fn kind(dir: &Path, port: &str, product: &str) -> Kind {
@@ -125,16 +132,28 @@ fn kind(dir: &Path, port: &str, product: &str) -> Kind {
     let has = |c: &str| interfaces.iter().any(|i| class(i) == c);
     let says = |words: &[&str]| words.iter().any(|w| product.to_lowercase().contains(w));
 
-    if has("06") || interfaces.iter().any(|i| attr(i, "interface").is_some_and(|n| n == "MTP")) {
+    if has("06")
+        || interfaces
+            .iter()
+            .any(|i| attr(i, "interface").is_some_and(|n| n == "MTP"))
+    {
         return Kind::Phone;
     }
     if has("08") {
         return Kind::Drive;
     }
-    if says(&["gamepad", "dualshock", "dualsense", "joystick"]) || interfaces.iter().any(|i| has_joystick(i, 4)) {
+    if says(&["gamepad", "dualshock", "dualsense", "joystick"])
+        || interfaces.iter().any(|i| has_joystick(i, 4))
+    {
         return Kind::Gamepad;
     }
-    for (code, kind) in [("0e", Kind::Camera), ("07", Kind::Printer), ("e0", Kind::Bluetooth), ("01", Kind::Audio), ("02", Kind::Network)] {
+    for (code, kind) in [
+        ("0e", Kind::Camera),
+        ("07", Kind::Printer),
+        ("e0", Kind::Bluetooth),
+        ("01", Kind::Audio),
+        ("02", Kind::Network),
+    ] {
         if has(code) {
             return kind;
         }
@@ -149,28 +168,40 @@ fn kind(dir: &Path, port: &str, product: &str) -> Kind {
         if says(&["mouse"]) {
             return Kind::Mouse;
         }
-        let first = interfaces.iter().filter(|i| class(i) == "03").find_map(|i| match attr(i, "bInterfaceProtocol")?.as_str() {
-            "01" => Some(Kind::Keyboard),
-            "02" => Some(Kind::Mouse),
-            _ => None,
-        });
+        let first = interfaces
+            .iter()
+            .filter(|i| class(i) == "03")
+            .find_map(|i| match attr(i, "bInterfaceProtocol")?.as_str() {
+                "01" => Some(Kind::Keyboard),
+                "02" => Some(Kind::Mouse),
+                _ => None,
+            });
         return first.unwrap_or(Kind::Other);
     }
     Kind::Other
 }
 
 fn has_joystick(dir: &Path, depth: u8) -> bool {
-    fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).any(|e| {
-        let name = e.file_name();
-        name.to_string_lossy().strip_prefix("js").is_some_and(|n| n.parse::<u8>().is_ok()) || depth > 0 && has_joystick(&e.path(), depth - 1)
-    })
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .any(|e| {
+            let name = e.file_name();
+            name.to_string_lossy()
+                .strip_prefix("js")
+                .is_some_and(|n| n.parse::<u8>().is_ok())
+                || depth > 0 && has_joystick(&e.path(), depth - 1)
+        })
 }
 
 pub fn disk_of(port: &str) -> Option<String> {
     let device = fs::canonicalize(Path::new(SYSFS).join(port)).ok()?;
     fs::read_dir("/sys/block").ok()?.flatten().find_map(|b| {
         let at = fs::canonicalize(b.path()).ok()?;
-        at.starts_with(&device).then(|| b.file_name().into_string().ok())?
+        at.starts_with(&device)
+            .then(|| b.file_name().into_string().ok())?
     })
 }
 
@@ -181,14 +212,22 @@ pub enum Change {
 }
 
 pub fn watch(mut on: impl FnMut(Change)) -> Result<()> {
-    let sock = socket_with(AddressFamily::NETLINK, SocketType::DGRAM, SocketFlags::CLOEXEC, Some(netlink::KOBJECT_UEVENT))?;
+    let sock = socket_with(
+        AddressFamily::NETLINK,
+        SocketType::DGRAM,
+        SocketFlags::CLOEXEC,
+        Some(netlink::KOBJECT_UEVENT),
+    )?;
     bind(&sock, &netlink::SocketAddrNetlink::new(0, 1))?;
     let mut known = usb();
     let mut buf = vec![0u8; 16 * 1024];
     let mut pending = false;
     let settle = Timespec::try_from(SETTLED)?;
     loop {
-        let ready = poll(&mut [PollFd::new(&sock, PollFlags::IN)], pending.then_some(&settle));
+        let ready = poll(
+            &mut [PollFd::new(&sock, PollFlags::IN)],
+            pending.then_some(&settle),
+        );
         match ready {
             Ok(0) => {
                 pending = false;
@@ -212,7 +251,9 @@ pub fn watch(mut on: impl FnMut(Change)) -> Result<()> {
 }
 
 fn is_usb(message: &[u8]) -> bool {
-    message.split(|b| *b == 0).any(|field| field == b"SUBSYSTEM=usb")
+    message
+        .split(|b| *b == 0)
+        .any(|field| field == b"SUBSYSTEM=usb")
 }
 
 fn changes(before: &[Device], after: &[Device]) -> Vec<Change> {
@@ -220,12 +261,18 @@ fn changes(before: &[Device], after: &[Device]) -> Vec<Change> {
     let mut gone = before.to_vec();
     let mut new = vec![];
     for d in after {
-        match gone.iter().position(|g| (&g.id, &g.name) == (&d.id, &d.name)) {
+        match gone
+            .iter()
+            .position(|g| (&g.id, &g.name) == (&d.id, &d.name))
+        {
             Some(i) => drop(gone.remove(i)),
             None => new.push(d.clone()),
         }
     }
-    gone.into_iter().map(Change::Removed).chain(new.into_iter().map(Change::Added)).collect()
+    gone.into_iter()
+        .map(Change::Removed)
+        .chain(new.into_iter().map(Change::Added))
+        .collect()
 }
 
 #[cfg(test)]
@@ -235,8 +282,16 @@ mod tests {
 
     fn plug(root: &Path, port: &str, maker: &str, product: &str, interfaces: &[(&str, &str)]) {
         let dir = root.join(port);
-        let mut files = vec![("idVendor", "0951"), ("idProduct", "1666"), ("bDeviceClass", "00")];
-        files.extend([("manufacturer", maker), ("product", product)].into_iter().filter(|(_, v)| !v.is_empty()));
+        let mut files = vec![
+            ("idVendor", "0951"),
+            ("idProduct", "1666"),
+            ("bDeviceClass", "00"),
+        ];
+        files.extend(
+            [("manufacturer", maker), ("product", product)]
+                .into_iter()
+                .filter(|(_, v)| !v.is_empty()),
+        );
         fs::create_dir_all(&dir).unwrap();
         for (k, v) in files {
             fs::write(dir.join(k), format!("{v}\n")).unwrap();
@@ -252,16 +307,53 @@ mod tests {
     #[test]
     fn knows_what_things_are() {
         let h = home();
-        plug(&h.path, "1-1", "Kingston", "DataTraveler 3.0", &[("08", "50")]);
-        plug(&h.path, "1-2", "Logitech", "Logitech G502 Mouse", &[("03", "02"), ("03", "01")]);
-        plug(&h.path, "1-3", "Samsung", "Galaxy", &[("06", "01"), ("08", "50")]);
-        plug(&h.path, "1-4", "Sony", "DualSense Wireless Controller", &[("01", "00"), ("03", "00")]);
+        plug(
+            &h.path,
+            "1-1",
+            "Kingston",
+            "DataTraveler 3.0",
+            &[("08", "50")],
+        );
+        plug(
+            &h.path,
+            "1-2",
+            "Logitech",
+            "Logitech G502 Mouse",
+            &[("03", "02"), ("03", "01")],
+        );
+        plug(
+            &h.path,
+            "1-3",
+            "Samsung",
+            "Galaxy",
+            &[("06", "01"), ("08", "50")],
+        );
+        plug(
+            &h.path,
+            "1-4",
+            "Sony",
+            "DualSense Wireless Controller",
+            &[("01", "00"), ("03", "00")],
+        );
         plug(&h.path, "1-5", "", "", &[("03", "01")]);
-        plug(&h.path, "1-6", "AsusTek", "AURA LED Controller", &[("03", "00")]);
+        plug(
+            &h.path,
+            "1-6",
+            "AsusTek",
+            "AURA LED Controller",
+            &[("03", "00")],
+        );
         plug(&h.path, "1-7", "8BitDo", "Pro 2", &[("03", "00")]);
-        fs::create_dir_all(h.path.join("1-7/1-7:1.0/0003:2DC8:6006.0001/input/input9/js0")).unwrap();
+        fs::create_dir_all(
+            h.path
+                .join("1-7/1-7:1.0/0003:2DC8:6006.0001/input/input9/js0"),
+        )
+        .unwrap();
         plug(&h.path, "usb1", "Linux", "xHCI", &[]);
-        let seen: Vec<_> = scan(&h.path).into_iter().map(|d| (d.name, d.kind)).collect();
+        let seen: Vec<_> = scan(&h.path)
+            .into_iter()
+            .map(|d| (d.name, d.kind))
+            .collect();
         let want = [
             ("Kingston DataTraveler 3.0", Kind::Drive),
             ("Logitech G502 Mouse", Kind::Mouse),
@@ -276,17 +368,33 @@ mod tests {
 
     #[test]
     fn tells_only_what_is_new() {
-        let d = |port: &str, name: &str| Device { port: port.into(), name: name.into(), kind: Kind::Other, id: "1:2".into() };
+        let d = |port: &str, name: &str| Device {
+            port: port.into(),
+            name: name.into(),
+            kind: Kind::Other,
+            id: "1:2".into(),
+        };
         let (a, b) = (d("1-1", "a"), d("1-2", "b"));
-        assert_eq!(changes(std::slice::from_ref(&a), &[a.clone(), b.clone()]), [Change::Added(b.clone())]);
-        assert_eq!(changes(&[a.clone(), b.clone()], std::slice::from_ref(&b)), [Change::Removed(a.clone())]);
+        assert_eq!(
+            changes(std::slice::from_ref(&a), &[a.clone(), b.clone()]),
+            [Change::Added(b.clone())]
+        );
+        assert_eq!(
+            changes(&[a.clone(), b.clone()], std::slice::from_ref(&b)),
+            [Change::Removed(a.clone())]
+        );
         assert!(changes(std::slice::from_ref(&a), &[d("1-9", "a")]).is_empty());
-        assert_eq!(changes(std::slice::from_ref(&a), &[a.clone(), a.clone()]), [Change::Added(a)]);
+        assert_eq!(
+            changes(std::slice::from_ref(&a), &[a.clone(), a.clone()]),
+            [Change::Added(a)]
+        );
     }
 
     #[test]
     fn reads_the_kernels_messages() {
-        assert!(is_usb(b"add@/devices/x\0ACTION=add\0SUBSYSTEM=usb\0DEVTYPE=usb_device\0"));
+        assert!(is_usb(
+            b"add@/devices/x\0ACTION=add\0SUBSYSTEM=usb\0DEVTYPE=usb_device\0"
+        ));
         assert!(!is_usb(b"add@/devices/x\0ACTION=add\0SUBSYSTEM=usbmon\0"));
     }
 }

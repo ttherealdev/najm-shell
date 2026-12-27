@@ -6,8 +6,7 @@ use crate::theme::{BODY, SMALL};
 use crate::widgets::BarButton;
 use crate::winmenu;
 use najm_ui::anim::Id;
-use najm_ui::el::{El, Ui, icon, row, space, stack, text, vector};
-use najm_ui::paint::Color;
+use najm_ui::el::{El, Ui, icon, row, space, text, vector};
 use najm_ui::text::{BOLD, DEMI, Type};
 
 const LOGO: &str = "M30.51 51.09L54.88 93.29L43.68 93.40L37.18 82.06L30.63 93.34L25.06 93.34L22.21 88.41L31.55 72.37L24.92 60.84Z \
@@ -16,11 +15,6 @@ M58.80 32.58L10.07 32.58L15.57 22.83L28.65 22.86L22.15 11.55L24.94 6.73L30.63 6.
 M69.49 48.91L45.12 6.71L56.32 6.60L62.82 17.94L69.37 6.66L74.94 6.66L77.79 11.59L68.45 27.63L75.08 39.16Z \
 M60.69 66.33L85.06 24.13L90.74 33.77L84.18 45.08L97.22 45.11L100 49.93L97.16 54.86L78.60 54.80L71.92 66.30Z \
 M41.20 67.42L89.93 67.42L84.43 77.17L71.35 77.14L77.85 88.45L75.06 93.27L69.37 93.27L60.14 77.16L46.84 77.14Z";
-
-pub fn snowflake(size: f32) -> El<Act> {
-    const BLUES: [Color; 2] = [Color([0.494, 0.729, 0.894, 1.0]), Color([0.322, 0.467, 0.765, 1.0])];
-    stack().sized(size, size).kids(LOGO.split_inclusive('Z').zip(BLUES.into_iter().cycle()).map(|(arm, blue)| vector(arm.trim_start(), 100.0, size, blue)))
-}
 
 pub fn kids(look: &Look, ui: &mut Ui<Act>, output: Option<&hypr::Output>) -> Vec<El<Act>> {
     let (b, c) = (&look.s.settings.bar, &look.c);

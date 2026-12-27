@@ -1,6 +1,5 @@
 mod center;
 mod left;
-pub use left::snowflake;
 mod status;
 pub mod tray;
 pub mod workspaces;

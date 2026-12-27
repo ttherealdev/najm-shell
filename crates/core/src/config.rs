@@ -34,7 +34,9 @@ macro_rules! settings {
 fn field<T: DeserializeOwned>(section: &Value, rust_name: &str) -> Option<T> {
     let v = section.get(camel(rust_name))?;
     let whole = || v.as_f64().map(|f| Value::from(f.round() as i64));
-    T::deserialize(v).ok().or_else(|| T::deserialize(whole()?).ok())
+    T::deserialize(v)
+        .ok()
+        .or_else(|| T::deserialize(whole()?).ok())
 }
 
 fn camel(name: &str) -> String {
@@ -156,7 +158,12 @@ pub fn diff(a: &Value, b: &Value) -> Vec<String> {
     let (a, b) = (clean(a), clean(b));
     let sections = a.as_object().into_iter().flatten();
     sections
-        .flat_map(|(name, keys)| keys.as_object().into_iter().flatten().map(move |(key, v)| (name, key, v)))
+        .flat_map(|(name, keys)| {
+            keys.as_object()
+                .into_iter()
+                .flatten()
+                .map(move |(key, v)| (name, key, v))
+        })
         .filter(|(name, key, v)| b[name.as_str()][key.as_str()] != **v)
         .map(|(name, key, _)| format!("{name}.{key}"))
         .collect()
@@ -174,16 +181,28 @@ mod tests {
             "notifs": 7,
             "not-a-section": {},
         }));
-        assert_eq!((c.bar.height, c.bar.gap, c.bar.style.as_str()), (42, 5, "pills"));
+        assert_eq!(
+            (c.bar.height, c.bar.gap, c.bar.style.as_str()),
+            (42, 5, "pills")
+        );
         assert_eq!((c.look.single_gaps, c.look.rounding_power), (-1, 3.0));
         assert_eq!(c.notifs, Notifs::default());
     }
 
     #[test]
     fn json_names_match_what_serde_writes() {
-        let c = Config { sound: Sound { scroll_step: 9, ..Default::default() }, ..Default::default() };
+        let c = Config {
+            sound: Sound {
+                scroll_step: 9,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         assert_eq!(Config::from_value(&serde_json::to_value(&c).unwrap()), c);
-        assert_eq!((camel("clock24"), camel("dnd_until")), (s("clock24"), s("dndUntil")));
+        assert_eq!(
+            (camel("clock24"), camel("dnd_until")),
+            (s("clock24"), s("dndUntil"))
+        );
     }
 
     #[test]
@@ -194,7 +213,16 @@ mod tests {
 
     #[test]
     fn diff_ignores_number_spelling() {
-        assert!(diff(&json!({ "frame": { "opacity": 1 } }), &json!({ "frame": { "opacity": 1.0 } })).is_empty());
-        assert_eq!(diff(&json!({ "bar": { "gap": 5 } }), &json!({})), ["bar.gap"]);
+        assert!(
+            diff(
+                &json!({ "frame": { "opacity": 1 } }),
+                &json!({ "frame": { "opacity": 1.0 } })
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            diff(&json!({ "bar": { "gap": 5 } }), &json!({})),
+            ["bar.gap"]
+        );
     }
 }

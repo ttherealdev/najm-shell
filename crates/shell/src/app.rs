@@ -6,12 +6,12 @@ use crate::icons::Icons;
 use crate::launcher::{self, Launcher, Mode};
 use crate::lock::{self, Lock};
 use crate::monitor::{self, Monitor};
-use crate::outside::{self, Outside};
-use crate::plugins::{self, Plugins};
-use crate::prefs::{self, Prefs};
 use crate::notifs::{self, Do, Effect, Notifs};
 use crate::osd::{self, Osd, Say};
+use crate::outside::{self, Outside};
 use crate::player::{self, Music};
+use crate::plugins::{self, Plugins};
+use crate::prefs::{self, Prefs};
 use crate::quick::{self, Page, Quick, calendar};
 use crate::services::apps;
 use crate::services::audio::{self, Audio, Target};
@@ -19,15 +19,22 @@ use crate::services::awake::{self, Awake};
 use crate::services::capture as camera;
 use crate::services::cava;
 use crate::services::clip as clips;
-use crate::services::{logind, lyrics, media, pam};
 use crate::services::screen::{self, Lamps, Warmth};
 use crate::services::stored::{self, LayoutNames};
 use crate::services::weather::{self, Weather};
-use crate::services::{self, Helper, News, guard, system, cli, emoji as emojis, gifs, hypr, hypr::Desk, links, links::Links, search, tablet, walls};
+use crate::services::{
+    self, Helper, News, cli, emoji as emojis, gifs, guard, hypr, hypr::Desk, links, links::Links,
+    search, system, tablet, walls,
+};
+use crate::services::{logind, lyrics, media, pam};
 use crate::theme::{Metrics, Palette};
 use crate::wallpaper::{self, Walls, picker, strip};
 use crate::winmenu::{self, WinMenu};
-use crate::{bar, bar::tray::{self, Tray}, frame};
+use crate::{
+    bar,
+    bar::tray::{self, Tray},
+    frame,
+};
 use jiff::Zoned;
 use najm_core::config::{Config, Record};
 use najm_ui::anim::{Curve, Id, Tween};
@@ -77,7 +84,7 @@ pub struct Shell {
     replay: Option<(Helper, Record, String)>,
     known: bool,
     devices: Option<(Helper, Vec<&'static str>)>,
-    system: Option<(Helper, u32)>,
+    system: Option<Helper>,
     keeper: Option<(Helper, u32)>,
     pub icons: Icons,
     pub layout_names: Arc<LayoutNames>,
@@ -159,10 +166,22 @@ impl Shell {
     }
 
     fn holding(&self) -> bool {
-        self.notifs.sheet.open || self.notifs.replying().is_some() || self.quick.pinned() || self.launcher.engaged() || self.winmenu.shown || self.tray.is_open() || self.clips.open || self.emoji.open
+        self.notifs.sheet.open
+            || self.notifs.replying().is_some()
+            || self.quick.pinned()
+            || self.launcher.engaged()
+            || self.winmenu.shown
+            || self.tray.is_open()
+            || self.clips.open
+            || self.emoji.open
     }
     fn typing(&self) -> bool {
-        self.notifs.sheet.open || self.notifs.replying().is_some() || matches!(self.quick.shown(), Some(Page::Calendar | Page::Walls)) || self.launcher.shown() || self.clips.open || self.emoji.open
+        self.notifs.sheet.open
+            || self.notifs.replying().is_some()
+            || matches!(self.quick.shown(), Some(Page::Calendar | Page::Walls))
+            || self.launcher.shown()
+            || self.clips.open
+            || self.emoji.open
     }
     fn close_all(&mut self, cx: &mut Cx<Self>) {
         if let Some(k) = self.notifs.replying() {
@@ -178,16 +197,30 @@ impl Shell {
     }
     fn here(&self, output: &str, all: &[Output]) -> bool {
         let known = |n: &str| all.iter().any(|o| o.name == n) || all.is_empty();
-        let focused = self.desk.outputs.iter().find(|o| o.focused).map_or("", |o| o.name.as_str());
-        let at = if known(&self.screen) && !self.screen.is_empty() { &self.screen } else { focused };
+        let focused = self
+            .desk
+            .outputs
+            .iter()
+            .find(|o| o.focused)
+            .map_or("", |o| o.name.as_str());
+        let at = if known(&self.screen) && !self.screen.is_empty() {
+            &self.screen
+        } else {
+            focused
+        };
         at == output || at.is_empty()
     }
 
     fn notif(&mut self, what: Do, cx: &mut Cx<Self>) {
-        let Some(news) = self.news.clone() else { return };
+        let Some(news) = self.news.clone() else {
+            return;
+        };
         let was = self.holding();
         let open = self.notifs.sheet.open;
-        for e in self.notifs.act(what, &self.settings.notifs, &self.icons, &news) {
+        for e in self
+            .notifs
+            .act(what, &self.settings.notifs, &self.icons, &news)
+        {
             match e {
                 Effect::Set(key, v) => self.set("notifs", key, v),
                 Effect::In(ms, then) => cx.after(Duration::from_millis(ms), Act::Notif(then)),
@@ -205,7 +238,9 @@ impl Shell {
         let (was, shown) = (self.holding(), self.quick.shown());
         for e in self.quick.act(what, &self.settings.bar) {
             match e {
-                quick::Effect::In(ms, then) => cx.after(Duration::from_millis(ms), Act::Quick(then)),
+                quick::Effect::In(ms, then) => {
+                    cx.after(Duration::from_millis(ms), Act::Quick(then))
+                }
                 quick::Effect::Act(a) => self.act(a, cx),
             }
         }
@@ -220,9 +255,13 @@ impl Shell {
         let (was, shown) = (self.holding(), self.launcher.shown());
         let night = self.night_label();
         for e in self.launcher.act(what, &self.settings, &night) {
-            let Some(news) = self.news.clone() else { continue };
+            let Some(news) = self.news.clone() else {
+                continue;
+            };
             match e {
-                launcher::Effect::In(ms, then) => cx.after(Duration::from_millis(ms), Act::Launcher(then)),
+                launcher::Effect::In(ms, then) => {
+                    cx.after(Duration::from_millis(ms), Act::Launcher(then))
+                }
                 launcher::Effect::Refresh => apps::refresh(news),
                 launcher::Effect::Find(q) => search::files(q, news),
                 launcher::Effect::LoadEmojis => emojis::load(news),
@@ -256,7 +295,10 @@ impl Shell {
                 }
                 Effect::Tune(section, all) => {
                     let mut now = serde_json::to_value(&*self.settings).unwrap_or(Value::Null);
-                    let later = self.tuned.entry(section).or_insert_with(|| Value::Object(Map::new()));
+                    let later = self
+                        .tuned
+                        .entry(section)
+                        .or_insert_with(|| Value::Object(Map::new()));
                     for (k, v) in all {
                         now[section][&k] = v.clone();
                         later[&k] = v;
@@ -294,10 +336,15 @@ impl Shell {
                     }
                 }
                 Effect::Layouts => self.act(Act::LoadLayouts, cx),
-                Effect::Run(c) => services::launch(&c.iter().map(String::as_str).collect::<Vec<_>>()),
+                Effect::Run(c) => {
+                    services::launch(&c.iter().map(String::as_str).collect::<Vec<_>>())
+                }
                 Effect::Shoot(capture::Do::Now(_)) => {
                     let on = self.focused_output();
-                    cx.after(Duration::from_millis(500), Act::Capture(capture::Do::Now(on)));
+                    cx.after(
+                        Duration::from_millis(500),
+                        Act::Capture(capture::Do::Now(on)),
+                    );
                 }
                 Effect::Shoot(d) => cx.after(Duration::from_millis(500), Act::Capture(d)),
                 Effect::ClearNotifs => {
@@ -318,7 +365,10 @@ impl Shell {
                 }
                 Effect::Listen(on) => {
                     let map = if on { "najm_rec" } else { "reset" };
-                    hypr::tell(&format!("hl.dsp.submap(\"{map}\")"), &format!("submap {map}"));
+                    hypr::tell(
+                        &format!("hl.dsp.submap(\"{map}\")"),
+                        &format!("submap {map}"),
+                    );
                 }
                 Effect::Plugin(args, about) => {
                     if let Some(n) = self.news.clone() {
@@ -333,7 +383,12 @@ impl Shell {
                 }
                 Effect::UseApp(role, id) => {
                     if let Some(n) = self.news.clone() {
-                        services::facts::use_app(role, id, self.settings.apps.terminal_cmd.clone(), n);
+                        services::facts::use_app(
+                            role,
+                            id,
+                            self.settings.apps.terminal_cmd.clone(),
+                            n,
+                        );
                     }
                 }
                 Effect::In(ms, then) => cx.after(Duration::from_millis(ms), Act::Prefs(then)),
@@ -365,7 +420,9 @@ impl Shell {
         use plugins::Effect;
         use services::plugins as programs;
         for e in effects {
-            let Some(news) = self.news.clone() else { return };
+            let Some(news) = self.news.clone() else {
+                return;
+            };
             match e {
                 Effect::List => programs::list(news),
                 Effect::In(ms, then) => cx.after(Duration::from_millis(ms), Act::Plugin(then)),
@@ -375,11 +432,14 @@ impl Shell {
                     self.plugin_effects(more, cx);
                 }
                 Effect::Set(id, key, value) => programs::keep(id, key, value),
-                Effect::Notify(who, title, body) => services::launch(&["notify-send", "-a", &who, "--", &title, &body]),
+                Effect::Notify(who, title, body) => {
+                    services::launch(&["notify-send", "-a", &who, "--", &title, &body])
+                }
                 Effect::OpenPage => self.quick(quick::Do::Press(Page::Plugin), cx),
                 Effect::Commands => {
                     let night = self.night_label();
-                    self.launcher.set_extra(self.plugins.commands(), &self.settings, &night);
+                    self.launcher
+                        .set_extra(self.plugins.commands(), &self.settings, &night);
                 }
             }
         }
@@ -388,15 +448,24 @@ impl Shell {
         if matches!(what, capture::Do::Open(..)) {
             self.act(Act::Away, cx);
         }
-        for e in self.capture.act(what, &self.settings.shot, self.settings.record.countdown) {
+        for e in self
+            .capture
+            .act(what, &self.settings.shot, self.settings.record.countdown)
+        {
             use capture::Effect;
-            let Some(news) = self.news.clone() else { continue };
+            let Some(news) = self.news.clone() else {
+                continue;
+            };
             match e {
                 Effect::Prepare(still) => camera::prepare(still, self.settings.shot.cursor, news),
                 Effect::Mode(m) => self.set("shot", "mode", m.into()),
                 Effect::In(ms, then) => cx.after(Duration::from_millis(ms), Act::Capture(then)),
-                Effect::Shoot(output, part, frozen) => camera::shoot(self.settings.shot.clone(), output, part, frozen),
-                Effect::Record(target) => camera::record(self.settings.record.clone(), target, news),
+                Effect::Shoot(output, part, frozen) => {
+                    camera::shoot(self.settings.shot.clone(), output, part, frozen)
+                }
+                Effect::Record(target) => {
+                    camera::record(self.settings.record.clone(), target, news)
+                }
                 Effect::Signal(pid, pause) => camera::signal(pid, pause),
             }
         }
@@ -410,23 +479,39 @@ impl Shell {
         }
         let (was, open) = (self.holding(), self.emoji.open);
         if !open {
-            let recent = self.settings.emoji.recent.iter().filter_map(|r| Some(r.as_str()?.to_string())).collect();
+            let recent = self
+                .settings
+                .emoji
+                .recent
+                .iter()
+                .filter_map(|r| Some(r.as_str()?.to_string()))
+                .collect();
             self.emoji.used_lately(recent);
         }
         for e in self.emoji.act(what, &self.settings.emoji) {
             use emoji::Effect;
-            let Some(news) = self.news.clone() else { continue };
+            let Some(news) = self.news.clone() else {
+                continue;
+            };
             match e {
                 Effect::In(ms, then) => cx.after(Duration::from_millis(ms), Act::Emoji(then)),
                 Effect::LoadEmojis => emojis::load(news),
                 Effect::Copy(t) => najm_ui::window::copy(t),
                 Effect::Recent(sign) => self.used_emoji(sign),
                 Effect::Skin(n) => self.set("emoji", "skin", n.into()),
-                Effect::Paste => services::launch(&["sh", "-c", "sleep 0.22; exec ydotool key 29:1 47:1 47:0 29:0"]),
-                Effect::Search(q, from, turn) => gifs::search(self.settings.emoji.clone(), q, from, turn, news),
+                Effect::Paste => services::launch(&[
+                    "sh",
+                    "-c",
+                    "sleep 0.22; exec ydotool key 29:1 47:1 47:0 29:0",
+                ]),
+                Effect::Search(q, from, turn) => {
+                    gifs::search(self.settings.emoji.clone(), q, from, turn, news)
+                }
                 Effect::Thumbs(all) => gifs::thumbs(all, news),
                 Effect::Make(g, how) => gifs::make(g, how, news),
-                Effect::Link(to) if to.starts_with("https://") => services::launch(&["xdg-open", to]),
+                Effect::Link(to) if to.starts_with("https://") => {
+                    services::launch(&["xdg-open", to])
+                }
                 Effect::Link(page) => self.act(Act::OpenPage(page), cx),
             }
         }
@@ -448,12 +533,16 @@ impl Shell {
     fn clip(&mut self, what: clip::Do, cx: &mut Cx<Self>) {
         let (was, open) = (self.holding(), self.clips.open);
         for e in self.clips.act(what) {
-            let Some(news) = self.news.clone() else { continue };
+            let Some(news) = self.news.clone() else {
+                continue;
+            };
             match e {
                 clip::Effect::List => clips::list(self.settings.clip.max, news),
                 clip::Effect::Whole(id) => clips::whole(id, news),
                 clip::Effect::Change(args) => clips::change(args, news),
-                clip::Effect::Run(c) => services::launch(&c.iter().map(String::as_str).collect::<Vec<_>>()),
+                clip::Effect::Run(c) => {
+                    services::launch(&c.iter().map(String::as_str).collect::<Vec<_>>())
+                }
             }
         }
         if self.clips.open && !open {
@@ -477,7 +566,11 @@ impl Shell {
                 self.wall(find, cx);
                 self.quick(quick::Do::Press(Page::Walls), cx);
             }
-            _ if self.walls.strip.words != words || self.walls.strip.items.is_empty() && !self.walls.listing => self.wall(find, cx),
+            _ if self.walls.strip.words != words
+                || self.walls.strip.items.is_empty() && !self.walls.listing =>
+            {
+                self.wall(find, cx)
+            }
             _ => {}
         }
     }
@@ -508,7 +601,10 @@ impl Shell {
     }
 
     pub fn layout_name(&self, l: &Value) -> String {
-        let (code, variant) = (l["layout"].as_str().unwrap_or_default(), l["variant"].as_str().unwrap_or_default());
+        let (code, variant) = (
+            l["layout"].as_str().unwrap_or_default(),
+            l["variant"].as_str().unwrap_or_default(),
+        );
         let name = |k: &str| self.layout_names.get(k);
         match name(&format!("{code} {variant}")).filter(|_| !variant.is_empty()) {
             Some(n) => n.clone(),
@@ -517,16 +613,29 @@ impl Shell {
         }
     }
     pub fn focused_output(&self) -> String {
-        self.desk.outputs.iter().find(|o| o.focused).map_or(String::new(), |o| o.name.clone())
+        self.desk
+            .outputs
+            .iter()
+            .find(|o| o.focused)
+            .map_or(String::new(), |o| o.name.clone())
     }
     pub fn warmth(&self) -> Warmth {
         let now = self.now.hour() as i32 * 60 + self.now.minute() as i32;
         let sun = self.weather.as_ref().and_then(|w| w.sun());
-        screen::warmth(&self.settings.night, self.settings.plugins.night, self.night_force, sun, now)
+        screen::warmth(
+            &self.settings.night,
+            self.settings.plugins.night,
+            self.night_force,
+            sun,
+            now,
+        )
     }
 
     fn wall(&mut self, what: wallpaper::Do, cx: &mut Cx<Self>) {
-        if matches!(what, wallpaper::Do::SchemeSoon(_) | wallpaper::Do::SchemeDone) {
+        if matches!(
+            what,
+            wallpaper::Do::SchemeSoon(_) | wallpaper::Do::SchemeDone
+        ) {
             self.walls.tag = services::files::scheme_tag();
         }
         let effects = self.walls.act(what, &self.settings, &self.now);
@@ -534,7 +643,9 @@ impl Shell {
     }
     fn wall_effects(&mut self, effects: Vec<wallpaper::Effect>, cx: &mut Cx<Self>) {
         use wallpaper::Effect;
-        let Some(news) = self.news.clone() else { return };
+        let Some(news) = self.news.clone() else {
+            return;
+        };
         for e in effects {
             let news = news.clone();
             match e {
@@ -560,7 +671,8 @@ impl Shell {
     }
 
     fn follow(&mut self, cx: &mut Cx<Self>) {
-        let looking = self.launcher.shown() && self.launcher.mode() == Mode::Walls || self.quick.shown() == Some(Page::Walls);
+        let looking = self.launcher.shown() && self.launcher.mode() == Mode::Walls
+            || self.quick.shown() == Some(Page::Walls);
         if !looking {
             self.walls.preview(None);
         }
@@ -572,19 +684,30 @@ impl Shell {
             w = self.warmth();
         }
         let outputs: Vec<String> = self.desk.outputs.iter().map(|o| o.name.clone()).collect();
-        let glow = (w.kelvin, self.lamps.gamma(&self.settings.display, &outputs, &self.focused_output()));
+        let glow = (
+            w.kelvin,
+            self.lamps
+                .gamma(&self.settings.display, &outputs, &self.focused_output()),
+        );
         if glow != self.glow {
             self.glow = glow;
             screen::colour(glow.0, glow.1);
         }
         if self.music.listens() != self.cava.is_some() {
-            self.cava = if self.music.listens() { self.news.clone().and_then(cava::start) } else { None };
+            self.cava = if self.music.listens() {
+                self.news.clone().and_then(cava::start)
+            } else {
+                None
+            };
             if self.cava.is_none() {
                 cx.after(Duration::ZERO, Act::Player(player::Do::Levels([].into())));
             }
         }
         let keep = self.settings.clip.enabled.then_some(self.settings.clip.max);
-        let kept = self.keeper.as_mut().and_then(|k| k.0.alive().then_some(k.1));
+        let kept = self
+            .keeper
+            .as_mut()
+            .and_then(|k| k.0.alive().then_some(k.1));
         if kept != keep {
             self.keeper = None;
             self.keeper = keep.and_then(|n| Some((clips::keep(n)?, n)));
@@ -593,13 +716,20 @@ impl Shell {
             cx.after(Duration::from_millis(900), Act::LightsOut);
         }
         let on = self.focused_output();
-        let film = (self.settings.record.replay && !self.game_mode && !on.is_empty()).then(|| self.settings.record.clone());
-        let had = self.replay.as_mut().and_then(|r| r.0.alive().then_some(&r.1));
+        let film = (self.settings.record.replay && !self.game_mode && !on.is_empty())
+            .then(|| self.settings.record.clone());
+        let had = self
+            .replay
+            .as_mut()
+            .and_then(|r| r.0.alive().then_some(&r.1));
         if had != film.as_ref() {
             self.replay = None;
             self.replay = film.and_then(|r| Some((camera::replay(&r, &on)?, r, on)));
         }
-        let pad = self.desk.output(tablet::OUTPUT).map(|_| self.settings.tablet.clone());
+        let pad = self
+            .desk
+            .output(tablet::OUTPUT)
+            .map(|_| self.settings.tablet.clone());
         if pad != self.pad {
             if let (Some(new), true) = (&pad, self.pad.is_some()) {
                 tablet::apply(new, &self.desk);
@@ -615,24 +745,41 @@ impl Shell {
             self.plugin(plugins::Do::Looked(looked), cx);
         }
         let d = &self.settings.devices;
-        let quiet = [(!d.usb_removed, "--no-removed"), (!d.usb_inputs, "--no-inputs")];
-        let how: Option<Vec<_>> = d.usb.then(|| quiet.iter().filter(|q| q.0).map(|q| q.1).collect());
-        let had = self.devices.as_mut().and_then(|d| d.0.alive().then(|| d.1.clone()));
+        let quiet = [
+            (!d.usb_removed, "--no-removed"),
+            (!d.usb_inputs, "--no-inputs"),
+        ];
+        let how: Option<Vec<_>> = d
+            .usb
+            .then(|| quiet.iter().filter(|q| q.0).map(|q| q.1).collect());
+        let had = self
+            .devices
+            .as_mut()
+            .and_then(|d| d.0.alive().then(|| d.1.clone()));
         if had != how {
             self.devices = None;
             self.devices = how.and_then(|a| Some((guard::devices(&a)?, a)));
         }
-        let every = self.monitor.open.then_some(self.monitor.every);
-        if self.system.as_ref().map(|s| s.1) != every {
-            self.system = None;
-            self.system = every.and_then(|ms| Some((system::watch(ms, self.news.clone()?)?, ms)));
+        if self.monitor.open != self.system.is_some() {
+            let news = self.news.clone().filter(|_| self.monitor.open);
+            self.system = news.and_then(system::watch);
         }
         if self.settings.idle.caffeine != self.awake.is_some() {
-            self.awake = if self.settings.idle.caffeine { awake::hold() } else { None };
+            self.awake = if self.settings.idle.caffeine {
+                awake::hold()
+            } else {
+                None
+            };
         }
     }
     fn ask_weather(&mut self, again: bool) {
-        let Some(news) = self.news.clone().filter(|_| self.settings.weather.enabled && !self.weather_busy) else { return };
+        let Some(news) = self
+            .news
+            .clone()
+            .filter(|_| self.settings.weather.enabled && !self.weather_busy)
+        else {
+            return;
+        };
         let minute = self.now.timestamp().as_second() / 60;
         if again || self.asked.is_none_or(|m| minute - m >= 15) {
             (self.asked, self.weather_busy) = (Some(minute), true);
@@ -664,19 +811,26 @@ impl Shell {
     fn music(&mut self, effects: Vec<player::Effect>, cx: &mut Cx<Self>) {
         use player::Effect;
         for e in effects {
-            let Some(news) = self.news.clone() else { return };
+            let Some(news) = self.news.clone() else {
+                return;
+            };
             match e {
                 Effect::In(ms, then) => cx.after(Duration::from_millis(ms), Act::Player(then)),
                 Effect::Ask(p, what) => media::ask(&p, what),
                 Effect::Volume(on, v) => self.volume(on, v, cx),
                 Effect::Mute(on, yes) => self.act(Act::Mute(on, yes), cx),
                 Effect::Picture(url) => media::picture(url, self.palette.dark(), news),
-                Effect::Words(key, title, artist, browser, length) => lyrics::find(key, title, artist, browser, length, news),
+                Effect::Words(key, title, artist, browser, length) => {
+                    lyrics::find(key, title, artist, browser, length, news)
+                }
             }
         }
     }
     fn say(&mut self, what: Say, cx: &mut Cx<Self>) {
-        if self.launcher.shown() || self.lock.shown() || (self.clips.open || self.emoji.open) && self.settings.osd.position != "right" {
+        if self.launcher.shown()
+            || self.lock.shown()
+            || (self.clips.open || self.emoji.open) && self.settings.osd.position != "right"
+        {
             return self.osd.blocked();
         }
         if let Some((ms, turn)) = self.osd.show(&self.settings.osd, what) {
@@ -692,7 +846,14 @@ impl Shell {
     }
 
     fn volume(&mut self, on: Target, v: f32, cx: &mut Cx<Self>) {
-        let v = v.clamp(0.0, if on == Target::Speaker { self.settings.sound.max_volume as f32 / 100.0 } else { 1.0 });
+        let v = v.clamp(
+            0.0,
+            if on == Target::Speaker {
+                self.settings.sound.max_volume as f32 / 100.0
+            } else {
+                1.0
+            },
+        );
         audio::set_volume(&self.audio, &on, v);
         let mut new = (*self.audio).clone();
         new.expect(&on, |l| (l.volume, l.muted) = (v, false));
@@ -701,8 +862,22 @@ impl Shell {
     fn brightness(&mut self, v: f32, cx: &mut Cx<Self>) {
         let v = self.brighten(self.focused_output(), v, cx);
         if self.settings.osd.brightness {
-            let icon = if v < 0.34 { "brightness_low" } else if v < 0.67 { "brightness_medium" } else { "brightness_high" };
-            self.say(Say { icon, label: "Brightness".into(), level: Some(v), off: false }, cx);
+            let icon = if v < 0.34 {
+                "brightness_low"
+            } else if v < 0.67 {
+                "brightness_medium"
+            } else {
+                "brightness_high"
+            };
+            self.say(
+                Say {
+                    icon,
+                    label: "Brightness".into(),
+                    level: Some(v),
+                    off: false,
+                },
+                cx,
+            );
         }
     }
     fn brighten(&mut self, output: String, v: f32, cx: &mut Cx<Self>) -> f32 {
@@ -711,7 +886,10 @@ impl Shell {
         self.lamps.apply(method, &output, v);
         self.lamps.levels.insert(output, v);
         self.brightness_turn += 1;
-        cx.after(Duration::from_millis(600), Act::KeepBrightness(self.brightness_turn));
+        cx.after(
+            Duration::from_millis(600),
+            Act::KeepBrightness(self.brightness_turn),
+        );
         v
     }
     fn held(&mut self, was: bool) {
@@ -732,7 +910,14 @@ impl Shell {
             ("lock", "sleep") => self.locking(lock::Do::Sleep, cx),
             ("lock", "preview") => self.locking(lock::Do::Preview(true), cx),
             ("lock", "closePreview") => self.locking(lock::Do::Preview(false), cx),
-            ("lock", "status") => return if self.lock.locked { "locked" } else { "unlocked" }.into(),
+            ("lock", "status") => {
+                return if self.lock.locked {
+                    "locked"
+                } else {
+                    "unlocked"
+                }
+                .into();
+            }
             ("media", "toggle") => self.act(Act::Player(player::Do::Toggle), cx),
             ("media", "lyrics") => self.act(Act::Player(player::Do::Pin), cx),
             ("media", "playPause") => self.act(Act::Play(media::Do::Toggle), cx),
@@ -769,11 +954,20 @@ impl Shell {
             ("record", "replay") => self.act(Act::SaveReplay, cx),
             ("plugins", "refresh") => self.plugin(plugins::Do::Refresh, cx),
             ("plugins", "list") => return self.plugins.state(),
-            ("plugins", "do") => self.plugin(plugins::Do::Press(word(2).into(), word(3).into(), serde_json::Value::Null), cx),
+            ("plugins", "do") => self.plugin(
+                plugins::Do::Press(word(2).into(), word(3).into(), serde_json::Value::Null),
+                cx,
+            ),
             ("plugins", "page") => self.plugin(plugins::Do::Page(word(2).into()), cx),
             ("look", "preset") => match outside::preset(word(2)) {
                 Some(all) => self.act(Act::Set("look", all.into()), cx),
-                None => return format!("error: there is no look {}: {}", word(2), outside::PRESETS.join(", ")),
+                None => {
+                    return format!(
+                        "error: there is no look {}: {}",
+                        word(2),
+                        outside::PRESETS.join(", ")
+                    );
+                }
             },
             ("look", "reset") => {
                 self.set("look", "managed", false.into());
@@ -786,7 +980,9 @@ impl Shell {
             ("wallpaper", "get") => return self.settings.wallpaper.path.clone(),
             ("wallpaper", "pick") => self.launcher(launcher::Do::Search(">wall ".into()), cx),
             ("wallpaper", "gallery") => self.wall(wallpaper::Do::Picker(picker::Do::Toggle), cx),
-            ("wallpaper", "galleryClose") => self.wall(wallpaper::Do::Picker(picker::Do::Cancel), cx),
+            ("wallpaper", "galleryClose") => {
+                self.wall(wallpaper::Do::Picker(picker::Do::Cancel), cx)
+            }
             ("launcher", "toggle") => self.launcher(launcher::Do::Toggle, cx),
             ("launcher", "open") => self.launcher(launcher::Do::Search(String::new()), cx),
             ("launcher", "search") => self.launcher(launcher::Do::Search(word(2).into()), cx),
@@ -798,7 +994,9 @@ impl Shell {
             },
             ("volume", "up") => self.act(Act::VolumeBy(self.settings.sound.step as i32), cx),
             ("volume", "down") => self.act(Act::VolumeBy(-(self.settings.sound.step as i32)), cx),
-            ("volume", "mute") => self.act(Act::Mute(Target::Speaker, !self.audio.level().muted), cx),
+            ("volume", "mute") => {
+                self.act(Act::Mute(Target::Speaker, !self.audio.level().muted), cx)
+            }
             ("volume", "mic") => {
                 let muted = self.audio.microphone().is_some_and(|m| m.level.muted);
                 self.act(Act::Mute(Target::Microphone, !muted), cx);
@@ -807,7 +1005,17 @@ impl Shell {
                 Ok(v) => self.act(Act::Volume(Target::Speaker, v / 100.0), cx),
                 Err(_) => return "error: a number from 0 to 100".into(),
             },
-            ("volume", "get") => return format!("{}{}", self.audio.percent(), if self.audio.level().muted { " muted" } else { "" }),
+            ("volume", "get") => {
+                return format!(
+                    "{}{}",
+                    self.audio.percent(),
+                    if self.audio.level().muted {
+                        " muted"
+                    } else {
+                        ""
+                    }
+                );
+            }
             ("night", "toggle") => self.act(Act::ToggleNight, cx),
             ("night", "status") => return self.night_label(),
             ("caffeine", what @ ("toggle" | "on" | "off" | "status")) => {
@@ -815,7 +1023,12 @@ impl Shell {
                 if what == "toggle" || what == "on" && !on || what == "off" && on {
                     self.act(Act::ToggleCaffeine, cx);
                 }
-                return if self.settings.idle.caffeine { "on" } else { "off" }.into();
+                return if self.settings.idle.caffeine {
+                    "on"
+                } else {
+                    "off"
+                }
+                .into();
             }
             ("game", what @ ("toggle" | "on" | "off")) => {
                 if what == "toggle" || (what == "on") != self.game_mode {
@@ -826,12 +1039,21 @@ impl Shell {
             ("game", "status") => return if self.game_mode { "on" } else { "off" }.into(),
             ("keyboard", "next") => self.act(Act::NextLayout, cx),
             ("keyboard", "current") => return self.desk.layout.clone(),
-            ("config", "get") => return najm_core::store::read().map_or(String::new(), |v| {
-                let (section, key) = word(2).split_once('.').unwrap_or((word(2), ""));
-                (if key.is_empty() { &v[section] } else { &v[section][key] }).to_string()
-            }),
+            ("config", "get") => {
+                return najm_core::store::read().map_or(String::new(), |v| {
+                    let (section, key) = word(2).split_once('.').unwrap_or((word(2), ""));
+                    (if key.is_empty() {
+                        &v[section]
+                    } else {
+                        &v[section][key]
+                    })
+                    .to_string()
+                });
+            }
             ("config", "set") => {
-                let Some((section, key)) = word(2).split_once('.') else { return "error: give a key like bar.height".into() };
+                let Some((section, key)) = word(2).split_once('.') else {
+                    return "error: give a key like bar.height".into();
+                };
                 let value = serde_json::from_str(word(3)).unwrap_or_else(|_| word(3).into());
                 self.set(section, key, value);
             }
@@ -846,7 +1068,10 @@ impl Shell {
         self.set_all(section, Map::from_iter([(key.to_string(), value)]));
     }
     fn set_all(&mut self, section: &str, values: Map<String, Value>) {
-        match najm_core::store::merge(&Map::from_iter([(section.to_string(), Value::Object(values))])) {
+        match najm_core::store::merge(&Map::from_iter([(
+            section.to_string(),
+            Value::Object(values),
+        )])) {
             Ok(all) => self.settings = Arc::new(Config::from_value(&all)),
             Err(e) => eprintln!("najm: saving {section}: {e:#}"),
         }
@@ -862,9 +1087,18 @@ impl Shell {
 
 const TOP: Anchor = Anchor::TOP.union(Anchor::LEFT).union(Anchor::RIGHT);
 const SIDES: [(&str, Anchor); 3] = [
-    ("side-left", Anchor::LEFT.union(Anchor::TOP).union(Anchor::BOTTOM)),
-    ("side-right", Anchor::RIGHT.union(Anchor::TOP).union(Anchor::BOTTOM)),
-    ("side-bottom", Anchor::BOTTOM.union(Anchor::LEFT).union(Anchor::RIGHT)),
+    (
+        "side-left",
+        Anchor::LEFT.union(Anchor::TOP).union(Anchor::BOTTOM),
+    ),
+    (
+        "side-right",
+        Anchor::RIGHT.union(Anchor::TOP).union(Anchor::BOTTOM),
+    ),
+    (
+        "side-bottom",
+        Anchor::BOTTOM.union(Anchor::LEFT).union(Anchor::RIGHT),
+    ),
 ];
 
 impl App for Shell {
@@ -895,12 +1129,28 @@ impl App for Shell {
                 reserve: -1,
                 opaque: false,
                 touch: Touch::Elements,
-                keyboard: if self.typing() && self.here(&o.name, outputs) { Keyboard::Exclusive } else { Keyboard::None },
+                keyboard: if self.typing() && self.here(&o.name, outputs) {
+                    Keyboard::Exclusive
+                } else {
+                    Keyboard::None
+                },
             };
             let edge = |key, anchor, room: f32| {
                 let (w, h) = (room.max(1.0) as u32, room.max(1.0) as u32);
-                let size = if anchor == TOP || key == "side-bottom" { (0, h) } else { (w, 0) };
-                Window { key, namespace: "quickshell:frame-side", anchor, size, reserve: room as i32, touch: Touch::Nowhere, ..shell.clone() }
+                let size = if anchor == TOP || key == "side-bottom" {
+                    (0, h)
+                } else {
+                    (w, 0)
+                };
+                Window {
+                    key,
+                    namespace: "quickshell:frame-side",
+                    anchor,
+                    size,
+                    reserve: room as i32,
+                    touch: Touch::Nowhere,
+                    ..shell.clone()
+                }
             };
             all.push(edge("top", TOP, m.reserve()));
             if m.frame > 0.0 {
@@ -915,22 +1165,55 @@ impl App for Shell {
                 keyboard: Keyboard::None,
                 ..shell.clone()
             });
-            let front = Window { layer: Layer::Overlay, keyboard: Keyboard::Exclusive, ..shell.clone() };
+            let front = Window {
+                layer: Layer::Overlay,
+                keyboard: Keyboard::Exclusive,
+                ..shell.clone()
+            };
             if self.lock.locked {
-                all.push(Window { key: "lock", kind: Kind::Lock, opaque: true, ..front.clone() });
+                all.push(Window {
+                    key: "lock",
+                    kind: Kind::Lock,
+                    opaque: true,
+                    ..front.clone()
+                });
             } else if self.lock.preview && self.here(&o.name, outputs) {
-                all.push(Window { key: "lock-preview", namespace: "najm-lock-preview", opaque: true, ..front.clone() });
+                all.push(Window {
+                    key: "lock-preview",
+                    namespace: "najm-lock-preview",
+                    opaque: true,
+                    ..front.clone()
+                });
             } else if self.lock.warning.is_some() && self.here(&o.name, outputs) {
-                all.push(Window { key: "sleepy", namespace: "najm-idle-toast", keyboard: Keyboard::None, ..front.clone() });
+                all.push(Window {
+                    key: "sleepy",
+                    namespace: "najm-idle-toast",
+                    keyboard: Keyboard::None,
+                    ..front.clone()
+                });
             }
             if self.capture.open && o.name == self.capture.output() {
-                all.push(Window { key: "capture", namespace: "bar-capture", ..front.clone() });
+                all.push(Window {
+                    key: "capture",
+                    namespace: "bar-capture",
+                    ..front.clone()
+                });
             }
             if self.capture.left > 0 && self.here(&o.name, outputs) {
-                all.push(Window { key: "countdown", namespace: "bar-capture", keyboard: Keyboard::None, touch: Touch::Nowhere, ..front.clone() });
+                all.push(Window {
+                    key: "countdown",
+                    namespace: "bar-capture",
+                    keyboard: Keyboard::None,
+                    touch: Touch::Nowhere,
+                    ..front.clone()
+                });
             }
             if self.walls.picker.is_some() && self.here(&o.name, outputs) {
-                all.push(Window { key: "picker", namespace: "quickshell:gallery", ..front });
+                all.push(Window {
+                    key: "picker",
+                    namespace: "quickshell:gallery",
+                    ..front
+                });
             }
             all.push(shell);
         }
@@ -948,7 +1231,7 @@ impl App for Shell {
             keyboard: Keyboard::OnDemand,
         };
         if self.monitor.open {
-            all.push(own("monitor", "System monitor", (1240, 800), (980, 640)));
+            all.push(own("monitor", "System monitor", (1180, 820), (900, 640)));
         }
         if self.prefs.open {
             all.push(own("prefs", "Settings", (1100, 740), (900, 600)));
@@ -957,15 +1240,33 @@ impl App for Shell {
     }
 
     fn view(&mut self, window: &Window, ui: &mut Ui<Act>) -> El<Act> {
-        if !matches!(window.key, "shell" | "monitor" | "prefs" | "capture" | "countdown" | "wallpaper" | "picker" | "lock" | "lock-preview" | "sleepy") {
+        if !matches!(
+            window.key,
+            "shell"
+                | "monitor"
+                | "prefs"
+                | "capture"
+                | "countdown"
+                | "wallpaper"
+                | "picker"
+                | "lock"
+                | "lock-preview"
+                | "sleepy"
+        ) {
             return najm_ui::el::stack();
         }
         let c = fade(ui, &self.palette);
-        let look = Look { s: self, c, m: Metrics::new(&self.settings) };
+        let look = Look {
+            s: self,
+            c,
+            m: Metrics::new(&self.settings),
+        };
         match window.key {
             "wallpaper" => {
                 let w = &self.settings.wallpaper;
-                ui.pause_videos(!w.animated || self.game_mode || w.pause_on_battery && self.links.on_battery);
+                ui.pause_videos(
+                    !w.animated || self.game_mode || w.pause_on_battery && self.links.on_battery,
+                );
                 return wallpaper::view(&look, ui, &self.walls);
             }
             "lock" | "lock-preview" => return lock::view(&look, ui, &self.lock),
@@ -974,14 +1275,28 @@ impl App for Shell {
             "countdown" => return capture::countdown(&look, ui, self.capture.left),
             "monitor" => return monitor::view(&look, ui),
             "prefs" => return prefs::view(&look, ui),
-            "picker" => return self.walls.picker.as_ref().map_or_else(najm_ui::el::stack, |p| picker::view(&look, ui, p)),
+            "picker" => {
+                return self
+                    .walls
+                    .picker
+                    .as_ref()
+                    .map_or_else(najm_ui::el::stack, |p| picker::view(&look, ui, p));
+            }
             _ => {}
         }
         let output = look.s.desk.output(&window.output);
         let here = self.here(&window.output, &[]);
-        let sheet = if here { notifs::sheet::view(&look, ui) } else { None };
+        let sheet = if here {
+            notifs::sheet::view(&look, ui)
+        } else {
+            None
+        };
         let from = self.settings.notifs.popup_at.as_str();
-        let taken = self.quick.shown().is_some_and(|p| from == if p.under_clock() { "clock" } else { "right" }) || self.winmenu.shown && from == "left";
+        let taken = self
+            .quick
+            .shown()
+            .is_some_and(|p| from == if p.under_clock() { "clock" } else { "right" })
+            || self.winmenu.shown && from == "left";
         let popups = notifs::popups::view(&look, ui, !here || sheet.is_some() || taken);
         let quick = if here { quick::view(&look, ui) } else { None };
         let (edge, launcher) = launcher::view(&look, ui);
@@ -994,7 +1309,20 @@ impl App for Shell {
         let islands = bar::islands(&look, ui, output);
 
         let (mut panels, mut hangs) = (vec![], vec![]);
-        for (el, hang) in [quick, sheet, menu, popups, clip, emoji, launcher.filter(|_| here), music.filter(|_| here), osd].into_iter().flatten() {
+        for (el, hang) in [
+            quick,
+            sheet,
+            menu,
+            popups,
+            clip,
+            emoji,
+            launcher.filter(|_| here),
+            music.filter(|_| here),
+            osd,
+        ]
+        .into_iter()
+        .flatten()
+        {
             panels.push(el);
             hangs.push(hang);
         }
@@ -1002,7 +1330,12 @@ impl App for Shell {
         if self.holding() && here {
             all = all.kid(najm_ui::el::stack().fill_w().fill_h().click(Act::Away));
         }
-        all.kid(frame::surface(&look, ui.size, hangs)).kids(islands).kid(edge).kid(side).kids(panels).kids(bar::tray::over(&look, ui).filter(|_| here))
+        all.kid(frame::surface(&look, ui.size, hangs))
+            .kids(islands)
+            .kid(edge)
+            .kid(side)
+            .kids(panels)
+            .kids(bar::tray::over(&look, ui).filter(|_| here))
     }
 
     fn closed(&mut self, window: &Window) -> Option<Act> {
@@ -1014,12 +1347,18 @@ impl App for Shell {
     }
 
     fn first(&mut self, window: &Window, key: &Key) -> Option<Act> {
+        if window.key == "monitor" && key.sym == Sym::Delete {
+            return self.monitor.end_picked().map(Act::Monitor);
+        }
         let launcher = self.launcher.shown() && self.launcher.mode() == Mode::Walls;
         if window.key == "prefs" {
             return self.prefs.first(key, self).map(Act::Prefs);
         }
         if self.emoji.open && window.key == "shell" {
-            return self.emoji.first(key, self.settings.emoji.skin).map(Act::Emoji);
+            return self
+                .emoji
+                .first(key, self.settings.emoji.skin)
+                .map(Act::Emoji);
         }
         if self.clips.open && window.key == "shell" {
             return self.clips.first(key).map(Act::Clip);
@@ -1038,8 +1377,12 @@ impl App for Shell {
             Sym::Page_Down => strip::Do::Jump(at + far),
             Sym::Page_Up => strip::Do::Jump(at.saturating_sub(far)),
             Sym::Return | Sym::KP_Enter => strip::Do::Apply(None),
-            Sym::Escape if launcher => return Some(Act::Launcher(launcher::Do::Query(String::new()))),
-            Sym::Escape if self.walls.strip.words.is_empty() => return Some(Act::Quick(quick::Do::Close)),
+            Sym::Escape if launcher => {
+                return Some(Act::Launcher(launcher::Do::Query(String::new())));
+            }
+            Sym::Escape if self.walls.strip.words.is_empty() => {
+                return Some(Act::Quick(quick::Do::Close));
+            }
             Sym::Escape => strip::Do::Find(String::new()),
             _ => return None,
         }))
@@ -1052,7 +1395,9 @@ impl App for Shell {
                 Sym::Escape => lock::Do::Escape,
                 Sym::BackSpace => lock::Do::Erase(key.ctrl),
                 Sym::u if key.ctrl => lock::Do::Erase(true),
-                _ => lock::Do::Type(key.text.clone().filter(|t| !key.ctrl && !key.alt && !t.is_empty() && !t.chars().any(char::is_control))?),
+                _ => lock::Do::Type(key.text.clone().filter(|t| {
+                    !key.ctrl && !key.alt && !t.is_empty() && !t.chars().any(char::is_control)
+                })?),
             }));
         }
         if window.key == "capture" {
@@ -1065,7 +1410,12 @@ impl App for Shell {
             return self.monitor.key(key).map(Act::Monitor);
         }
         if window.key == "picker" {
-            return self.walls.picker.as_ref()?.key(key).map(|d| Act::Wall(wallpaper::Do::Picker(d)));
+            return self
+                .walls
+                .picker
+                .as_ref()?
+                .key(key)
+                .map(|d| Act::Wall(wallpaper::Do::Picker(d)));
         }
         if let Some(k) = self.notifs.replying() {
             return match key.sym {
@@ -1082,12 +1432,19 @@ impl App for Shell {
         }
         if self.quick.shown() == Some(Page::Calendar) {
             return match key.sym {
-                Sym::Return | Sym::KP_Enter if self.quick.calendar.writing() => Some(Act::Quick(quick::Do::Calendar(calendar::Do::Add))),
+                Sym::Return | Sym::KP_Enter if self.quick.calendar.writing() => {
+                    Some(Act::Quick(quick::Do::Calendar(calendar::Do::Add)))
+                }
                 Sym::Escape => Some(Act::Quick(quick::Do::Close)),
                 _ => None,
             };
         }
-        self.notifs.sheet.open.then(|| notifs::sheet::key(&self.notifs, key)).flatten().map(Act::Notif)
+        self.notifs
+            .sheet
+            .open
+            .then(|| notifs::sheet::key(&self.notifs, key))
+            .flatten()
+            .map(Act::Notif)
     }
 
     fn act(&mut self, act: Act, cx: &mut Cx<Self>) {
@@ -1121,19 +1478,37 @@ impl App for Shell {
             }
             Act::Desk(d) => {
                 if d.focused() != self.desk.focused() {
-                    self.focus_shape = bar::workspaces::another_shape(self.focus_shape, self.now.subsec_nanosecond() as usize + d.focused() as usize);
+                    self.focus_shape = bar::workspaces::another_shape(
+                        self.focus_shape,
+                        self.now.subsec_nanosecond() as usize + d.focused() as usize,
+                    );
                 }
-                if self.desk.outputs.iter().map(|o| &o.name).ne(d.outputs.iter().map(|o| &o.name))
+                if self
+                    .desk
+                    .outputs
+                    .iter()
+                    .map(|o| &o.name)
+                    .ne(d.outputs.iter().map(|o| &o.name))
                     && !self.desk.outputs.is_empty()
                     && let Some(news) = self.news.clone()
                 {
                     screen::search(news);
                 }
-                let spoke = self.settings.osd.keyboard && !self.desk.layout.is_empty() && self.desk.layout != d.layout;
+                let spoke = self.settings.osd.keyboard
+                    && !self.desk.layout.is_empty()
+                    && self.desk.layout != d.layout;
                 self.desk = d;
                 if spoke {
                     let label = self.desk.layout.clone();
-                    self.say(Say { icon: "keyboard", label, level: None, off: false }, cx);
+                    self.say(
+                        Say {
+                            icon: "keyboard",
+                            label,
+                            level: None,
+                            off: false,
+                        },
+                        cx,
+                    );
                 }
             }
             Act::Audio(a) => self.hear(a, cx),
@@ -1171,7 +1546,7 @@ impl App for Shell {
                 }
             }
             Act::Monitor(d) => {
-                if let Some(e) = self.monitor.act(d) {
+                if let Some(e) = self.monitor.act(d, self.launcher.apps()) {
                     services::cli::tell(&e.0.iter().map(String::as_str).collect::<Vec<_>>());
                 }
             }
@@ -1193,7 +1568,9 @@ impl App for Shell {
             Act::Ask(d) => services::tray::ask(d),
             Act::WinMenu(d) => {
                 let was = self.holding();
-                let look = self.winmenu.act(d, self.desk.hidden.len(), self.desk.focused());
+                let look = self
+                    .winmenu
+                    .act(d, self.desk.hidden.len(), self.desk.focused());
                 if let Some(news) = self.news.clone().filter(|_| look) {
                     hypr::front(news);
                 }
@@ -1207,7 +1584,12 @@ impl App for Shell {
             Act::OsdWake => self.osd.wake(),
             Act::OsdHide(turn) => self.osd.hide(turn),
             Act::Links(l) => {
-                let there = |path: &str, on: bool| l.bluetooth.devices.iter().any(|d| d.path == path && d.connected == on);
+                let there = |path: &str, on: bool| {
+                    l.bluetooth
+                        .devices
+                        .iter()
+                        .any(|d| d.path == path && d.connected == on)
+                };
                 self.pairing.retain(|path, want| !there(path, *want));
                 self.links = l;
             }
@@ -1232,7 +1614,10 @@ impl App for Shell {
                 self.now = Zoned::now();
                 self.notifs.wake_due(&self.settings.notifs);
                 self.ask_weather(false);
-                cx.after(services::until_next(&self.now, self.settings.region.seconds), Act::Minute);
+                cx.after(
+                    services::until_next(&self.now, self.settings.region.seconds),
+                    Act::Minute,
+                );
             }
 
             Act::News(n) => {
@@ -1259,7 +1644,11 @@ impl App for Shell {
             Act::Wall(d) => self.wall(d, cx),
             Act::Set(section, values) => self.set_all(section, (*values).clone()),
             Act::Workspace(id) => hypr::focus(id),
-            Act::VolumeBy(by) => self.volume(Target::Speaker, self.audio.level().volume + by as f32 / 100.0, cx),
+            Act::VolumeBy(by) => self.volume(
+                Target::Speaker,
+                self.audio.level().volume + by as f32 / 100.0,
+                cx,
+            ),
             Act::Volume(on, v) => self.volume(on, v, cx),
             Act::Mute(on, mute) => {
                 audio::set_mute(&self.audio, &on, mute);
@@ -1278,18 +1667,28 @@ impl App for Shell {
             Act::Unpair(path) => drop(self.pairing.remove(&path)),
             Act::NextLayout => hypr::next_layout(),
             Act::UseLayout(i) => hypr::use_layout(i),
-            Act::ToggleCaffeine => self.set("idle", "caffeine", (!self.settings.idle.caffeine).into()),
+            Act::ToggleCaffeine => {
+                self.set("idle", "caffeine", (!self.settings.idle.caffeine).into())
+            }
             Act::ToggleNight => {
                 let w = self.warmth();
                 if self.settings.night.enabled && w.amount > 0.0 {
                     self.night_force = Some(false);
                 } else {
                     self.set("night", "enabled", true.into());
-                    self.night_force = if w.night || self.settings.night.schedule == "always" { None } else { Some(true) };
+                    self.night_force = if w.night || self.settings.night.schedule == "always" {
+                        None
+                    } else {
+                        Some(true)
+                    };
                 }
             }
             Act::ToggleQuiet => {
-                let q = if notifs::quiet(&self.settings.notifs) { notifs::Quiet::Off } else { notifs::Quiet::Always };
+                let q = if notifs::quiet(&self.settings.notifs) {
+                    notifs::Quiet::Off
+                } else {
+                    notifs::Quiet::Always
+                };
                 self.notif(Do::Quiet(q), cx);
             }
             Act::ToggleGame => {
@@ -1310,7 +1709,12 @@ impl App for Shell {
             Act::KeepBrightness(turn) if turn == self.brightness_turn => {
                 let mut all = self.settings.display.brightness.clone();
                 let round = |v: f32| (v as f64 * 100.0).round() / 100.0;
-                all.extend(self.lamps.levels.iter().map(|(o, v)| (o.clone(), round(*v).into())));
+                all.extend(
+                    self.lamps
+                        .levels
+                        .iter()
+                        .map(|(o, v)| (o.clone(), round(*v).into())),
+                );
                 self.set("display", "brightness", all.into());
             }
             Act::KeepBrightness(_) => {}
@@ -1370,6 +1774,11 @@ fn fade(ui: &mut Ui<Act>, to: &Palette) -> Palette {
     if turn == 0 {
         return *to;
     }
-    let k = ui.glide_in(Id::new(("palette", turn)), 0.0, 1.0, Tween::new(450.0, Curve::OutCubic));
+    let k = ui.glide_in(
+        Id::new(("palette", turn)),
+        0.0,
+        1.0,
+        Tween::new(450.0, Curve::OutCubic),
+    );
     from.mix(&now, k)
 }
