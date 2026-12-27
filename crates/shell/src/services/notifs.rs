@@ -79,7 +79,7 @@ impl Server {
         let at = [text("image-path"), text("image_path")].into_iter().find(|p| !p.is_empty()).unwrap_or_default();
         let file = Some(at.strip_prefix("file://").unwrap_or(&at)).filter(|p| p.starts_with('/')).map(|p| Source::File(p.into()));
         let icon = [app_icon, if file.is_none() { at.clone() } else { String::new() }, entry.clone()].into_iter().find(|i| !i.is_empty()).unwrap_or_default();
-        let mut pairs: Vec<(String, String)> = actions.chunks_exact(2).map(|p| (p[0].clone(), p[1].clone())).collect();
+        let mut pairs: Vec<(String, String)> = actions.as_chunks::<2>().0.iter().map(|p| (p[0].clone(), p[1].clone())).collect();
         let reply = pairs.iter().position(|(id, _)| id == "inline-reply").map(|i| pairs.remove(i).1);
         let hint = text("x-kde-reply-placeholder-text");
         self.news.send(Act::Notif(crate::notifs::Do::Arrived(Arc::new(Incoming {

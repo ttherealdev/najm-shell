@@ -129,14 +129,13 @@ pub fn plugin(args: Vec<String>, about: String, news: News) {
 pub fn use_app(role: String, id: String, terminal: String, news: News) {
     std::thread::spawn(move || {
         let said = Command::new(cli::program()).args(["apps", "set", &role, &id]).env("NAJM_TERMINAL", if terminal.is_empty() { "kitty" } else { &terminal }).output();
-        if let Some(r) = said.ok().and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok()) {
-            if ["terminal", "browser", "files", "editor"].contains(&role.as_str()) {
+        if let Some(r) = said.ok().and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
+            && ["terminal", "browser", "files", "editor"].contains(&role.as_str()) {
                 let all = serde_json::Map::from_iter([(role.clone(), r["id"].clone()), (format!("{role}Cmd"), r["command"].clone())]);
                 news.send(Act::Set("apps", all.into()));
                 std::thread::sleep(std::time::Duration::from_millis(400));
                 cli::ask(&["hypr", "reload"], None);
             }
-        }
         news.send(Act::Prefs(Do::Fact("apps", learn("apps", "").into())));
     });
 }

@@ -58,11 +58,10 @@ fn place(city: &str) -> Result<Value> {
     let dir = paths::cache("weather");
     let key = format!("{:x}", md5_like(city.trim().to_lowercase().as_bytes()));
     let file = dir.join(format!("place-{key}.json"));
-    if let Ok(text) = std::fs::read_to_string(&file) {
-        if let Ok(v) = serde_json::from_str::<Value>(&text) {
+    if let Ok(text) = std::fs::read_to_string(&file)
+        && let Ok(v) = serde_json::from_str::<Value>(&text) {
             return Ok(v);
         }
-    }
     let url = format!("https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language=en&format=json", encode(city.trim()));
     let r = fetch(&url)?;
     let hit = r["results"].get(0).cloned().ok_or_else(|| anyhow!("couldn't find “{}”", city.trim()))?;
@@ -170,16 +169,13 @@ pub fn run(refresh: bool) -> Result<()> {
 
     let cache = paths::cache("weather").join("now.json");
     let tag = format!("{}|{}", city.trim().to_lowercase(), imperial);
-    if !refresh {
-        if let Ok(text) = std::fs::read_to_string(&cache) {
-            if let Ok(v) = serde_json::from_str::<Value>(&text) {
-                if v["tag"] == tag.as_str() && now().saturating_sub(v["updated"].as_u64().unwrap_or(0)) < FRESH_SECS {
+    if !refresh
+        && let Ok(text) = std::fs::read_to_string(&cache)
+            && let Ok(v) = serde_json::from_str::<Value>(&text)
+                && v["tag"] == tag.as_str() && now().saturating_sub(v["updated"].as_u64().unwrap_or(0)) < FRESH_SECS {
                     println!("{v}");
                     return Ok(());
                 }
-            }
-        }
-    }
 
     let result = (|| -> Result<Value> {
         let p = place(&city)?;
@@ -277,15 +273,13 @@ pub fn run(refresh: bool) -> Result<()> {
             println!("{v}");
         }
         Err(e) => {
-            if let Ok(text) = std::fs::read_to_string(&cache) {
-                if let Ok(mut v) = serde_json::from_str::<Value>(&text) {
-                    if v["tag"] == tag.as_str() {
+            if let Ok(text) = std::fs::read_to_string(&cache)
+                && let Ok(mut v) = serde_json::from_str::<Value>(&text)
+                    && v["tag"] == tag.as_str() {
                         v["stale"] = json!(e.to_string());
                         println!("{v}");
                         return Ok(());
                     }
-                }
-            }
             println!("{}", json!({ "error": e.to_string() }));
         }
     }

@@ -134,11 +134,10 @@ pub fn analyze(path: &Path, candidates: usize) -> Result<Analysis> {
             continue;
         }
         let nearest = hues.iter().enumerate().map(|(i, h)| (i, hue_distance(*h, hk.get_hue()))).min_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some((i, d)) = nearest {
-            if d < 40.0 {
+        if let Some((i, d)) = nearest
+            && d < 40.0 {
                 counts[i] += n;
             }
-        }
     }
     let candidates = picked
         .into_iter()

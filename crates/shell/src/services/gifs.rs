@@ -134,7 +134,7 @@ pub fn thumbs(all: Vec<Gif>, news: News) {
                     let to = dir.join(format!("{:016x}.gif", h.finish()));
                     if !to.is_file() {
                         let part = to.with_extension("part");
-                        let fine = Command::new("curl").args(["-sfL", "--max-time", "20", "--max-filesize", "8000000", "-o"]).arg(&part).args(["--", &g.thumb]).status();
+                        let fine = Command::new("curl").args(["-sfL", "--proto", "=https", "--max-time", "20", "--max-filesize", "8000000", "-o"]).arg(&part).args(["--", &g.thumb]).status();
                         if !fine.is_ok_and(|s| s.success()) || std::fs::rename(&part, &to).is_err() {
                             continue;
                         }

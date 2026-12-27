@@ -85,7 +85,7 @@ local function load_config(cli)
         merge(config, parsed)
     else
         local reason = ok and "expected a JSON object" or tostring(parsed):gsub("^.-:%d+: ", "")
-        hl.exec_cmd(cli .. " notify " .. shell_join({ "hypr-toggles.json is not valid", reason }))
+        hl.exec_cmd("notify-send -a najm " .. shell_join({ "hypr-toggles.json is not valid", reason }))
     end
     return config
 end

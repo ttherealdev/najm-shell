@@ -83,7 +83,9 @@ screen, and a Hyprland config that ships with ~110 shortcuts.
 
 ## Install
 
-You need **Hyprland 0.55+** (the Lua config), **Rust 1.89+** and **git**. The first build takes a few minutes.
+**Arch and friends:** nothing to prepare. The installer shows what is missing and installs it with
+pacman after asking. **NixOS and others:** it tells you what to add; you need **Hyprland 0.55+**
+(the Lua config), **Rust 1.89+** and **git**. The first build takes a few minutes.
 
 ```sh
 git clone https://github.com/ttherealdev/najm-shell ~/najm
@@ -104,6 +106,7 @@ before touching it. A few flags:
 | | |
 |---|---|
 | `./install.sh --yes` | install everything, no questions |
+| `./install.sh --no-packages` | never install packages, only say what is missing |
 | `./install.sh --dry-run` | show what it would do and change nothing |
 | `./install.sh --update` | get the latest najm, rebuild and restart it |
 | `./install.sh --doctor` | check your setup, with a fix for each problem |
@@ -198,7 +201,8 @@ najm doctor                    # what is missing, and how to fix it
 najm shell restart
 ```
 
-`najm --help` and `najm <command> --help` list everything.
+`najm help` opens a little browser for all of them: type to search, arrows to move.
+`najm <command> --help` tells everything about one.
 
 ## Where things live
 

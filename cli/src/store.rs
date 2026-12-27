@@ -71,6 +71,16 @@ pub fn notif_clear(app: Option<String>) -> Result<()> {
     Ok(())
 }
 
+// NOTE: The type is whatever the program says that copied it: `image/../../x` must not become a path.
+fn ending(mime: &str) -> String {
+    let kind: String = mime.trim_start_matches("image/").chars().take_while(char::is_ascii_alphanumeric).take(8).collect::<String>().to_lowercase();
+    match kind.as_str() {
+        "" => "img".into(),
+        "jpeg" => "jpg".into(),
+        _ => kind,
+    }
+}
+
 fn types() -> Vec<String> {
     Command::new("wl-paste")
         .arg("--list-types")
@@ -102,8 +112,7 @@ pub fn clip_store(max: usize) -> Result<()> {
     }
     let (kind, text, path, mime) = match image {
         Some(m) => {
-            let ext = m.trim_start_matches("image/").replace("jpeg", "jpg");
-            let p = cache("clip").join(format!("{hash}.{ext}"));
+            let p = cache("clip").join(format!("{hash}.{}", ending(&m)));
             std::fs::create_dir_all(p.parent().unwrap())?;
             std::fs::write(&p, &data)?;
             ("image", String::new(), p.to_string_lossy().into_owned(), m)
@@ -149,7 +158,7 @@ fn kind_of(text: &str) -> &'static str {
         return "path";
     }
     let lines = t.lines().count();
-    let codey = t.matches(|c| matches!(c, '{' | '}' | ';' | '(' | ')' | '=' | '<' | '>')).count();
+    let codey = t.matches(['{', '}', ';', '(', ')', '=', '<', '>']).count();
     let indented = t.lines().filter(|l| l.starts_with("    ") || l.starts_with('\t')).count();
     if (lines >= 2 && (codey >= 4 || indented >= 1))
         || t.starts_with("$ ")
@@ -207,11 +216,10 @@ pub fn clip_copy(id: i64) -> Result<()> {
 
 pub fn clip_rm(id: i64) -> Result<()> {
     let conn = open()?;
-    if let Some(p) = conn.query_row("SELECT path FROM clip WHERE id = ?1", params![id], |r| r.get::<_, String>(0)).optional()? {
-        if !p.is_empty() {
+    if let Some(p) = conn.query_row("SELECT path FROM clip WHERE id = ?1", params![id], |r| r.get::<_, String>(0)).optional()?
+        && !p.is_empty() {
             let _ = std::fs::remove_file(p);
         }
-    }
     conn.execute("DELETE FROM clip WHERE id = ?1", params![id])?;
     Ok(())
 }
@@ -229,4 +237,18 @@ pub fn clip_clear() -> Result<()> {
     }
     conn.execute("DELETE FROM clip WHERE pinned = 0", [])?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copied_picture_stays_in_its_folder() {
+        assert_eq!(["image/png", "image/jpeg", "image/svg+xml", "image/"].map(ending), ["png", "jpg", "svg", "img"]);
+        for bad in ["image/../../../.bashrc", "image/x/../../y", "image//etc/x", "image/..", "image/png\0/../x"] {
+            let name = format!("0123.{}", ending(bad));
+            assert!(!name.contains('/') && !name.ends_with('.'), "{bad} gave {name}");
+        }
+    }
 }

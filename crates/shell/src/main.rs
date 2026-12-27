@@ -43,7 +43,11 @@ fn watch_over() -> anyhow::Result<()> {
         }
         deaths.retain(|d| d.elapsed().as_secs() < 60);
         deaths.push(std::time::Instant::now());
-        anyhow::ensure!(deaths.len() < 5, "the shell keeps dying ({end}); giving up");
+        if deaths.len() >= 5 {
+            // NOTE: Giving up while the screen is locked would leave nobody to open it again.
+            anyhow::ensure!(lock::was_locked(), "the shell keeps dying ({end}); giving up");
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        }
         eprintln!("najm: the shell died ({end}); starting it again");
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
@@ -70,7 +74,11 @@ fn main() -> anyhow::Result<()> {
     unsafe {
         libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
     }
-    let settings = najm_core::store::check()?;
-    let app = app::Shell::new(&settings.value);
+    // NOTE: A full disk or a file that can't be read is no reason to have no shell.
+    let settings = najm_core::store::check().map(|c| c.value).unwrap_or_else(|e| {
+        eprintln!("najm: checking the settings: {e:#}");
+        najm_core::store::read().unwrap_or_else(|_| najm_core::config::defaults())
+    });
+    let app = app::Shell::new(&settings);
     najm_ui::window::run(app, services::start)
 }

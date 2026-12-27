@@ -530,11 +530,10 @@ fn telegram_palette(s: &Scheme) -> Result<String> {
 
     let mut base: BTreeMap<String, String> = BTreeMap::new();
     for line in text.lines() {
-        if let Some((name, value)) = split(line) {
-            if is_colour(&value) {
+        if let Some((name, value)) = split(line)
+            && is_colour(&value) {
                 base.entry(name).or_insert_with(|| value[1..7].to_lowercase());
             }
-        }
     }
     let bg = base.get("windowBg").cloned().unwrap_or_else(|| if s.dark { "17212b".into() } else { "ffffff".into() });
     let fg = base.get("windowFg").cloned().unwrap_or_else(|| if s.dark { "f5f5f5".into() } else { "000000".into() });
@@ -1263,7 +1262,23 @@ fn applied(key: &str) -> bool {
     }
 }
 
+// NOTE: Before the shell has run for the first time there are no colours yet: najm's own violet, then.
+fn first_scheme() -> Result<()> {
+    use clap::Parser;
+    let file = state().join("scheme.json");
+    if file.exists() {
+        return Ok(());
+    }
+    let out = file.to_string_lossy().into_owned();
+    let cli = crate::cli::Cli::try_parse_from(["najm", "scheme", "--source", "#cdc0ec", "--mode", "dark", "--out", &out])?;
+    if let crate::cli::Cmd::Scheme(args) = cli.cmd {
+        crate::color::run(args)?;
+    }
+    Ok(())
+}
+
 pub fn apply(only: Option<String>, skip: Option<String>) -> Result<()> {
+    first_scheme()?;
     let s = Scheme::load()?;
     let list =
         |o: &Option<String>| o.as_deref().map(|v| v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect::<Vec<_>>());
@@ -1336,13 +1351,12 @@ pub fn remove(key: &str) -> Result<()> {
             for d in vesktop_dirs() {
                 rm(d.join("themes/najm.css"));
                 let sp = d.join("settings/settings.json");
-                if let Some(mut v) = std::fs::read_to_string(&sp).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
-                    if let Some(list) = v["enabledThemes"].as_array() {
+                if let Some(mut v) = std::fs::read_to_string(&sp).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                    && let Some(list) = v["enabledThemes"].as_array() {
                         let kept: Vec<Value> = list.iter().filter(|x| x.as_str() != Some("najm.css")).cloned().collect();
                         v["enabledThemes"] = Value::Array(kept);
                         put(&sp, serde_json::to_string_pretty(&v)?.as_bytes())?;
                     }
-                }
             }
         }
         "swayimg" => {

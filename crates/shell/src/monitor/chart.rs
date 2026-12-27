@@ -9,7 +9,7 @@ const FEWEST: f64 = 24.0;
 
 pub fn band_ink(look: &Look, i: usize) -> Color {
     let c = &look.c;
-    let base = if i % 2 == 0 { c.primary } else { c.tertiary };
+    let base = if i.is_multiple_of(2) { c.primary } else { c.tertiary };
     base.mix(c.surface_container, [0.0, 0.08, 0.42, 0.45][i.min(3)])
 }
 pub fn rest_ink(look: &Look) -> Color {

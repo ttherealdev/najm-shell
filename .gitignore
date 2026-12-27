@@ -1,6 +1,6 @@
 cli/target/
-*.bak-*
-.backup/
-RULES.md*.tmp
-RULES.md
 crates/target/
+*.bak-*
+*.tmp
+.backup/
+RULES.md

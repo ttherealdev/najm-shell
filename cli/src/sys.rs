@@ -46,11 +46,10 @@ fn temp(name: &str, label: Option<&str>) -> Option<f64> {
         if !input.exists() {
             continue;
         }
-        if let Some(l) = label {
-            if read(dir.join(format!("temp{i}_label"))).trim() != l {
+        if let Some(l) = label
+            && read(dir.join(format!("temp{i}_label"))).trim() != l {
                 continue;
             }
-        }
         return num(input).map(|v| v / 1000.0);
     }
     None
@@ -364,7 +363,7 @@ pub fn stream(interval: u64, limit: usize) -> Result<()> {
             disk_list = disks();
         }
 
-        cards.look(&pids(), tick % 15 == 0);
+        cards.look(&pids(), tick.is_multiple_of(15));
         let ps = procs(&users, boot, &cards);
         let threads: u64 = ps.iter().map(|(_, _, v)| v["threads"].as_u64().unwrap_or(1)).sum();
         let mut list: Vec<Value> = ps

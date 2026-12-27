@@ -1,8 +1,15 @@
+use clap::builder::styling::{AnsiColor, Styles};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
+const STYLES: Styles = Styles::styled()
+    .error(AnsiColor::Red.on_default().bold())
+    .valid(AnsiColor::Cyan.on_default().bold())
+    .literal(AnsiColor::Cyan.on_default())
+    .usage(AnsiColor::Magenta.on_default().bold());
+
 #[derive(Parser)]
-#[command(name = "najm", version, about = "Command line for the najm bar shell: colours, wallpapers, fuzzy search, IPC")]
+#[command(name = "najm", version, about = "The najm shell: a Hyprland shell that melts", styles = STYLES)]
 pub struct Cli {
     #[command(subcommand)]
     pub cmd: Cmd,
@@ -111,7 +118,7 @@ pub enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    #[command(about = "Call a function of the running shell: bar ipc media toggle")]
+    #[command(about = "Call a function of the running shell")]
     Ipc { target: String, function: String, args: Vec<String> },
     #[command(about = "Screenshots: freeze the screen, crop, save, copy, edit")]
     Shot {

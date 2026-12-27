@@ -220,12 +220,11 @@ impl Walls {
                     }
                     self.since = Some(minute);
                 }
-                Some((old, colours)) if s.colors.per_wall && old == path && !path.is_empty() && Memory::differ(&colours, &s.colors) => {
-                    if memory.remember(&path, &s.colors) {
+                Some((old, colours)) if s.colors.per_wall && old == path && !path.is_empty() && Memory::differ(&colours, &s.colors)
+                    && memory.remember(&path, &s.colors) => {
                         self.memory_turn += 1;
                         out.push(Effect::In(400, Do::KeepMemory(self.memory_turn)));
                     }
-                }
                 _ => {}
             }
         }

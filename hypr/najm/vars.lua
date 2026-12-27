@@ -9,20 +9,32 @@ local function find_cli()
     return "najm"
 end
 
+-- NOTE: The first one that is installed. What you pick in Settings › Default apps wins over these.
+local function first(...)
+    local all = { ... }
+    for _, cmd in ipairs(all) do
+        local program = cmd:match("^%S+")
+        for dir in (os.getenv("PATH") or "/usr/bin"):gmatch("[^:]+") do
+            local f = io.open(dir .. "/" .. program)
+            if f then f:close() return cmd end
+        end
+    end
+    return all[1]
+end
+
 local vars = {
     cli              = find_cli(),
     terminal         = "kitty",
-    browser          = "zen-beta",
-    editor           = "zeditor",
-    fileExplorer     = "strata",
+    browser          = first("zen-beta", "zen-browser", "firefox", "brave", "chromium", "google-chrome-stable"),
+    editor           = first("zeditor", "zed", "code", "kitty -e nvim"),
+    fileExplorer     = first("strata", "nautilus", "dolphin", "thunar", "nemo", "kitty -e yazi"),
     tuiFileExplorer  = "kitty -e yazi",
-    audioSettings    = "pwvucontrol",
-    lockCmd          = "najm lock",
+    audioSettings    = first("pwvucontrol", "pavucontrol", find_cli() .. " settings sound"),
+    lockCmd          = find_cli() .. " lock",
     sleepCmd         = "systemctl suspend",
 
-    monitors = {
-        { output = "HDMI-A-1", mode = "1920x1080@60", position = "0x0", scale = 1 },
-    },
+    -- NOTE: Empty: every screen gets its best mode. Settings › Screens keeps what you choose.
+    monitors = {},
 
     kbLayout            = "us,ara",
     kbOptions           = "grp:caps_toggle",

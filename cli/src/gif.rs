@@ -33,9 +33,9 @@ fn download(url: &str, to: &Path) -> Result<()> {
     }
     let part = to.with_extension("part");
     let ok = Command::new("curl")
-        .args(["-fsSL", "--max-time", "40", "-A", "najm-shell", "-o"])
+        .args(["-fsSL", "--proto", "=https", "--max-time", "40", "-A", "najm-shell", "-o"])
         .arg(&part)
-        .arg(url)
+        .args(["--", url])
         .status()
         .context("curl isn't installed")?
         .success();

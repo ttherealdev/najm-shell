@@ -480,6 +480,10 @@ pub fn dependencies(id: &str) -> Result<String> {
 }
 
 fn fetch(source: &str, expect: Option<&str>) -> Result<String> {
+    // NOTE: A plugin is a program: on the way through plain http anybody could swap it for another.
+    if source.starts_with("http://") {
+        bail!("that link isn't safe (http): use https");
+    }
     fs::create_dir_all(dir())?;
     let stage = Stage(dir().join(format!(".new-{}", std::process::id())));
     let _ = fs::remove_dir_all(&stage.0);
@@ -549,7 +553,9 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
         if e.file_name() == ".git" {
             continue;
         }
-        if src.is_dir() {
+        if e.file_type()?.is_symlink() {
+            std::os::unix::fs::symlink(fs::read_link(&src)?, &dst)?
+        } else if src.is_dir() {
             copy_dir(&src, &dst)?
         } else {
             fs::copy(&src, &dst).map(drop)?

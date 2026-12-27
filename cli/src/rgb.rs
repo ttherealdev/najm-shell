@@ -509,11 +509,10 @@ pub fn serve() -> Result<()> {
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
             let Ok(line) = line else { break };
-            if let Ok(v) = serde_json::from_str::<Value>(&line) {
-                if tx.send(v).is_err() {
+            if let Ok(v) = serde_json::from_str::<Value>(&line)
+                && tx.send(v).is_err() {
                     break;
                 }
-            }
         }
     });
 
@@ -617,8 +616,8 @@ pub fn serve() -> Result<()> {
                 }
                 shown.insert(tg.key.clone(), cols);
             }
-            if f < frames && !closing {
-                if let Ok(v) = rx.recv_timeout(Duration::from_millis(33)) {
+            if f < frames && !closing
+                && let Ok(v) = rx.recv_timeout(Duration::from_millis(33)) {
                     let mut v = v;
                     while let Ok(n) = rx.try_recv() {
                         v = n;
@@ -630,7 +629,6 @@ pub fn serve() -> Result<()> {
                     pending = true;
                     break 'fade;
                 }
-            }
         }
         if closing && !broke {
             let _ = conn.as_mut().map(|k| k.ask(0, REQUEST_CONTROLLER_COUNT, &[]));

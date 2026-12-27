@@ -126,11 +126,10 @@ fn defaults() -> BTreeMap<String, String> {
             in_def = l == "[Default Applications]";
             continue;
         }
-        if in_def {
-            if let Some((k, v)) = l.split_once('=') {
+        if in_def
+            && let Some((k, v)) = l.split_once('=') {
                 out.insert(k.to_string(), v.split(';').next().unwrap_or("").to_string());
             }
-        }
     }
     out
 }

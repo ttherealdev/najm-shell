@@ -14,6 +14,7 @@ TESTED_HYPRLAND="0.57"
 ASSUME_YES=0
 DRY_RUN=0
 NO_START=0
+NO_PACKAGES=0
 MODE="install"
 ONLY=""
 PLUGINS=""
@@ -42,6 +43,7 @@ ${B}najm installer${R} ${DIM}v$VERSION${R}
         --branch NAME       which branch to install   ${DIM}(default main)${R}
         --only LIST         only these parts          ${DIM}(hypr,terminal,nvim,strata,telegram,theme)${R}
         --plugins LIST      plugins to switch on      ${DIM}(emoji,night,tablet,rgb · "none")${R}
+        --no-packages       never install packages, only say what is missing
         --no-start          don't start the shell at the end
     -v, --version           print the version
 
@@ -58,6 +60,7 @@ while (( $# )); do
         --update) MODE="update" ;;
         --doctor) MODE="doctor" ;;
         --no-start) NO_START=1 ;;
+        --no-packages) NO_PACKAGES=1 ;;
         --dir) need_value "$@"; INSTALL_DIR="${2/#\~/$HOME}"; shift ;;
         --branch) need_value "$@"; BRANCH="$2"; shift ;;
         --only) need_value "$@"; ONLY="$2"; shift ;;
@@ -167,28 +170,35 @@ distro() { (. /etc/os-release 2>/dev/null; echo "${ID:-linux}"); }
 najm() { "$INSTALL_DIR/cli/target/release/najm" "$@"; }
 
 # ── What najm uses ──────────────────────────────────────────────────────
-# bin | Arch package | nixpkgs | what it's for | 1 = can't run without it
+# bin | Arch package | nixpkgs | what it's for | 2 = can't run without it, 1 = nice to have, 0 = only for one plugin
 DEPS=(
-    "Hyprland|hyprland|hyprland|the window manager|1"
-    "git|git|git|downloading and updating najm|1"
-    "curl|curl|curl|weather and GIFs|1"
-    "wl-copy|wl-clipboard|wl-clipboard|the clipboard|1"
-    "grim|grim|grim|screenshots|0"
-    "swappy|swappy|swappy|editing screenshots|0"
-    "gpu-screen-recorder|gpu-screen-recorder (AUR)|gpu-screen-recorder|screen recording|0"
-    "ffmpeg|ffmpeg|ffmpeg|thumbnails of videos, GIF stickers|0"
-    "mpv|mpv|mpv|video wallpapers|0"
-    "cava|cava|cava|the bars in the music player|0"
-    "hyprpicker|hyprpicker|hyprpicker|the colour picker|0"
-    "brightnessctl|brightnessctl|brightnessctl|laptop screen brightness|0"
-    "ddcutil|ddcutil|ddcutil|monitor brightness (DDC/CI)|0"
-    "hyprsunset|hyprsunset|hyprsunset|night light|0"
-    "fd|fd|fd|file search in the launcher|0"
-    "notify-send|libnotify|libnotify|notifications from scripts|0"
-    "nmcli|networkmanager|networkmanager|the Wi-Fi page|0"
-    "bluetoothctl|bluez-utils|bluez|the Bluetooth page|0"
+    "Hyprland|hyprland|hyprland|the window manager|2"
+    "git|git|git|downloading and updating najm|2"
+    "curl|curl|curl|weather and GIFs|2"
+    "wl-copy|wl-clipboard|wl-clipboard|the clipboard|2"
+    "fc-list|fontconfig|fontconfig|finding fonts|2"
+    "kitty|kitty|kitty|the terminal|1"
+    "fish|fish|fish|the terminal's shell|1"
+    "starship|starship|starship|the prompt in the terminal|1"
+    "fastfetch|fastfetch|fastfetch|the terminal's greeting|1"
+    "nvim|neovim|neovim|the editor najm sets up|1"
+    "grim|grim|grim|screenshots|1"
+    "swappy|swappy|swappy|editing screenshots|1"
+    "gpu-screen-recorder|gpu-screen-recorder|gpu-screen-recorder|screen recording|1"
+    "ffmpeg|ffmpeg|ffmpeg|thumbnails of videos, GIF stickers|1"
+    "mpv|mpv|mpv|video wallpapers|1"
+    "cava|cava|cava|the bars in the music player|1"
+    "hyprpicker|hyprpicker|hyprpicker|the colour picker|1"
+    "brightnessctl|brightnessctl|brightnessctl|laptop screen brightness|1"
+    "ddcutil|ddcutil|ddcutil|monitor brightness (DDC/CI)|1"
+    "hyprsunset|hyprsunset|hyprsunset|night light|1"
+    "fd|fd|fd|file search in the launcher|1"
+    "dconf|dconf|dconf|dark / light and the cursor in GTK apps|1"
+    "notify-send|libnotify|libnotify|notifications from scripts|1"
+    "nmcli|networkmanager|networkmanager|the Wi-Fi page|1"
+    "bluetoothctl|bluez-utils|bluez|the Bluetooth page|1"
     "ydotool|ydotool|ydotool|pasting emoji right away|0"
-    "sunshine|sunshine (AUR)|sunshine|plugin: tablet as a screen|0"
+    "sunshine|AUR:sunshine|sunshine|plugin: tablet as a screen|0"
     "openrgb|openrgb|openrgb|plugin: RGB lighting|0"
 )
 # What the shell is built against: pkg-config name | Arch package. With Nix, crates/shell.nix brings them.
@@ -202,17 +212,66 @@ LIBS=(
 )
 FONTS=(
     "inter|inter-font|inter|the shell's text"
-    "material symbols rounded|ttf-material-symbols-variable-git (AUR)|material-symbols|every icon"
+    "material symbols rounded|ttf-material-symbols-variable|material-symbols|every icon"
     "noto color emoji|noto-fonts-emoji|noto-fonts-color-emoji|colour emoji"
     "nerd font|ttf-jetbrains-mono-nerd|nerd-fonts.jetbrains-mono|terminal icons"
 )
+RUST_NEEDED="1.89"
 
 MISSING_REQ=()
 MISSING_OPT=()
-MISSING_PKG_ARCH=()
-MISSING_PKG_NIX=()
+PKG_ARCH=()
+PKG_EXTRA=()
+PKG_NIX=()
 
 version_lt() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" == "$1" && "$1" != "$2" ]]; }
+rust_version() { cargo --version 2>/dev/null | awk '{print $2}' || true; }
+on_arch() { (. /etc/os-release 2>/dev/null; [[ " ${ID:-} ${ID_LIKE:-} " == *" arch "* ]]) && have pacman; }
+as_root() { if have sudo; then sudo "$@"; elif have doas; then doas "$@"; else return 1; fi; }
+
+add_pkg() { # package, nix package, 0 = only for a plugin
+    PKG_NIX+=("$2")
+    if [[ $1 == AUR:* || $3 == 0 ]]; then PKG_EXTRA+=("${1#AUR:}"); else PKG_ARCH+=("$1"); fi
+}
+
+look_for() {
+    MISSING_REQ=(); MISSING_OPT=(); PKG_ARCH=(); PKG_EXTRA=(); PKG_NIX=()
+    local rv; rv="$(rust_version)"
+    if ! have nix-shell; then
+        if [[ -z "$rv" ]]; then
+            # rustup without a toolchain has a cargo that can't do anything
+            if have rustup; then MISSING_REQ+=("a Rust toolchain (rustup default stable)")
+            else MISSING_REQ+=("cargo"); add_pkg rust cargo 2; fi
+        elif version_lt "$rv" "$RUST_NEEDED"; then
+            MISSING_REQ+=("Rust $RUST_NEEDED or newer (yours is $rv)")
+        fi
+        have cc || { MISSING_REQ+=("a C compiler"); add_pkg gcc gcc 2; }
+        # Nix brings the libraries for the build by itself
+        local l lib pkg
+        have pkg-config || { MISSING_REQ+=("pkg-config"); add_pkg pkgconf pkg-config 2; }
+        for l in "${LIBS[@]}"; do
+            IFS='|' read -r lib pkg <<<"$l"
+            have pkg-config && pkg-config --exists "$lib" 2>/dev/null && continue
+            MISSING_REQ+=("$lib"); add_pkg "$pkg" "$pkg" 2
+        done
+    fi
+
+    local d bin arch nix why req
+    for d in "${DEPS[@]}"; do
+        IFS='|' read -r bin arch nix why req <<<"$d"
+        have "$bin" && continue
+        [[ $bin == Hyprland ]] && have hyprctl && continue
+        if [[ $req == 2 ]]; then MISSING_REQ+=("$bin"); else MISSING_OPT+=("$bin|$why"); fi
+        add_pkg "$arch" "$nix" "$req"
+    done
+    local fonts f needle
+    fonts="$({ fc-list : family 2>/dev/null || true; } | tr '[:upper:]' '[:lower:]')"
+    for f in "${FONTS[@]}"; do
+        IFS='|' read -r needle arch nix why <<<"$f"
+        [[ $fonts == *"$needle"* ]] && continue
+        MISSING_OPT+=("font: $needle|$why"); add_pkg "$arch" "$nix" 1
+    done
+}
 
 preflight() {
     section "Your system"
@@ -221,7 +280,7 @@ preflight() {
 
     if have hyprctl; then
         local hv
-        hv=$(hyprctl version -j 2>/dev/null | sed -n 's/.*"tag": *"v\{0,1\}\([0-9.]*\).*/\1/p' | head -1)
+        hv=$({ hyprctl version -j 2>/dev/null || true; } | sed -n 's/.*"tag": *"v\{0,1\}\([0-9.]*\).*/\1/p' | head -1)
         if [[ -n "$hv" ]] && version_lt "$hv" "$TESTED_HYPRLAND"; then
             warn "Hyprland $hv ${DIM}(najm's config is Lua, made on $TESTED_HYPRLAND: update if it errors)${R}"
         else
@@ -229,75 +288,63 @@ preflight() {
         fi
         in_hyprland || warn "not inside a Hyprland session ${DIM}(fine: the shell starts next time you log in)${R}"
     fi
-    if have cargo; then info "Rust $(cargo --version | awk '{print $2}')"
-    elif have nix-shell; then info "Rust ${DIM}(borrowed from nix-shell for the build)${R}"
-    else MISSING_REQ+=("cargo"); MISSING_PKG_ARCH+=("rust"); MISSING_PKG_NIX+=("cargo"); fi
+    local rv; rv="$(rust_version)"
+    if [[ -n "$rv" ]]; then info "Rust $rv"
+    elif have nix-shell; then info "Rust ${DIM}(borrowed from nix-shell for the build)${R}"; fi
 
-    # Nix brings the libraries for the build by itself
-    if ! have nix-shell; then
-        local l lib pkg
-        if ! have pkg-config; then
-            MISSING_REQ+=("pkg-config"); MISSING_PKG_ARCH+=("pkgconf")
-        else
-            for l in "${LIBS[@]}"; do
-                IFS='|' read -r lib pkg <<<"$l"
-                pkg-config --exists "$lib" 2>/dev/null || { MISSING_REQ+=("$lib (library)"); MISSING_PKG_ARCH+=("$pkg"); }
-            done
-        fi
-        have cc || { MISSING_REQ+=("a C compiler"); MISSING_PKG_ARCH+=("gcc"); }
-    fi
-
-    local d bin arch nix why req
-    for d in "${DEPS[@]}"; do
-        IFS='|' read -r bin arch nix why req <<<"$d"
-        have "$bin" && continue
-        [[ $bin == Hyprland ]] && have hyprctl && continue
-        if [[ $req == 1 ]]; then MISSING_REQ+=("$bin"); else MISSING_OPT+=("$bin|$why"); fi
-        MISSING_PKG_ARCH+=("${arch%% (AUR)*}"); MISSING_PKG_NIX+=("$nix")
-    done
-    local fonts f needle
-    fonts="$(fc-list : family 2>/dev/null | tr '[:upper:]' '[:lower:]')"
-    for f in "${FONTS[@]}"; do
-        IFS='|' read -r needle arch nix why <<<"$f"
-        [[ $fonts == *"$needle"* ]] && continue
-        MISSING_OPT+=("font: $needle|$why"); MISSING_PKG_ARCH+=("${arch%% (AUR)*}"); MISSING_PKG_NIX+=("$nix")
-    done
-
+    look_for
     if (( ${#MISSING_OPT[@]} == 0 && ${#MISSING_REQ[@]} == 0 )); then
         good "everything najm uses is installed"
+        return 0
+    fi
+    if (( ${#MISSING_REQ[@]} )); then
+        echo
+        say "${B}Needed${R} ${DIM}(najm can't be built or run without them)${R}"
+        printf "    ${WARN}○${R} %s\n" "${MISSING_REQ[@]}"
     fi
     if (( ${#MISSING_OPT[@]} )); then
         echo
         say "${B}Not installed${R} ${DIM}(najm works without them, minus the part each one does)${R}"
         local m
-        for m in "${MISSING_OPT[@]}"; do printf '    %s○%s %-26s %s%s%s\n' "$DIM" "$R" "${m%%|*}" "$DIM" "${m#*|}" "$R"; done
+        for m in "${MISSING_OPT[@]}"; do printf '    %s○%s %-32s %s%s%s\n' "$DIM" "$R" "${m%%|*}" "$DIM" "${m#*|}" "$R"; done
     fi
-    if (( ${#MISSING_REQ[@]} )); then
-        echo
-        warn "najm can't run without: ${B}${MISSING_REQ[*]}${R}"
-    fi
-    if (( ${#MISSING_REQ[@]} + ${#MISSING_OPT[@]} )); then
-        install_hint
-    fi
-    (( ${#MISSING_REQ[@]} == 0 || DRY_RUN )) || fail "install those first, then run this again"
+    install_missing
+    (( ${#MISSING_REQ[@]} == 0 || DRY_RUN )) || fail "still missing: ${MISSING_REQ[*]}. Install those, then run this again"
 }
 
-install_hint() {
+pacman_install() {
+    as_root pacman -S --needed --noconfirm "$@" && return 0
+    echo "If a download failed, your package list is old: run  sudo pacman -Syu  and then this again."
+    return 1
+}
+
+install_missing() {
     echo
     if on_nixos; then
         say "${DIM}add to environment.systemPackages (or take $NIXOS_URL):${R}"
-        say "  ${C1}$(printf '%s ' "${MISSING_PKG_NIX[@]}")${R}"
+        say "  ${C1}${PKG_NIX[*]}${R}"
         say "${DIM}tablet: services.sunshine.enable · RGB: services.hardware.openrgb.enable · monitor brightness: hardware.i2c.enable${R}"
-    elif [[ "$(distro)" =~ ^(arch|endeavouros|cachyos|manjaro|garuda)$ ]]; then
-        local helper=pacman
-        have paru && helper=paru
-        have yay && helper=yay
-        say "${DIM}on Arch (packages marked AUR need $helper):${R}"
-        say "  ${C1}$helper -S --needed $(printf '%s ' "${MISSING_PKG_ARCH[@]}")${R}"
-    else
-        say "${DIM}install them with your package manager (names may differ):${R}"
-        say "  ${C1}$(printf '%s ' "${MISSING_PKG_ARCH[@]}")${R}"
+        return 0
     fi
+    if ! on_arch; then
+        say "${DIM}install them with your package manager (names may differ):${R}"
+        say "  ${C1}${PKG_ARCH[*]} ${PKG_EXTRA[*]}${R}"
+        return 0
+    fi
+    (( ${#PKG_EXTRA[@]} )) && say "${DIM}for plugins, if you want them (sunshine is in the AUR): ${PKG_EXTRA[*]}${R}"
+    (( ${#PKG_ARCH[@]} )) || return 0
+    local all; mapfile -t all < <(printf '%s\n' "${PKG_ARCH[@]}" | sort -u)
+    say "${DIM}with pacman:${R} ${C1}${all[*]}${R}"
+    echo
+    if (( DRY_RUN )); then step "Installing ${#all[@]} packages" pacman_install "${all[@]}"; return 0; fi
+    if (( NO_PACKAGES )) || ! ask "Install these ${#all[@]} packages now?"; then return 0; fi
+    # ask for the password here: the step itself has no terminal to ask in
+    if have sudo && ! sudo -n true 2>/dev/null; then
+        sudo -v </dev/tty 2>/dev/tty || fail "can't install packages without your password. Run it yourself: sudo pacman -S --needed ${all[*]}"
+    fi
+    step "Installing ${#all[@]} packages" pacman_install "${all[@]}"
+    hash -r
+    look_for
 }
 
 # --- Choices  ---
@@ -526,6 +573,7 @@ update_all() {
 finish() {
     echo
     rule
+    if (( DRY_RUN )); then printf '\n  That is what would happen. Nothing was changed.\n\n'; return 0; fi
     printf '\n  %s%s✓ najm is in.%s  %sEnjoy the rice 🍚%s\n\n' "$OK" "$B" "$R" "$DIM" "$R"
     printf '  %sTry%s\n' "$B" "$R"
     local k

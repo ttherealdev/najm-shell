@@ -483,7 +483,7 @@ impl Fonts {
         let atlas = if emoji { &self.emoji } else { &self.letters };
         let premultiplied: Vec<u8>;
         let data = if emoji {
-            premultiplied = data.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]].map(|c| (c as u16 * p[3] as u16 / 255) as u8).into_iter().chain([p[3]])).collect();
+            premultiplied = data.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]].map(|c| (c as u16 * p[3] as u16 / 255) as u8).into_iter().chain([p[3]])).collect();
             &premultiplied
         } else {
             data

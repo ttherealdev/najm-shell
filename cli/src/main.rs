@@ -9,6 +9,7 @@ mod doctor;
 mod fuzzy;
 mod gif;
 mod guard;
+mod help;
 mod hypr;
 mod keyboard;
 mod paths;
@@ -33,7 +34,15 @@ fn shot_opts(f: &ShotFlags) -> capture::ShotOpts {
 }
 
 fn main() -> Result<()> {
-    match Cli::parse().cmd {
+    use clap::error::ErrorKind::{DisplayHelp, DisplayHelpOnMissingArgumentOrSubcommand};
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(e) if matches!(e.kind(), DisplayHelp | DisplayHelpOnMissingArgumentOrSubcommand) => {
+            return help::show(&std::env::args().skip(1).collect::<Vec<_>>());
+        }
+        Err(e) => e.exit(),
+    };
+    match cli.cmd {
         Cmd::Scheme(args) => color::run(args),
         Cmd::Wall { cmd: WallCmd::List { dirs, size } } => wall::list(&dirs, size),
         Cmd::Db { cmd } => match cmd {

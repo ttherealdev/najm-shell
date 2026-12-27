@@ -31,7 +31,10 @@ fn stamp() -> String {
         .unwrap_or_default()
 }
 pub(crate) fn hyprctl(args: &[&str]) -> Option<String> {
-    Command::new("hyprctl").args(args).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    // NOTE: Without a running Hyprland it prints that as if it were the answer.
+    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
+    let out = Command::new("hyprctl").args(args).output().ok().filter(|o| o.status.success())?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 fn ok(s: &str) {
     println!("  \x1b[32m✓\x1b[0m {s}");
@@ -114,13 +117,21 @@ pub fn install(copy: bool) -> Result<()> {
     }
     reload()?;
     println!();
-    check()
+    if let Err(e) = check() {
+        warn(&format!("installed, but there is something to look at: {e}"));
+    }
+    Ok(())
+}
+
+fn is_najms(backup: &Path) -> bool {
+    backup.join("najm/binds").is_dir()
 }
 
 pub fn uninstall() -> Result<()> {
     let mut all: Vec<PathBuf> = std::fs::read_dir(backups()).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
     all.sort();
-    let Some(last) = all.pop() else { bail!("no backup in {}", backups().display()) };
+    // NOTE: A backup with najm's own config in it was made after installing: it isn't what was there before.
+    let last = all.into_iter().rfind(|b| !is_najms(b));
     for name in ["hyprland.lua", "najm"] {
         let t = hypr_dir().join(name);
         if t.is_symlink() || t.is_file() {
@@ -129,6 +140,10 @@ pub fn uninstall() -> Result<()> {
             std::fs::remove_dir_all(&t)?;
         }
     }
+    let Some(last) = last else {
+        ok("there was no config before najm's, so there is none to put back");
+        return reload();
+    };
     let st = Command::new("cp").arg("-a").arg(format!("{}/.", last.display())).arg(hypr_dir()).status()?;
     if !st.success() {
         bail!("restoring failed");
@@ -283,6 +298,13 @@ pub fn bind(id: &str, keys: &[String], reset: bool) -> Result<()> {
     Ok(())
 }
 
+// NOTE: Reads both `"kitty"` and `first("a", "b")`, which is the first of them that is installed.
+fn choice(value: &str) -> Option<String> {
+    let all: Vec<&str> = value.split('"').skip(1).step_by(2).collect();
+    let there = |c: &&&str| c.split_whitespace().next().is_some_and(on_path);
+    let one = if value.starts_with("first(") { all.iter().find(there).or(all.first()) } else { all.first().filter(|_| value.starts_with('"')) };
+    one.map(|c| c.to_string())
+}
 fn apps() -> Vec<(String, String)> {
     let mut out: BTreeMap<String, String> = BTreeMap::new();
     for f in [project().join("najm/vars.lua"), najm_cfg().join("hypr.lua")] {
@@ -293,12 +315,9 @@ fn apps() -> Vec<(String, String)> {
                 continue;
             }
             for name in ["terminal", "browser", "editor", "fileExplorer", "tuiFileExplorer", "audioSettings"] {
-                if let Some(rest) = l.strip_prefix(name) {
-                    if let Some(v) =
-                        rest.trim_start().strip_prefix('=').and_then(|r| r.trim().strip_prefix('"')).and_then(|r| r.split('"').next())
-                    {
-                        out.insert(name.to_string(), v.to_string());
-                    }
+                let Some(value) = l.strip_prefix(name).and_then(|r| r.trim_start().strip_prefix('=')) else { continue };
+                if let Some(cmd) = choice(value.trim()) {
+                    out.insert(name.to_string(), cmd);
                 }
             }
         }
@@ -406,4 +425,17 @@ pub fn edit() -> Result<()> {
     let editor = std::env::var("EDITOR").unwrap_or_else(|_| "xdg-open".into());
     Command::new("sh").args(["-c", &format!("{editor} \"$1\""), "sh"]).arg(&f).status()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_first_app_that_is_there() {
+        assert_eq!(choice("\"kitty -e yazi\","), Some("kitty -e yazi".into()));
+        assert_eq!(choice("first(\"not-here-at-all\", \"sh -c x\", \"cat\"),"), Some("sh -c x".into()));
+        assert_eq!(choice("first(\"not-here\", \"nor-this\"),"), Some("not-here".into()));
+        assert_eq!(choice("find_cli(),"), None);
+    }
 }

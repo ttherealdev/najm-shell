@@ -15,9 +15,10 @@ fn path() -> Result<PathBuf> {
 
 pub fn call(args: &[String]) -> Result<String> {
     let mut s = UnixStream::connect(path()?).context("the shell isn't running")?;
+    s.set_read_timeout(Some(Duration::from_secs(4)))?;
     writeln!(s, "{}", serde_json::to_string(args)?)?;
     let mut answer = String::new();
-    s.read_to_string(&mut answer)?;
+    s.read_to_string(&mut answer).context("the shell doesn't answer")?;
     match answer.strip_prefix("error: ") {
         Some(e) => bail!("{}", e.trim()),
         None => Ok(answer),

@@ -18,8 +18,11 @@ pub fn open() -> Result<Connection> {
     let path = state().join("najm.db");
     std::fs::create_dir_all(path.parent().unwrap())?;
     let conn = Connection::open(&path).with_context(|| format!("opening {}", path.display()))?;
-    conn.pragma_update(None, "journal_mode", "WAL")?;
+    // NOTE: What was copied and every notification are in here: nobody else's business.
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(path.parent().unwrap(), std::fs::Permissions::from_mode(0o700));
     conn.busy_timeout(std::time::Duration::from_secs(2))?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
     migrate(&conn)?;
     Ok(conn)
 }

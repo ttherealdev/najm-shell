@@ -1,3 +1,4 @@
+test -d ~/.local/bin; and fish_add_path -g ~/.local/bin
 status is-interactive; or exit
 
 set -g fish_greeting ""
