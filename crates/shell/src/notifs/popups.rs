@@ -19,7 +19,7 @@ pub fn view(look: &Look, ui: &mut Ui<Act>, blocked: bool) -> Option<(El<Act>, Ha
     let room = ui.size.0 - look.m.frame * 2.0;
     let grows = look.s.settings.bar.panels == "morph" && look.m.style != Style::Band;
     let w = if grows { ui.place(island.id()).map_or(400.0, |r| r.w).clamp(400.0, room) } else { 400.0 };
-    let panel = Panel { id: Id::new("popups"), island, side, width: w, radius: 26.0, amount: 0.14, min_height: 60.0, open: !entries.is_empty() && !blocked };
+    let panel = Panel { id: Id::new("popups"), island, side, width: w, inside: w, radius: 26.0, amount: 0.14, min_height: 60.0, open: !entries.is_empty() && !blocked };
     panel.build(look, ui, |ui| {
         let mut list = col().pad_all(6.0);
         for (i, e) in entries.iter().enumerate() {

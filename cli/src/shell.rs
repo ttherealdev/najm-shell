@@ -103,7 +103,12 @@ fn stop() -> Result<()> {
 
 pub fn restart() -> Result<()> {
     stop()?;
-    start()
+    start()?;
+    // NOTE: Hyprland doesn't see changes in najm's shortcuts by itself: they are data, not its config.
+    if crate::hypr::installed() {
+        crate::hypr::hyprctl(&["reload"]);
+    }
+    Ok(())
 }
 
 pub fn status() -> Result<()> {

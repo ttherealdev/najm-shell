@@ -148,6 +148,7 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> Option<(El<Act>, Hang)> {
         island: Island::Left,
         side: Side::Start,
         width,
+        inside: width,
         radius: 26.0,
         amount: 0.12,
         min_height: 60.0,

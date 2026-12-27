@@ -131,6 +131,7 @@ pub struct El<A> {
     on: On<A>,
     measured: Option<(f32, f32, f32, f32)>,
     soft: Option<(Id, Tween)>,
+    soft_wide: bool,
     settle: Option<(Id, Tween)>,
     fold: f32,
     natural: (f32, f32),
@@ -221,6 +222,7 @@ impl<A> El<A> {
             on: On::default(),
             measured: None,
             soft: None,
+            soft_wide: true,
             settle: None,
             fold: 1.0,
             natural: (0.0, 0.0),
@@ -361,6 +363,11 @@ impl<A> El<A> {
         self.soft = Some((id, t));
         self
     }
+    // NOTE: Only the height is animated: for what has a width that already moves by itself.
+    pub fn soft_tall(mut self, id: Id, t: Tween) -> Self {
+        (self.soft, self.soft_wide) = (Some((id, t)), false);
+        self
+    }
     pub fn fold(mut self, k: f32) -> Self {
         self.fold = k.clamp(0.0, 1.0);
         self
@@ -442,7 +449,7 @@ impl<A> El<A> {
         self.natural = size;
         if let Some((id, tween)) = self.soft {
             let v = lay.motion.to(id.with("size"), [size.0, size.1, 0.0, 0.0], tween);
-            size = (v[0], v[1]);
+            size = (if self.soft_wide { v[0] } else { size.0 }, v[1]);
         }
         size.1 *= self.fold;
         self.measured = Some((w, h, size.0, size.1));

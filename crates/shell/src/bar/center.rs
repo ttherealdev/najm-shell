@@ -1,7 +1,7 @@
 use crate::act::Act;
 use crate::app::Look;
 use crate::clock;
-use crate::quick::{self, Page};
+use crate::quick::{self, Page, clocks};
 use crate::services::weather;
 use crate::theme::BODY;
 use crate::widgets::BarButton;
@@ -18,6 +18,14 @@ pub fn kids(look: &Look, ui: &mut Ui<Act>) -> Vec<El<Act>> {
         let date = if r.date_format.is_empty() { "ddd d MMM" } else { &r.date_format };
         content.push(stack().sized(3.0, 3.0).round(1.5).bg(c.outline));
         content.push(text(clock::format(now, date), BODY, c.text_quiet));
+    }
+    if r.clocks_in_bar {
+        for zone in r.clocks.iter().take(2) {
+            let Some(t) = clocks::there(now, zone) else { continue };
+            content.push(stack().sized(3.0, 3.0).round(1.5).bg(c.outline));
+            content.push(text(clocks::city(zone), BODY, c.text_quiet));
+            content.push(text(clock::format(&t, clocks::hours(look)), Type { weight: DEMI, tabular: true, ..BODY }, c.text));
+        }
     }
     let unread = look.s.notifs.unread() > 0;
     let bell = BarButton { icon: Some("notifications"), fill: if unread { 1.0 } else { 0.0 }, badge: unread, ..BarButton::new(look, Id::new("bell")) };

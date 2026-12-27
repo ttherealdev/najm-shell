@@ -2,6 +2,7 @@ use super::find::{CATEGORIES, Face, Item, Mode, search};
 use super::{Do, Launcher, act};
 use crate::act::Act;
 use crate::app::{Look, Shape};
+use crate::gadgets;
 use crate::panel::{Drawer, From, Hang};
 use crate::theme::{BODY, SMALL};
 use crate::wallpaper::strip;
@@ -11,8 +12,8 @@ use najm_ui::el::{Axis, El, FieldLook, Ui, col, filler, icon, image, row, scroll
 use najm_ui::images::Fit;
 use najm_ui::text::{BLACK, BOLD, DEMI, MEDIUM, Type};
 
-const W: f32 = 720.0;
-const H: f32 = 540.0;
+const W: f32 = 800.0;
+const H: f32 = 646.0;
 const DOCK_H: f32 = 290.0;
 const PAD: f32 = 18.0;
 const GAP: f32 = 12.0;
@@ -20,7 +21,7 @@ const HEAD: f32 = 25.0;
 const CHIPS: f32 = 40.0;
 const FIELD: f32 = 60.0;
 const INNER: f32 = W - PAD * 2.0;
-pub const COLUMNS: usize = 6;
+pub const COLUMNS: usize = 7;
 
 pub fn cell_height(m: Mode) -> f32 {
     if m.rows() { 62.0 } else { 112.0 }
@@ -33,12 +34,16 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> (El<Act>, Option<(El<Act>, Hang)>)
     let l = &look.s.launcher;
     let id = Id::new("launcher");
     let dock = l.mode == Mode::Walls;
-    let w = ui.glide(id.with("w"), if dock { (ui.size.0 - 160.0).min(1180.0) } else { W }, look.m.island());
+    let place = look.s.settings.launcher.device.as_str();
+    let items = if dock || place == "off" { vec![] } else { look.s.gadgets.items(&look.s.links) };
+    let beside = look.s.gadgets.chosen(&items).filter(|_| ui.size.0 >= W + gadgets::WIDE + 60.0);
+    let k = ui.glide(id.with("device"), if beside.is_some() { 1.0 } else { 0.0 }, look.m.island());
+    let w = ui.glide(id.with("w"), if dock { (ui.size.0 - 160.0).min(1180.0) } else { W }, look.m.island()) + (gadgets::WIDE + PAD) * k;
     let h = ui.glide(id.with("h"), if dock { DOCK_H } else { H }, look.m.island());
     let edge = edge(look, ui, ui.now_at(id.with("away")).unwrap_or(1.0), w);
 
     let drawer = Drawer { id, from: From::Bottom, size: (w, h), radius: 28.0, amount: 0.1, beyond: 5.0, open: l.shown() };
-    let panel = drawer.build(look, ui, |ui| content(look, ui, id, l, w).enter(act(Do::Panel(true))).leave(act(Do::Panel(false))).pull(|p| act(Do::Pull(p.y))));
+    let panel = drawer.build(look, ui, |ui| content(look, ui, id, l, w, beside.map(|i| (i, &items[..], place == "left"))).enter(act(Do::Panel(true))).leave(act(Do::Panel(false))).pull(|p| act(Do::Pull(p.y))));
     (edge, panel)
 }
 
@@ -53,7 +58,7 @@ fn edge(look: &Look, ui: &mut Ui<Act>, away: f32, width: f32) -> El<Act> {
     stack().fill_w().fill_h().kid(strip.float((0.5, 1.0), (0.0, 0.0)))
 }
 
-fn content(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Launcher, width: f32) -> El<Act> {
+fn content(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Launcher, width: f32, device: Option<(&gadgets::Item, &[gadgets::Item], bool)>) -> El<Act> {
     let grid = if l.mode == Mode::Walls {
         let room = (width - PAD * 2.0, DOCK_H - PAD * 2.0 - HEAD - FIELD - GAP * 3.0 - 4.0);
         stack().pad([0.0, 4.0, 0.0, 0.0]).kid(strip::view(look, ui, id.with("strip"), &look.s.walls.strip, (150.0, 88.0), room, true))
@@ -66,7 +71,12 @@ fn content(look: &Look, ui: &mut Ui<Act>, id: Id, l: &Launcher, width: f32) -> E
     let chips = stack().fill_w().h(CHIPS * k).clip().opacity(seen).kids((k > 0.0).then(|| chips(look, ui, id.with("category"), l)));
     let head = head(look, l);
     let field = field(look, ui, id, l);
-    col().pad_all(PAD).gap(GAP).kid(head).kid(grid.fill_w().fill_h()).kid(chips).kid(field)
+    let apps = col().pad_all(PAD).gap(GAP).kid(head).kid(grid.fill_w().fill_h()).kid(chips).kid(field);
+    let Some((item, all, left)) = device else { return apps };
+    let card = gadgets::card(look, ui, id.with("beside"), all, item);
+    let card = row().fill_h().pad([if left { PAD } else { 0.0 }, PAD, if left { 0.0 } else { PAD }, PAD]).kid(card);
+    let apps = apps.w(W).fill_h();
+    if left { row().kid(card).kid(apps) } else { row().kid(apps).kid(card) }
 }
 
 fn found(look: &Look, l: &Launcher) -> usize {

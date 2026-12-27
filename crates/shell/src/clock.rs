@@ -12,7 +12,7 @@ pub fn format(t: &Zoned, pattern: &str) -> String {
             rest = quoted.get(end + 1..).unwrap_or("");
             continue;
         }
-        let run = rest.len() - rest.trim_start_matches(c).len();
+        let run = (rest.len() - rest.trim_start_matches(c).len()) / c.len_utf8();
         let code = match (c, run) {
             ('d', 1) => "%-d",
             ('d', 2) => "%d",
@@ -70,5 +70,12 @@ mod tests {
         ] {
             assert_eq!(format(&t, pattern), want);
         }
+    }
+
+    #[test]
+    fn other_signs_stay_as_they_are() {
+        let t: Zoned = "2026-12-27T06:51[America/New_York]".parse().unwrap();
+        assert_eq!(format(&t, "h:mm AP  ·  dddd"), "6:51 AM  ·  Sunday");
+        assert_eq!(format(&t, "d··M → yyyy"), "27··12 → 2026");
     }
 }

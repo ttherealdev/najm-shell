@@ -19,6 +19,8 @@ pub struct Panel {
     pub island: Island,
     pub side: Side,
     pub width: f32,
+    // NOTE: How wide the content will be in the end. It is laid out once, and the panel moves around it.
+    pub inside: f32,
     pub radius: f32,
     pub amount: f32,
     pub min_height: f32,
@@ -92,15 +94,22 @@ impl Panel {
             (x + w / 2.0, y + slide + h / 2.0),
             self.amount * look.s.settings.motion.deform.max(0.0),
         );
+        // NOTE: While the panel is still far from its size, the content would be cut: it waits until it fits.
+        let there = (1.0 - ((w - self.inside).abs() / self.inside - 0.02) / 0.10).clamp(0.0, 1.0);
         let content = content(ui)
-            .w(w)
-            .opacity((1.0 - away).clamp(0.0, 1.0))
+            .w(self.inside)
+            .opacity((1.0 - away).clamp(0.0, 1.0) * there)
             .jelly(jelly)
             .shift(0.0, slide);
         let sheet = col()
             .w(w)
             .min_h(self.min_height)
-            .soft(id, m.island())
+            .side(match self.side {
+                Side::Start => najm_ui::el::Side::Start,
+                Side::Center => najm_ui::el::Side::Center,
+                Side::End => najm_ui::el::Side::End,
+            })
+            .soft_tall(id, m.island())
             .clip()
             .solid()
             .id(id)

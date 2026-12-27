@@ -69,7 +69,7 @@ settings! {
     player: Player { hover_open: bool = true, hover_delay: u32 = 140, drift: bool = true }
     launcher: Launcher {
         hover_open: bool = true, hover_delay: u32 = 120, categories: bool = true, pop_in: bool = true,
-        wall_style: String = s("gallery"), wall_preview: bool = true, calc: bool = true, emoji: bool = true, files: bool = true,
+        wall_style: String = s("gallery"), wall_preview: bool = true, calc: bool = true, emoji: bool = true, files: bool = true, device: String = s("right"),
     }
     wallpaper: Wallpaper {
         path: String = s(""), folders: Vec<String> = vec![s("~/Pictures/Wallpapers")], animated: bool = true,
@@ -110,7 +110,7 @@ settings! {
         dnd: bool = false, dnd_until: f64 = 0.0, popup_at: String = s("clock"), timeout: u32 = 6, critical_stays: bool = true,
         history: bool = true, max_popups: usize = 3, muted: Vec<String> = vec![], privacy: bool = false, show_images: bool = true,
     }
-    devices: Devices { usb: bool = true, usb_removed: bool = true, usb_inputs: bool = true }
+    devices: Devices { usb: bool = true, usb_removed: bool = true, usb_inputs: bool = true, window: bool = true }
     battery: Battery { warn: bool = true, low: u32 = 20, empty: u32 = 10, saver: bool = true, devices: bool = true }
     monitor: Monitor { history: bool = true }
     clip: Clip { enabled: bool = true, max: u32 = 300 }
@@ -131,7 +131,7 @@ settings! {
         terminal: String = s("kitty.desktop"), terminal_cmd: String = s("kitty"), browser: String = s(""), browser_cmd: String = s(""),
         files: String = s(""), files_cmd: String = s(""), editor: String = s(""), editor_cmd: String = s(""),
     }
-    region: Region { clock24: bool = false, seconds: bool = false, show_date: bool = true, date_format: String = s("ddd d MMM") }
+    region: Region { clock24: bool = false, seconds: bool = false, show_date: bool = true, date_format: String = s("ddd d MMM"), clocks: Vec<String> = vec![], clocks_in_bar: bool = true }
     weather: Weather { enabled: bool = false, city: String = s(""), units: String = s("metric"), in_bar: bool = true }
     motion: Motion { speed: f32 = 1.0, deform: f32 = 1.0 }
     display: Display { brightness: Map<String, Value> = Map::new(), brightness_mode: String = s("auto"), step: u32 = 5 }

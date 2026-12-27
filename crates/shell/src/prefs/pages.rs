@@ -1,4 +1,5 @@
 use super::{Do, Prefs, act};
+use crate::quick::clocks;
 use crate::act::Act;
 use crate::app::{Shape, Shell};
 use crate::services::audio::Target;
@@ -394,6 +395,7 @@ impl Now<'_> {
             ]),
             group("Look", "", [
                 self.switch(("launcher", "categories"), "category", "Categories", "Chips above the search: Internet, Develop, Games, …"),
+                self.choose(("launcher", "device"), "devices", "What is plugged in", "A phone, controller, USB stick or headphones, beside the apps", &[("left", "Left", ""), ("right", "Right", ""), ("off", "Off", "")]),
                 self.switch(("launcher", "popIn"), "auto_awesome", "Pop in", "Apps pop in one after another when it opens"),
             ]),
             group("Wallpaper picker", "Type >wall in the launcher, or bind najm ipc wallpaper pick", [
@@ -461,6 +463,7 @@ impl Now<'_> {
                 self.switch(("devices", "usb"), "usb", "Tell me when I plug something in", ""),
                 self.switch(("devices", "usbRemoved"), "usb_off", "And when I unplug it", "").filter(|_| usb),
                 self.switch(("devices", "usbInputs"), "keyboard", "Keyboards and mice too", "").filter(|_| usb),
+                self.switch(("devices", "window"), "smartphone", "Show phones and tablets at once", "The launcher comes up when you plug one in, and leaves by itself").filter(|_| usb),
             ]),
             group("Volume & brightness pop-up", "A small level that melts out of the frame when you change them", [
                 self.switch(("osd", "enabled"), "tune", "Show it", ""),
@@ -728,6 +731,25 @@ impl Now<'_> {
                 row("schedule", z.rsplit('/').next().unwrap_or(z).replace('_', " "), z.clone(), Kind::One(*z == self.p.zone, act(Do::Zone(z.clone()))))
             }));
         }
+        let mut others: Vec<Option<Row>> = vec![];
+        for (i, z) in r.clocks.iter().enumerate() {
+            let time = clocks::there(&s.now, z).map_or("Unknown time zone".into(), |t| clock::format(&t, if r.clock24 { "HH:mm  ·  dddd" } else { "h:mm AP  ·  dddd" }));
+            let less: Vec<&String> = r.clocks.iter().enumerate().filter(|(k, _)| *k != i).map(|c| c.1).collect();
+            others.push(row("schedule", clocks::city(z), time, Kind::Buttons(vec![("close", false, act(Do::Set("region", "clocks", serde_json::json!(less))))])));
+        }
+        if r.clocks.len() < clocks::MOST {
+            let find = self.p.typed("find.clock").unwrap_or_default();
+            others.push(row("add", "Add a city", if r.clocks.is_empty() { "Its time shows in the calendar" } else { "" }, Kind::Wide("find.clock", find.into(), "New York, Cairo, Tokyo…".into())));
+            let q = find.trim().to_lowercase().replace(' ', "_");
+            if q.len() > 1 {
+                others.extend(self.p.zones.iter().filter(|z| z.to_lowercase().contains(&q) && !r.clocks.contains(z)).take(8).map(|z| {
+                    let more: Vec<&String> = r.clocks.iter().chain([z]).collect();
+                    let time = clocks::there(&s.now, z).map_or(String::new(), |t| clock::format(&t, if r.clock24 { "HH:mm" } else { "h:mm AP" }));
+                    row("public", clocks::city(z), format!("{time}  ·  {z}"), Kind::Buttons(vec![("add", true, act(Do::Set("region", "clocks", serde_json::json!(more))))]))
+                }));
+            }
+        }
+        others.push(self.switch(("region", "clocksInBar"), "width_full", "Next to the clock", "The first two, in the bar").filter(|_| !r.clocks.is_empty()));
         let on = s.settings.weather.enabled;
         let sky = match &s.weather {
             _ if !on => "Off".into(),
@@ -741,6 +763,7 @@ impl Now<'_> {
         let formats = formats.iter().map(|f| choice(clock::format(&s.now, f), "", r.date_format == *f, act(Do::Set("region", "dateFormat", (*f).into())))).collect();
         vec![
             group("Time zone", "A small terminal asks for your password · on NixOS, time.timeZone in your config wins", zones),
+            group("Clocks of other cities", "Under the calendar: click the clock", others),
             group("Weather", "From Open-Meteo: free, no account. Only the city name is sent, and only while this is on", [
                 self.switch(("weather", "enabled"), "partly_cloudy_day", "Weather", &sky),
                 self.write(("weather", "city"), "location_on", "City", "Empty: from your time zone", "Auto").map(|r| r.on(on)),

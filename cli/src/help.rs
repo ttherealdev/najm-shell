@@ -61,7 +61,7 @@ const GROUPS: &[(&str, &[Entry])] = &[
         e("clip", "the clipboard's history", &["najm clip list --limit 5", "najm clip clear"]),
         e("notif", "the notifications' history", &["najm notif list --limit 5", "najm notif read all"]),
         e("sys", "the monitor's numbers, live", &["najm sys stream"]),
-        e("devices", "USB devices", &["najm devices list", "najm devices watch"]),
+        e("devices", "what is plugged in: a window, or a list", &["najm devices show", "najm devices list", "najm devices watch"]),
         e("weather", "the weather, as JSON", &["najm weather", "najm weather --refresh"]),
         e("wall", "wallpapers in a folder", &["najm wall list ~/Pictures/Wallpapers"]),
         e("fuzzy", "rank lines against a word", &["ls | najm fuzzy conf"]),

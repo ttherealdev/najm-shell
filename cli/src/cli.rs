@@ -572,12 +572,22 @@ pub enum ConfigCmd {
 pub enum DevicesCmd {
     #[command(about = "USB devices plugged in now (JSON)")]
     List,
+    #[command(about = "The same, with everything that is known about each: battery, storage, speed (JSON)")]
+    Info,
+    #[command(about = "Open a drive or phone in the file manager, by its port from the list")]
+    Open { port: String },
+    #[command(about = "Unmount a drive and switch it off")]
+    Eject { port: String },
+    #[command(about = "The launcher, with your devices beside the apps (again = close)")]
+    Show,
     #[command(about = "Send a notification when a USB device is plugged in or removed, until stopped")]
     Watch {
         #[arg(long, help = "Not when one is removed")]
         no_removed: bool,
         #[arg(long, help = "Not for keyboards and mice")]
         no_inputs: bool,
+        #[arg(long, hide = true)]
+        shell: bool,
     },
 }
 

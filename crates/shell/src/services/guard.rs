@@ -1,11 +1,7 @@
-use super::{Helper, cli};
+use super::cli;
 use serde::Deserialize;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
-
-pub fn devices(args: &[&str]) -> Option<Helper> {
-    Helper::start(Command::new(cli::program()).args(["devices", "watch"]).args(args).stdout(Stdio::null()))
-}
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

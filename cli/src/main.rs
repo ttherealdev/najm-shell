@@ -104,7 +104,11 @@ fn main() -> Result<()> {
         Cmd::Guard { dry_run } => guard::run(dry_run),
         Cmd::Devices { cmd } => match cmd {
             DevicesCmd::List => devices::list(),
-            DevicesCmd::Watch { no_removed, no_inputs } => devices::watch(!no_removed, !no_inputs),
+            DevicesCmd::Info => devices::info(),
+            DevicesCmd::Open { port } => devices::open_at(&port),
+            DevicesCmd::Eject { port } => devices::eject_at(&port),
+            DevicesCmd::Show => shell::ipc("launcher", "toggle", &[]),
+            DevicesCmd::Watch { no_removed, no_inputs, shell } => devices::watch(!no_removed, !no_inputs, shell),
         },
         Cmd::Gif { how, url, id, mp4, title } => gif::run(&how, &url, id, mp4, title),
         Cmd::Weather { refresh, guess } => {

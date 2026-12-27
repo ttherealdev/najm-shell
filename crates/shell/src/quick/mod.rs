@@ -2,6 +2,7 @@ pub mod calendar;
 mod home;
 mod pages;
 mod walls;
+pub mod clocks;
 mod weather;
 
 use crate::act::Act;
@@ -264,7 +265,7 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> Option<(El<Act>, Hang)> {
     let open = q.machine.shown();
     let w = ui.glide(id.with("w"), want, if open { look.m.island() } else { Tween::new(0.0, Curve::Linear) });
 
-    let panel = Panel { id, island, side: if clock { Side::Center } else { Side::End }, width: w, radius: 26.0, amount: 0.12, min_height: page.min_height(), open };
+    let panel = Panel { id, island, side: if clock { Side::Center } else { Side::End }, width: w, inside: want, radius: 26.0, amount: 0.12, min_height: page.min_height(), open };
     let turn = q.turn;
     let (el, hang) = panel.build(look, ui, |ui| {
         let seen = ui.glide_in(id.with(("page", turn)), 0.0, 1.0, Tween::new(220.0 * look.m.pace, Curve::OutCubic));
@@ -277,9 +278,9 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> Option<(El<Act>, Hang)> {
             Page::Sound => pages::sound(look, ui, id),
             Page::Plugin => crate::plugins::page(look, ui, id),
             Page::Keys => pages::keyboard(look, ui, id),
-            Page::Calendar => calendar::view(look, ui, id, w),
-            Page::Weather => weather::view(look, ui, id, w),
-            Page::Walls => walls::view(look, ui, id, w),
+            Page::Calendar => calendar::view(look, ui, id, want),
+            Page::Weather => weather::view(look, ui, id, want),
+            Page::Walls => walls::view(look, ui, id, want),
         };
         inside.opacity(seen).enter(act(Do::Panel(true))).leave(act(Do::Panel(false)))
     })?;

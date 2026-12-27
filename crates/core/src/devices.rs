@@ -3,14 +3,14 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::net::{
     AddressFamily, RecvFlags, SocketFlags, SocketType, bind, netlink, recv, socket_with,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const SETTLED: Duration = Duration::from_millis(700);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Drive,
@@ -23,6 +23,7 @@ pub enum Kind {
     Printer,
     Bluetooth,
     Network,
+    #[default]
     Other,
 }
 
@@ -30,7 +31,7 @@ impl Kind {
     pub fn label(self) -> &'static str {
         match self {
             Self::Drive => "USB drive",
-            Self::Phone => "Phone or camera",
+            Self::Phone => "Phone or tablet",
             Self::Keyboard => "Keyboard",
             Self::Mouse => "Mouse",
             Self::Gamepad => "Game controller",
@@ -104,6 +105,10 @@ fn read(dir: &Path, port: String) -> Option<Device> {
     let kind = kind(dir, &port, product.as_deref().unwrap_or_default());
     let maker = attr(dir, "manufacturer").filter(|m| m.chars().any(char::is_alphabetic));
     let name = match (maker, product) {
+        _ if known(&id, kind).is_some() => known(&id, kind).unwrap_or_default().into(),
+        (_, p) if kind == Kind::Phone && p.as_ref().is_none_or(|p| p.to_lowercase().contains("android")) => {
+            brand(&id).map_or("Android device".into(), |b| format!("{b} device"))
+        }
         (Some(m), Some(p)) if p.to_lowercase().contains(&m.to_lowercase()) => p,
         (Some(m), Some(p)) => format!("{m} {p}"),
         (None, Some(p)) => p,
@@ -136,6 +141,7 @@ fn kind(dir: &Path, port: &str, product: &str) -> Kind {
         || interfaces
             .iter()
             .any(|i| attr(i, "interface").is_some_and(|n| n == "MTP"))
+        || is_android(&interfaces, product)
     {
         return Kind::Phone;
     }
@@ -179,6 +185,104 @@ fn kind(dir: &Path, port: &str, product: &str) -> Kind {
         return first.unwrap_or(Kind::Other);
     }
     Kind::Other
+}
+
+// NOTE: A phone that shares its internet or is only charging doesn't say that it is a phone. What gives
+// it away is its debugging port, or its name.
+fn is_android(interfaces: &[PathBuf], product: &str) -> bool {
+    let debugs = |i: &PathBuf| ["bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol"].map(|n| attr(i, n).unwrap_or_default()) == ["ff", "42", "01"];
+    interfaces.iter().any(debugs) || product.to_lowercase().contains("android")
+}
+fn brand(id: &str) -> Option<&'static str> {
+    const ALL: [(&str, &str); 16] = [
+        ("04e8", "Samsung"), ("18d1", "Google"), ("2717", "Xiaomi"), ("12d1", "Huawei"), ("339b", "Honor"), ("2a70", "OnePlus"), ("05ac", "Apple"), ("22d9", "Oppo"),
+        ("2d95", "Vivo"), ("22b8", "Motorola"), ("0fce", "Sony"), ("1004", "LG"), ("0bb4", "HTC"), ("0b05", "Asus"), ("17ef", "Lenovo"), ("2e04", "Nokia"),
+    ];
+    ALL.iter().find(|b| id.starts_with(b.0)).map(|b| b.1)
+}
+fn known(id: &str, kind: Kind) -> Option<&'static str> {
+    const ALL: [(&str, &str); 9] = [
+        ("054c:05c4", "PS4 controller"), ("054c:09cc", "PS4 controller"), ("054c:0268", "PS3 controller"), ("054c:0ce6", "PS5 controller"), ("054c:0df2", "PS5 Edge controller"),
+        ("057e:2009", "Switch Pro controller"), ("045e:028e", "Xbox 360 controller"), ("045e:0b12", "Xbox controller"), ("045e:02ea", "Xbox controller"),
+    ];
+    ALL.iter().find(|k| kind == Kind::Gamepad && k.0 == id).map(|k| k.1)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Details {
+    pub port: String,
+    pub name: String,
+    pub kind: Kind,
+    pub id: String,
+    pub maker: String,
+    pub tablet: bool,
+    pub speed: f32,
+    pub power: u32,
+    pub battery: Option<u32>,
+    pub charging: bool,
+    pub light: Option<[u8; 3]>,
+    pub pad: Option<PathBuf>,
+    pub files: bool,
+    pub internet: bool,
+    pub debugging: bool,
+    pub drive: Option<Drive>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Drive {
+    pub disk: String,
+    pub volume: String,
+    pub label: String,
+    pub system: String,
+    pub bytes: u64,
+    pub used: Option<u64>,
+    pub mounted: Option<PathBuf>,
+}
+
+fn below(dir: &Path, depth: u8, all: &mut Vec<PathBuf>) {
+    for e in fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())) {
+        all.push(e.path());
+        // NOTE: Behind a hub are other devices: what is theirs isn't this one's.
+        let another = e.path().join("idVendor").exists();
+        if depth > 0 && !another {
+            below(&e.path(), depth - 1, all);
+        }
+    }
+}
+pub fn details(d: &Device) -> Details {
+    look_into(&Path::new(SYSFS).join(&d.port), d)
+}
+fn look_into(dir: &Path, d: &Device) -> Details {
+    let dir = &fs::canonicalize(dir).unwrap_or_else(|_| dir.into());
+    let mut all = vec![];
+    below(dir, 7, &mut all);
+    let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let number = |p: &Path, n: &str| attr(p, n).and_then(|v| v.trim_end_matches("mA").parse::<f32>().ok());
+    let class = |c: &str| all.iter().any(|p| attr(p, "bInterfaceClass").is_some_and(|v| v == c));
+    let battery = all.iter().find(|p| p.join("capacity").exists());
+    let status = battery.and_then(|b| attr(b, "status")).unwrap_or_default();
+    let light = ["red", "green", "blue"].map(|c| all.iter().find(|p| name(p).ends_with(&format!(":{c}"))).and_then(|p| number(p, "brightness")));
+    let pad = all.iter().map(|p| name(p)).find(|n| n.strip_prefix("js").is_some_and(|n| n.parse::<u8>().is_ok()));
+    let product = attr(dir, "product").unwrap_or_default().to_lowercase();
+    Details {
+        port: d.port.clone(),
+        name: d.name.clone(),
+        kind: d.kind,
+        id: d.id.clone(),
+        maker: brand(&d.id).map(String::from).or_else(|| attr(dir, "manufacturer")).unwrap_or_default(),
+        tablet: d.kind == Kind::Phone && ["tab", "pad"].iter().any(|w| product.contains(w)),
+        speed: number(dir, "speed").unwrap_or(0.0),
+        power: number(dir, "bMaxPower").unwrap_or(0.0) as u32,
+        battery: battery.and_then(|b| number(b, "capacity")).map(|v| v as u32),
+        charging: matches!(status.as_str(), "Charging" | "Full"),
+        light: if let [Some(r), Some(g), Some(b)] = light { Some([r as u8, g as u8, b as u8]) } else { None },
+        pad: pad.map(|p| Path::new("/dev/input").join(p)),
+        files: class("06") || all.iter().any(|p| attr(p, "interface").is_some_and(|n| n == "MTP")),
+        internet: d.kind == Kind::Phone && (class("02") || class("e0") || all.iter().any(|p| p.join("net").is_dir()) || all.iter().any(|p| attr(p, "interface").is_some_and(|n| n.starts_with("RNDIS")))),
+        debugging: all.iter().any(|p| attr(p, "interface").is_some_and(|n| n.contains("ADB"))),
+        drive: None,
+    }
 }
 
 fn has_joystick(dir: &Path, depth: u8) -> bool {

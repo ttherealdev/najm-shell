@@ -182,7 +182,7 @@ pub fn view(look: &Look, ui: &mut Ui<Act>, id: Id, width: f32) -> El<Act> {
             }
         }
     }
-    page.kid(foot(look, ui, id, today))
+    page.kid(foot(look, ui, id, today)).kid(super::clocks::view(look, ui, id, inner))
 }
 
 fn head(look: &Look, ui: &mut Ui<Act>, id: Id, today: Date) -> El<Act> {

@@ -8,6 +8,7 @@ pub mod clip;
 pub mod emoji;
 pub mod facts;
 pub mod files;
+pub mod gadgets;
 pub mod gifs;
 pub mod guard;
 pub mod hypr;

@@ -7,6 +7,7 @@ use crate::launcher::{self, Launcher, Mode};
 use crate::lock::{self, Lock};
 use crate::battery;
 use crate::calculator::{self, Calculator};
+use crate::gadgets::{self, Gadgets};
 use crate::monitor::{self, Monitor};
 use crate::notifs::{self, Do, Effect, Notifs};
 use crate::osd::{self, Osd, Say};
@@ -59,6 +60,7 @@ pub struct Shell {
     pub lamps: Lamps,
     pub weather: Option<Arc<Weather>>,
     pub weather_busy: bool,
+    weather_stale: bool,
     pub now: Zoned,
     pub focus_shape: Shape,
     pub notifs: Notifs,
@@ -76,6 +78,8 @@ pub struct Shell {
     pub emoji: Emoji,
     pub monitor: Monitor,
     pub calculator: Calculator,
+    pub gadgets: Gadgets,
+    ear: Option<(services::gadgets::Ear, std::path::PathBuf)>,
     battery: battery::Watch,
     pub capture: Capture,
     outside: Outside,
@@ -123,6 +127,7 @@ impl Shell {
             lamps: Lamps::default(),
             weather: None,
             weather_busy: false,
+            weather_stale: false,
             now: Zoned::now(),
             focus_shape: Shape::Cookie9Sided,
             notifs: Notifs::default(),
@@ -139,6 +144,8 @@ impl Shell {
             emoji: Emoji::default(),
             monitor: Monitor::default(),
             calculator: Calculator::default(),
+            gadgets: Gadgets::default(),
+            ear: None,
             battery: battery::Watch::default(),
             capture: Capture::default(),
             outside: Outside::default(),
@@ -185,7 +192,7 @@ impl Shell {
         self.notifs.sheet.open
             || self.notifs.replying().is_some()
             || matches!(self.quick.shown(), Some(Page::Calendar | Page::Walls))
-            || self.launcher.shown()
+            || self.launcher.shown() && !self.launcher.by_itself()
             || self.clips.open
             || self.emoji.open
     }
@@ -536,6 +543,24 @@ impl Shell {
         recent.truncate(36);
         self.set("emoji", "recent", recent.into());
     }
+    fn gadget(&mut self, what: gadgets::Do, cx: &mut Cx<Self>) {
+        for e in self.gadgets.act(what, &self.links) {
+            let Some(news) = self.news.clone() else { continue };
+            match e {
+                gadgets::Effect::List => services::gadgets::list(news),
+                gadgets::Effect::Run(what, port) => services::gadgets::run(what, port, news),
+                gadgets::Effect::Again(ms, n) => cx.after(Duration::from_millis(ms), Act::Gadgets(gadgets::Do::Again(n))),
+                gadgets::Effect::Launcher(true) => {
+                    let quiet = !self.settings.devices.window || self.lock.locked || self.holding() || self.game_mode;
+                    if !quiet && self.settings.launcher.device != "off" {
+                        self.launcher(launcher::Do::Glance, cx);
+                    }
+                }
+                gadgets::Effect::Launcher(false) => self.launcher(launcher::Do::Pin, cx),
+                gadgets::Effect::Close => self.launcher(launcher::Do::Close, cx),
+            }
+        }
+    }
     fn clip(&mut self, what: clip::Do, cx: &mut Cx<Self>) {
         let (was, open) = (self.holding(), self.clips.open);
         for e in self.clips.act(what) {
@@ -764,7 +789,14 @@ impl Shell {
             .and_then(|d| d.0.alive().then(|| d.1.clone()));
         if had != how {
             self.devices = None;
-            self.devices = how.and_then(|a| Some((guard::devices(&a)?, a)));
+            self.devices = how.and_then(|a| Some((services::gadgets::watch(&a, self.news.clone()?)?, a)));
+        }
+        let beside = self.launcher.shown() && self.settings.launcher.device != "off";
+        self.gadget(gadgets::Do::Shown(beside), cx);
+        let pad = self.gadgets.listens(&self.links);
+        if pad.as_ref().map(|p| &p.0) != self.ear.as_ref().map(|e| &e.1) {
+            self.ear = None;
+            self.ear = pad.and_then(|(at, sony)| Some((services::gadgets::listen(&at, sony, self.news.clone()?)?, at)));
         }
         let every = match self.monitor.open {
             true => Some(1000),
@@ -942,6 +974,7 @@ impl Shell {
             ("emoji", "toggle") => self.picker(emoji::Do::Toggle, cx),
             ("emoji", "gif") => self.picker(emoji::Do::Open(emoji::Tab::Gifs), cx),
             ("emoji", "close") => self.picker(emoji::Do::Close, cx),
+            ("devices", "show") => self.gadget(gadgets::Do::Show(word(2).into()), cx),
             ("calculator", "open") => self.act(Act::Calculator(calculator::Do::Open), cx),
             ("calculator", "toggle") => self.act(Act::Calculator(calculator::Do::Toggle), cx),
             ("calculator", "close") => self.act(Act::Calculator(calculator::Do::Close), cx),
@@ -1085,10 +1118,22 @@ impl Shell {
             section.to_string(),
             Value::Object(values),
         )])) {
-            Ok(all) => self.settings = Arc::new(Config::from_value(&all)),
+            Ok(all) => self.adopt(Arc::new(Config::from_value(&all))),
             Err(e) => eprintln!("najm: saving {section}: {e:#}"),
         }
+    }
+    // NOTE: The one way in for new settings, whether they were changed here or in the file. What has to
+    // happen after a change belongs here, or it happens for one of the two only.
+    fn adopt(&mut self, new: Arc<Config>) {
+        let old = std::mem::replace(&mut self.settings, new);
         self.renew();
+        if old.weather != self.settings.weather {
+            (self.asked, self.weather_stale) = (None, self.weather_busy);
+            if !self.settings.weather.enabled || old.weather.city != self.settings.weather.city {
+                self.weather = None;
+            }
+            self.ask_weather(false);
+        }
     }
     fn renew(&mut self) {
         if self.launcher.shown() {
@@ -1476,14 +1521,7 @@ impl App for Shell {
             Act::Settings(_) if !self.tuned.is_empty() => {}
             Act::Settings(s) => {
                 self.known = true;
-                let other = s.weather != self.settings.weather;
-                self.settings = s;
-                self.renew();
-                if !self.settings.weather.enabled {
-                    (self.weather, self.asked) = (None, None);
-                } else if other {
-                    self.ask_weather(true);
-                }
+                self.adopt(s);
             }
             Act::Palette(p) => {
                 self.outside.recoloured();
@@ -1567,6 +1605,7 @@ impl App for Shell {
                     r.0.signal(libc::SIGUSR1);
                 }
             }
+            Act::Gadgets(d) => self.gadget(d, cx),
             Act::Calculator(d) => {
                 for e in self.calculator.act(d) {
                     match e {
@@ -1632,7 +1671,13 @@ impl App for Shell {
             Act::Lamps(l) => self.lamps = (*l).clone(),
             Act::Weather(w) => {
                 self.weather_busy = false;
-                self.weather = self.settings.weather.enabled.then_some(w);
+                // NOTE: The settings changed while this was on its way: it answers an old question.
+                if std::mem::take(&mut self.weather_stale) {
+                    self.asked = None;
+                    self.ask_weather(false);
+                } else {
+                    self.weather = self.settings.weather.enabled.then_some(w);
+                }
             }
             Act::Tablet(error) => {
                 (self.tablet_busy, self.tablet_error) = (false, error);

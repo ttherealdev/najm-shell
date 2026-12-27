@@ -35,12 +35,17 @@ pub enum Why {
 
 static BUS: OnceLock<Connection> = OnceLock::new();
 
+// NOTE: One thread sends them all, in order. "It was closed" must not arrive before "this was pressed":
+// the program that asked would stop listening, and the button would do nothing.
+type Job = Box<dyn FnOnce(&Connection) + Send>;
 fn signal(name: &'static str, body: impl serde::Serialize + zbus::zvariant::DynamicType + Send + 'static) {
-    std::thread::spawn(move || {
-        if let Some(bus) = BUS.get() {
-            let _ = bus.emit_signal(None::<&str>, PATH, NAME, name, &body);
-        }
+    static LINE: OnceLock<std::sync::mpsc::Sender<Job>> = OnceLock::new();
+    let line = LINE.get_or_init(|| {
+        let (to, jobs) = std::sync::mpsc::channel::<Job>();
+        std::thread::spawn(move || jobs.into_iter().for_each(|job| if let Some(bus) = BUS.get() { job(bus) }));
+        to
     });
+    let _ = line.send(Box::new(move |bus| drop(bus.emit_signal(None::<&str>, PATH, NAME, name, &body))));
 }
 pub fn closed(id: u32, why: Why) {
     signal("NotificationClosed", (id, why as u32));

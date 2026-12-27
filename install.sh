@@ -194,6 +194,8 @@ DEPS=(
     "hyprsunset|hyprsunset|hyprsunset|night light|1"
     "fd|fd|fd|file search in the launcher|1"
     "dconf|dconf|dconf|dark / light and the cursor in GTK apps|1"
+    "gio|glib2|glib|opening the files on a phone|1"
+    "udisksctl|udisks2|udisks|opening and ejecting USB drives|1"
     "notify-send|libnotify|libnotify|notifications from scripts|1"
     "nmcli|networkmanager|networkmanager|the Wi-Fi page|1"
     "bluetoothctl|bluez-utils|bluez|the Bluetooth page|1"

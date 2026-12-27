@@ -68,6 +68,9 @@ their hours, and the hills are the temperature. Move over it to see an hour, or 
 **Calculator** (its key, or `najm calc`). Percent, roots, degrees, units (`5 miles to km`) and a
 history. It opens at once and costs nothing while closed.
 
+**Devices.** What you plug in shows beside the apps in the launcher, as a picture: a phone or tablet,
+a controller that moves as you press it, USB sticks with open and eject, headphones with their battery.
+
 **System monitor.** Its own window, not a terminal app: CPU, memory, graphics, network and
 disks on one screen. The chart is coloured by the app that used it, and moving over it shows what
 ran at that moment. Processes are gathered by app, and an app can be paused or ended from its row.
@@ -140,6 +143,7 @@ The log ends up in `~/.local/state/najm/install.log` if something goes wrong.
 | `hyprpicker` | colour picker |
 | `NetworkManager`, `bluez` | Wi-Fi and Bluetooth pages |
 | `dconf` | GTK dark/light and cursor theme |
+| `gio` (glib), `gvfs` | the files on a phone |
 
 Fonts: **Inter** for text and **Material Symbols Rounded** for icons.
 

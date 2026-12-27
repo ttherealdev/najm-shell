@@ -12,6 +12,7 @@ mod clock;
 mod controls;
 mod emoji;
 mod frame;
+mod gadgets;
 mod icons;
 mod launcher;
 mod lock;

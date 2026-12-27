@@ -21,6 +21,8 @@ pub enum Do {
     Waited(Wait),
     Pull(f32),
     Pin,
+    Glance,
+    Gone(u32),
     Toggle,
     Close,
     Search(String),
@@ -67,6 +69,7 @@ pub struct Launcher {
     scroll: f32,
     settled: bool,
     openings: u32,
+    by_itself: bool,
     armed: Option<String>,
     arms: u32,
     launching: Option<(usize, Item)>,
@@ -81,6 +84,7 @@ pub struct Launcher {
 }
 
 const LEAVE_MS: u64 = 350;
+const GLANCE_MS: u64 = 9000;
 
 impl Launcher {
     pub fn shown(&self) -> bool {
@@ -88,6 +92,10 @@ impl Launcher {
     }
     pub fn engaged(&self) -> bool {
         self.machine.pinned() || self.shown() && !self.query.is_empty()
+    }
+    // NOTE: It came because something was plugged in: it must not take the keys of whoever is typing.
+    pub fn by_itself(&self) -> bool {
+        self.by_itself
     }
     pub fn apps(&self) -> &[Arc<App>] {
         &self.apps
@@ -198,6 +206,7 @@ impl Launcher {
             }
             Do::Panel(on) => {
                 self.on_panel = on;
+                self.by_itself &= !on;
                 self.hover(s, &mut out);
             }
             Do::Waited(w) => {
@@ -217,12 +226,31 @@ impl Launcher {
                     self.machine.go(Life::Hidden);
                 }
             }
-            Do::Pin => self.go(Life::Open, String::new(), s, night, &mut out),
+            Do::Pin => {
+                self.by_itself = false;
+                self.go(Life::Open, String::new(), s, night, &mut out);
+            }
+            Do::Glance if !self.shown() => {
+                self.go(Life::Peek, String::new(), s, night, &mut out);
+                self.by_itself = true;
+                out.push(Effect::In(GLANCE_MS, Do::Gone(self.openings)));
+            }
+            Do::Glance => {}
+            Do::Gone(n) => {
+                if n == self.openings && self.by_itself {
+                    self.machine.go(Life::Hidden);
+                    self.by_itself = false;
+                }
+            }
+            Do::Toggle if self.by_itself => return self.act(Do::Pin, s, night),
             Do::Toggle => {
                 let to = if self.shown() { Life::Hidden } else { Life::Open };
                 self.go(to, String::new(), s, night, &mut out);
             }
-            Do::Close => self.machine.go(Life::Hidden),
+            Do::Close => {
+                self.machine.go(Life::Hidden);
+                self.by_itself = false;
+            }
             Do::Search(q) => {
                 if self.shown() {
                     return self.act(Do::Query(q), s, night);
@@ -378,12 +406,12 @@ mod tests {
 
     #[test]
     fn the_list_follows_what_is_chosen() {
-        let (mut l, s) = with_apps(60);
+        let (mut l, s) = with_apps(80);
         l.act(Do::Row(9), &s, "");
-        assert_eq!((l.current, l.scroll), (54, 10.0 * view::cell_height(Mode::Apps) - view::grid_height(Mode::Apps)));
+        assert_eq!((l.current, l.scroll), (9 * view::COLUMNS, 10.0 * view::cell_height(Mode::Apps) - view::grid_height(Mode::Apps)));
         l.act(Do::Wheel(100.0), &s, "");
         assert_eq!(l.scroll, 0.0);
-        l.act(Do::Step(-60), &s, "");
+        l.act(Do::Step(-80), &s, "");
         assert_eq!((l.current, l.scroll), (0, 0.0));
     }
 
@@ -407,6 +435,24 @@ mod tests {
         assert_eq!((l.armed.as_deref(), l.launching.is_some()), (Some("poweroff"), false));
         l.act(Do::LaunchCurrent, &s, "");
         assert!(l.launching.is_some());
+    }
+
+    #[test]
+    fn a_glance_leaves_by_itself() {
+        let (mut l, s) = with_apps(3);
+        l.act(Do::Close, &s, "");
+        l.act(Do::Glance, &s, "");
+        assert!(l.shown() && l.by_itself() && !l.engaged());
+        l.act(Do::Gone(l.openings), &s, "");
+        assert!(!l.shown());
+        l.act(Do::Glance, &s, "");
+        l.act(Do::Panel(true), &s, "");
+        l.act(Do::Gone(l.openings), &s, "");
+        assert!(l.shown() && !l.by_itself(), "somebody is using it");
+        l.act(Do::Close, &s, "");
+        l.act(Do::Glance, &s, "");
+        l.act(Do::Toggle, &s, "");
+        assert!(l.engaged(), "the shortcut takes it over");
     }
 
     #[test]
