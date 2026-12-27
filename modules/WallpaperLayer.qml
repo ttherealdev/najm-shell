@@ -23,7 +23,7 @@ Item {
                                     fade: 0,
                                     blinds: 1
                                 })
-    readonly property var ported: ["colour-distance", "crop-relay", "crosshatch", "directional-scaled", "flyeye", "glitch-displace",
+    readonly property var ported: ["colour-distance", "crop-relay", "crosshatch", "directional-scaled", "flyeye", 
         "heat-melt", "mosaic-tumble", "paper-heart", "photo-cutout", "pixelate", "slat-turn"]
     property string portedNow: ""
     property var deck: []

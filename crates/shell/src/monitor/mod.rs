@@ -41,7 +41,8 @@ pub enum Do {
 }
 pub struct Effect(pub Vec<String>);
 
-const KEEP: usize = 120;
+pub const KEEP: f64 = 300.0;
+const GAP: f64 = 15.0;
 pub const BANDS: usize = 4;
 const PATIENCE: u64 = 3;
 
@@ -50,18 +51,21 @@ pub struct Use {
     pub cpu: f32,
     pub mem: f64,
     pub io: f64,
+    pub gpu: f32,
 }
 impl Use {
     fn of(&self, t: Topic) -> f64 {
         match t {
             Topic::Memory => self.mem,
             Topic::Disk => self.io,
+            Topic::Graphics => self.gpu as f64,
             _ => self.cpu as f64,
         }
     }
 }
 #[derive(Default)]
 pub struct Moment {
+    pub at: f64,
     pub cpu: f32,
     pub used: f64,
     pub gpu: f32,
@@ -74,6 +78,17 @@ pub struct Moment {
 impl Moment {
     fn of(&self, key: &str) -> Use {
         self.apps.iter().find(|a| &*a.0 == key).map(|a| a.1).unwrap_or_default()
+    }
+    fn all_apps(&self) -> f64 {
+        self.apps.iter().map(|a| a.1.mem).sum()
+    }
+    // NOTE: Whether an app uses enough of it to be worth a word.
+    fn worth(t: Topic, u: &Use) -> bool {
+        u.of(t) >= match t {
+            Topic::Memory => 1e6,
+            Topic::Disk => 1024.0,
+            _ => 0.05,
+        }
     }
     fn total(&self, t: Topic) -> f32 {
         match t {
@@ -107,6 +122,10 @@ pub struct Monitor {
     leaving_field: bool,
 }
 
+fn since_start() -> f64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64()
+}
 pub fn percent(part: f64, all: f64) -> f32 {
     if all > 0.0 { (100.0 * part / all) as f32 } else { 0.0 }
 }
@@ -123,7 +142,7 @@ impl Topic {
         ["CPU", "Memory", "Graphics", "Network", "Disk"][self as usize]
     }
     pub fn has_apps(self) -> bool {
-        matches!(self, Self::Cpu | Self::Memory | Self::Disk)
+        self != Self::Network
     }
 }
 
@@ -146,10 +165,18 @@ impl Monitor {
             *most = most.max(now.unwrap_or(0.0));
         }
         let groups = who::gather(&s.procs, apps, s.cpu.count);
-        if self.past.len() == KEEP {
+        // NOTE: After a pause the past is of no use: the chart would draw a line through what nobody saw.
+        let at = since_start();
+        if self.past.back().is_some_and(|m| at - m.at > GAP) {
+            self.past.clear();
+        }
+        while self.past.front().is_some_and(|m| at - m.at > KEEP) {
             self.past.pop_front();
         }
+        let past = &self.past;
+        self.known.retain(|k, _| past.iter().any(|m| m.apps.iter().any(|a| a.0 == *k)));
         self.past.push_back(Moment {
+            at,
             cpu: s.cpu.total,
             used: s.mem.used,
             gpu: gpu.map_or(0.0, |g| g.busy),
@@ -157,7 +184,7 @@ impl Monitor {
             up: s.net.tx as f32,
             read: s.io.read as f32,
             write: s.io.write as f32,
-            apps: groups.iter().map(|g| (g.key.clone(), Use { cpu: g.cpu, mem: g.mem, io: g.io })).collect(),
+            apps: groups.iter().map(|g| (g.key.clone(), Use { cpu: g.cpu, mem: g.mem, io: g.io, gpu: g.gpu })).collect(),
         });
         for g in &groups {
             self.known.entry(g.key.clone()).or_insert_with(|| (g.name.clone(), g.icon.clone()));
@@ -226,6 +253,7 @@ impl Monitor {
                 _ => "Memory".into(),
             },
             Topic::Graphics => match s.gpu.as_ref().map_or(0.0, |g| g.busy) {
+                b @ 20.0.. if first.as_ref().is_some_and(|(_, u)| u.gpu > b * 0.5) => format!("{} is drawing the most", first.map_or(String::new(), |f| name(&f.0))),
                 70.0.. => "The graphics card is working hard".into(),
                 20.0.. => "Drawing something".into(),
                 _ => "The graphics card is resting".into(),
@@ -264,14 +292,17 @@ impl Monitor {
         match d {
             Do::Open => self.open = true,
             Do::Toggle if !self.open => self.open = true,
-            Do::Close | Do::Toggle => *self = Self { topic: self.topic, ..Self::default() },
+            Do::Close | Do::Toggle => {
+                let was = std::mem::take(self);
+                *self = Self { topic: was.topic, now: was.now, ticks: was.ticks, past: was.past, groups: was.groups, known: was.known, bands: was.bands, most_heat: was.most_heat, ..Self::default() };
+                self.list(false);
+            }
             Do::About(t) => {
                 (self.topic, self.bands) = (t, Default::default());
                 self.colour();
                 self.list(false);
             }
-            Do::Now(s) if self.open => self.take(s, apps),
-            Do::Now(_) => {}
+            Do::Now(s) => self.take(s, apps),
             Do::Query(q) => {
                 (self.query, self.searching, self.picked) = (q, false, None);
                 self.list(false);
@@ -419,6 +450,20 @@ mod tests {
         assert_eq!((m.bands[0].as_deref(), m.bands[1].as_deref()), (Some("firefox"), Some("cat")));
         m.act(Do::Now(stats(&[(40, "busy", 99.0, 1.0)])), &[]);
         assert!(m.bands.contains(&Some("busy".into())) && !m.bands.contains(&Some("a".into())), "the least of them makes room");
+    }
+
+    #[test]
+    fn remembers_while_closed() {
+        let mut m = some();
+        m.act(Do::Unfold("cat".into()), &[]);
+        m.act(Do::Close, &[]);
+        m.act(Do::Now(stats(&[(7, "cat", 90.0, 1.0)])), &[]);
+        assert!(!m.open && m.unfolded.is_none() && m.past.len() == 2);
+        m.act(Do::Open, &[]);
+        assert_eq!(order(&m), ["cat"]);
+        m.past.iter_mut().for_each(|p| p.at -= 100.0);
+        m.act(Do::Now(stats(&[(7, "cat", 1.0, 1.0)])), &[]);
+        assert_eq!(m.past.len(), 1, "nobody looked for a while");
     }
 
     #[test]

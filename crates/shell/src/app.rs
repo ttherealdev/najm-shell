@@ -84,7 +84,7 @@ pub struct Shell {
     replay: Option<(Helper, Record, String)>,
     known: bool,
     devices: Option<(Helper, Vec<&'static str>)>,
-    system: Option<Helper>,
+    system: Option<(Helper, u32)>,
     keeper: Option<(Helper, u32)>,
     pub icons: Icons,
     pub layout_names: Arc<LayoutNames>,
@@ -760,9 +760,13 @@ impl Shell {
             self.devices = None;
             self.devices = how.and_then(|a| Some((guard::devices(&a)?, a)));
         }
-        if self.monitor.open != self.system.is_some() {
-            let news = self.news.clone().filter(|_| self.monitor.open);
-            self.system = news.and_then(system::watch);
+        let every = match self.monitor.open {
+            true => Some(1000),
+            false => (self.settings.monitor.history && !self.links.on_battery).then_some(5000),
+        };
+        if self.system.as_ref().map(|s| s.1) != every {
+            self.system = None;
+            self.system = every.and_then(|ms| Some((system::watch(ms, self.news.clone()?)?, ms)));
         }
         if self.settings.idle.caffeine != self.awake.is_some() {
             self.awake = if self.settings.idle.caffeine {

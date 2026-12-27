@@ -1,4 +1,4 @@
-use super::chart::{band_ink, chart, rest_ink, spark, top};
+use super::chart::{band_ink, chart, rest_ink, seconds, spark, system_ink, top};
 use super::who::{Group, SERVICES};
 use super::{Do, Moment, Monitor, Topic, Use, act, percent, share, warning};
 use crate::act::Act;
@@ -19,7 +19,12 @@ const GAP: f32 = 10.0;
 const ROW: f32 = 52.0;
 const PROC: f32 = 30.0;
 const PROCS: usize = 6;
-const COLUMNS: [(Topic, &str, f32); 3] = [(Topic::Cpu, "CPU", 84.0), (Topic::Memory, "Memory", 96.0), (Topic::Disk, "Disk", 104.0)];
+const COLUMNS: [(Topic, &str, f32); 4] = [(Topic::Cpu, "CPU", 76.0), (Topic::Memory, "Memory", 92.0), (Topic::Graphics, "Graphics", 92.0), (Topic::Disk, "Disk", 96.0)];
+
+fn columns(m: &Monitor) -> impl Iterator<Item = (Topic, &'static str, f32)> + use<> {
+    let card = m.now.as_ref().is_some_and(|s| s.gpu.is_some());
+    COLUMNS.into_iter().filter(move |c| card || c.0 != Topic::Graphics)
+}
 
 pub fn view(look: &Look, ui: &mut Ui<Act>) -> El<Act> {
     let (c, m, id, (w, h)) = (&look.c, &look.s.monitor, Id::new("monitor"), ui.size);
@@ -70,9 +75,14 @@ fn tiles(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, w: f32) 
         let name = row().gap(6.0).middle().kid(icon(sign, 17.0, if on { 1.0 } else { 0.0 }, quiet)).kid(text(t.name(), Type { weight: DEMI, ..SMALL }, quiet));
         let value = text(value, Type { size: 23.0, weight: BOLD, tabular: true, ..BODY }, ink);
         let words = col().fill_h().pad_xy(16.0, 12.0).gap(1.0).kid(name).kid(filler()).kid(value).kid(text(sub, Type { tabular: true, ..SMALL }, sub_ink));
-        let line = spark(m, t, if on { c.on_primary_container } else { c.primary });
-        let line = stack().w((wide - 150.0).clamp(0.0, 240.0)).h(52.0).opacity(if on { 0.9 } else { 0.7 }).kid(line).float((1.0, 1.0), (0.0, 0.0));
-        let line = if wide < 210.0 { space(0.0, 0.0) } else { line };
+        let tint = if on { c.on_primary_container } else { c.primary };
+        let full = percent(s.mem.used, s.mem.total) / 100.0;
+        let line = match t {
+            Topic::Memory => row().fill_w().fill_h().pad([0.0, 0.0, 18.0, 0.0]).middle().kid(track(full, 8.0, tint, tint.alpha(0.22))),
+            t => spark(m, t, tint),
+        };
+        let line = stack().w((wide - 138.0).clamp(0.0, 240.0)).h(52.0).opacity(if on { 0.9 } else { 0.7 }).kid(line).float((1.0, 1.0), (0.0, 0.0));
+        let line = if wide < 185.0 { space(0.0, 0.0) } else { line };
         out = out.kid(stack().w(wide).fill_h().round(r).clip().bg(bg).id(id).click(act(Do::About(t))).kid(line).kid(words));
     }
     out
@@ -88,11 +98,12 @@ fn amount(t: Topic, u: &Use) -> String {
     match t {
         Topic::Memory => bytes(u.mem),
         Topic::Disk => rate(u.io),
+        Topic::Graphics => share(u.gpu),
         _ => share(u.cpu),
     }
 }
-fn ago(back: usize) -> String {
-    match back {
+fn ago(back: f64) -> String {
+    match back.round() as usize {
         0 => "Right now".into(),
         s if s < 60 => format!("{s} seconds ago"),
         s => format!("{} min {} s ago", s / 60, s % 60),
@@ -104,7 +115,7 @@ fn hero(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, graph: El
     let then: Option<&Moment> = m.past.len().checked_sub(1 + back.unwrap_or(0)).map(|i| &m.past[i]);
     let big = Type { size: 21.0, weight: BOLD, ..BODY };
     let title = match (back, then) {
-        (Some(b), Some(p)) => {
+        (Some(_), Some(p)) => {
             let v = p.total(m.topic);
             let value = match m.topic {
                 Topic::Cpu | Topic::Graphics => format!("{v:.0}%"),
@@ -112,24 +123,28 @@ fn hero(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, graph: El
                 Topic::Network => format!("↓ {}  ↑ {}", rate(p.down as f64), rate(p.up as f64)),
                 Topic::Disk => rate(v as f64),
             };
-            row().fill_w().gap(10.0).kid(text(value, Type { tabular: true, ..big }, c.primary)).kid(text(ago(b), big, c.text_quiet))
+            row().fill_w().gap(10.0).kid(text(value, Type { tabular: true, ..big }, c.primary)).kid(text(ago(m.past.back().map_or(0.0, |l| l.at - p.at)), big, c.text_quiet))
         }
         _ => row().fill_w().kid(text(m.headline(s), big, c.text).fill_w()),
     };
     let mut legend = row().fill_w().h(18.0).gap(16.0).middle().clip();
     match (m.topic, then) {
         (Topic::Network, _) => legend = legend.kid(swatch(c.primary, "Down".into(), look)).kid(swatch(c.tertiary, "Up".into(), look)),
-        (Topic::Graphics, _) => legend = legend.kid(swatch(c.primary, "Busy".into(), look)),
         (t, Some(p)) => {
             let mut seen = 0.0;
             for (i, key) in m.bands.iter().enumerate() {
                 let Some((key, (name, _))) = key.as_ref().and_then(|k| Some((k, m.known.get(k)?))) else { continue };
                 let u = p.of(key);
                 seen += u.of(t) as f32;
-                legend = legend.kid(swatch(band_ink(look, i), format!("{}  {}", short(name), amount(t, &u)), look));
+                legend = legend.kid(swatch(band_ink(look, i), if Moment::worth(t, &u) { format!("{}  {}", short(name), amount(t, &u)) } else { short(name) }, look));
             }
-            let rest = (p.total(t) - seen).max(0.0);
-            legend = legend.kid(swatch(rest_ink(look), format!("Everything else  {}", amount(t, &Use { cpu: rest, mem: rest as f64, io: rest as f64 })), look));
+            let all = p.total(t);
+            let apps = if t == Topic::Memory { (p.all_apps() as f32).min(all) } else { all };
+            let rest = (apps - seen).max(0.0);
+            legend = legend.kid(swatch(rest_ink(look), format!("Others  {}", amount(t, &Use { cpu: rest, gpu: rest, mem: rest as f64, io: rest as f64 })), look));
+            if t == Topic::Memory {
+                legend = legend.kid(swatch(system_ink(look), format!("System  {}", bytes((all - apps) as f64)), look));
+            }
         }
         _ => {}
     }
@@ -140,8 +155,8 @@ fn hero(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, graph: El
         _ => rate(top(m) as f64),
     };
     let label = text(label, TINY, c.text_quiet).float((1.0, 0.0), (-6.0, 6.0));
-    let long = m.past.len().saturating_sub(1).max(23);
-    let time = row().fill_w().kid(text(if long < 60 { format!("{long} s ago") } else { format!("{} min ago", (long as f32 / 60.0).round()) }, TINY, c.text_quiet)).kid(filler()).kid(text("now", TINY, c.text_quiet));
+    let long = seconds(m).max(24.0).round() as usize;
+    let time = row().fill_w().kid(text(if long < 60 { format!("{long} s ago") } else { format!("{:.0} min ago", long as f32 / 60.0) }, TINY, c.text_quiet)).kid(filler()).kid(text("now", TINY, c.text_quiet));
     let graph = stack().fill_w().fill_h().kid(graph).kid(label);
     let left = col().fill_w().fill_h().gap(8.0).kid(col().fill_w().gap(4.0).kid(title).kid(legend)).kid(graph).kid(time);
     let facts = stack().w(236.0).fill_h().pad_all(16.0).round(20.0).bg(c.surface_container_high).kid(facts(look, ui, id, m, s).fill_w().fill_h());
@@ -189,14 +204,18 @@ fn facts(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats) -> El<Ac
             all.kid(title(&s.cpu.name)).kid(draw(cores).fill_w().fill_h()).kid(fact(look, &format!("{:.0} threads at", s.cpu.count), format!("{:.2} GHz", s.cpu.freq / 1000.0))).kids(heat(s.cpu.temp, 0)).kid(fact(look, "Running for", duration(s.uptime)))
         }
         Topic::Memory => {
-            let of = |v: f64| percent(v, s.mem.total);
-            let free = (s.mem.total - s.mem.used).max(0.0);
-            let mut all = all.gap(14.0).kid(measure(look, ui, id.with("used"), "In use", bytes(s.mem.used), of(s.mem.used), c.primary));
-            all = all.kid(measure(look, ui, id.with("cache"), "Files kept ready", bytes(s.mem.cached), of(s.mem.cached), c.tertiary));
-            if s.mem.swap_total > 0.0 {
-                all = all.kid(measure(look, ui, id.with("swap"), "Swap, on disk", bytes(s.mem.swap_used), percent(s.mem.swap_used, s.mem.swap_total), c.secondary));
+            let apps = m.past.back().map_or(0.0, Moment::all_apps).min(s.mem.used);
+            let shared = (s.mem.used - apps - s.mem.graphics - s.mem.kernel - s.mem.zram).max(0.0);
+            let mut all = all.gap(7.0).kid(measure(look, ui, id.with("used"), "In use", bytes(s.mem.used), percent(s.mem.used, s.mem.total), c.primary)).kid(space(1.0, 1.0));
+            for (name, v) in [("Apps", apps), ("Shared between apps", shared), ("Graphics", s.mem.graphics), ("Linux itself", s.mem.kernel), ("Swap, packed small", s.mem.zram)] {
+                if v > 1e6 {
+                    all = all.kid(fact(look, name, bytes(v)));
+                }
             }
-            all.kid(filler()).kid(fact(look, "Free for apps", bytes(free)))
+            if s.mem.zram == 0.0 && s.mem.swap_used > 0.0 {
+                all = all.kid(fact(look, "Moved to disk (swap)", bytes(s.mem.swap_used)));
+            }
+            all.kid(filler()).kid(fact(look, "Free for apps", bytes((s.mem.total - s.mem.used).max(0.0))))
         }
         Topic::Graphics => {
             let Some(g) = &s.gpu else { return all };
@@ -226,15 +245,22 @@ fn facts(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats) -> El<Ac
 
 fn face(look: &Look, key: &str, name: Option<&str>, size: f32) -> El<Act> {
     let own = name.and_then(|i| look.s.icons.find(i)).map(|s| image(s, Fit::Contain).sized(size, size));
-    let sign = if key == SERVICES { "settings_suggest" } else { "terminal" };
-    own.unwrap_or_else(|| icon(sign, size * 0.75, 0.0, look.c.text_quiet))
+    own.unwrap_or_else(|| {
+        let c = &look.c;
+        let first = key.chars().find(|k| k.is_alphanumeric()).map(|k| k.to_uppercase().to_string());
+        let sign = match first.filter(|_| key != SERVICES) {
+            Some(letter) => text(letter, Type { size: size * 0.5, weight: BOLD, ..BODY }, c.on_secondary_container),
+            None => icon("settings_suggest", size * 0.65, 0.0, c.on_secondary_container),
+        };
+        stack().sized(size, size).round(size * 0.32).bg(c.secondary_container).centered().kid(sign)
+    })
 }
 
 fn small_button(look: &Look, ui: &mut Ui<Act>, id: Id, words: &str, danger: bool, d: Do) -> El<Act> {
     let (c, hot) = (&look.c, ui.hot(id));
     let (bg, ink) = match (danger, hot) {
         (true, true) => (c.error, c.surface),
-        (true, false) => (c.error_container, c.on_error_container),
+        (true, false) => (c.surface_container_highest, c.error),
         (false, true) => (c.primary, c.on_primary),
         (false, false) => (c.secondary_container, c.on_secondary_container),
     };
@@ -254,9 +280,14 @@ fn apps(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor, s: &Stats, back: Opt
     let ty = FieldLook { text: BODY, ink: c.text, hint: format!("Find among {} processes", s.tasks), hint_ink: c.text_quiet, accent: c.primary };
     let line = input(look, ui, field, &m.query, ty, |t| act(Do::Query(t)));
     let search = row().w(300.0).h(38.0).pad([14.0, 0.0, 8.0, 0.0]).gap(8.0).middle().round(19.0).bg(c.surface_container_high).kid(icon("search", 18.0, 0.0, c.text_quiet)).kid(line);
-    let mut head = row().fill_w().h(38.0).pad([0.0, 0.0, 12.0, 0.0]).middle().kid(search).kid(filler());
-    for (t, name, w) in COLUMNS {
-        let (id, on) = (id.with(("column", t)), m.topic == t);
+    let mut head = row().fill_w().h(38.0).pad([0.0, 0.0, 12.0, 0.0]).middle().kid(search);
+    if m.topic == Topic::Network {
+        head = head.kid(text("By CPU: Linux doesn't say which app uses the network", SMALL, c.text_quiet).pad([14.0, 0.0, 8.0, 0.0]).fill_w());
+    } else {
+        head = head.kid(filler());
+    }
+    for (t, name, w) in columns(m) {
+        let (id, on) = (id.with(("column", t)), m.topic == t || m.topic == Topic::Network && t == Topic::Cpu);
         let ink = if on { c.primary } else if ui.hot(id) { c.text } else { c.text_quiet };
         let words = row().gap(2.0).middle().kids(on.then(|| icon("arrow_drop_down", 18.0, 1.0, ink))).kid(text(name, Type { weight: if on { BOLD } else { MEDIUM }, ..SMALL }, ink));
         head = head.kid(row().w(w).fill_h().middle().id(id).click(act(Do::About(t))).kid(filler()).kid(words));
@@ -350,9 +381,9 @@ impl App<'_> {
                 line = line.kid(small_button(look, ui, id.with("end"), words, true, Do::End(g.key.clone())));
             }
         }
-        for (t, _, w) in COLUMNS {
+        for (t, _, w) in columns(m) {
             let value = match t {
-                Topic::Disk if self.u.io < 1024.0 => "–".into(),
+                Topic::Disk | Topic::Graphics if !Moment::worth(t, self.u) => "–".into(),
                 t => amount(t, self.u),
             };
             let on = t == m.topic || t == Topic::Cpu && !m.topic.has_apps();
@@ -406,6 +437,15 @@ fn process(look: &Look, ui: &mut Ui<Act>, id: Id, g: &Group, p: &Proc, mine: boo
         line = line.kid(stack().sized(26.0, 26.0).centered().round(13.0).id(id).click(act(Do::EndOne(p.pid))).kid(icon("close", 16.0, 0.0, ink)));
     }
     let cores = look.s.monitor.now.as_ref().map_or(1.0, |s| s.cpu.count.max(1.0));
-    let io = if p.io < 1024.0 { "–".into() } else { rate(p.io) };
-    line.kid(quiet(COLUMNS[0].2, share(p.cpu / cores))).kid(quiet(COLUMNS[1].2, bytes(p.own))).kid(quiet(COLUMNS[2].2, io))
+    let io: String = if p.io < 1024.0 { "–".into() } else { rate(p.io) };
+    line.kids(columns(&look.s.monitor).map(|(t, _, w)| {
+        let words = match t {
+            Topic::Memory => bytes(p.own),
+            Topic::Disk => io.clone(),
+            Topic::Graphics if p.gpu < 0.05 => "–".into(),
+            Topic::Graphics => share(p.gpu),
+            _ => share(p.cpu / cores),
+        };
+        quiet(w, words)
+    }))
 }

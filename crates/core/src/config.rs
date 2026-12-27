@@ -111,6 +111,7 @@ settings! {
         history: bool = true, max_popups: usize = 3, muted: Vec<String> = vec![], privacy: bool = false, show_images: bool = true,
     }
     devices: Devices { usb: bool = true, usb_removed: bool = true, usb_inputs: bool = true }
+    monitor: Monitor { history: bool = true }
     clip: Clip { enabled: bool = true, max: u32 = 300 }
     keyboard: Keyboard {
         layouts: Vec<Value> = vec![json!({ "layout": "us", "variant": "" }), json!({ "layout": "ara", "variant": "" })],

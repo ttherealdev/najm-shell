@@ -5,7 +5,7 @@ use najm_ui::anim::{Curve, Id, Tween};
 use najm_ui::el::{El, Ui, draw, stack};
 use najm_ui::paint::{Color, Painter, Rect};
 
-const FEWEST: usize = 24;
+const FEWEST: f64 = 24.0;
 
 pub fn band_ink(look: &Look, i: usize) -> Color {
     let c = &look.c;
@@ -14,6 +14,13 @@ pub fn band_ink(look: &Look, i: usize) -> Color {
 }
 pub fn rest_ink(look: &Look) -> Color {
     look.c.surface_container_highest.mix(look.c.text, 0.08)
+}
+
+pub fn system_ink(look: &Look) -> Color {
+    look.c.surface_container_highest.mix(look.c.surface_container, 0.35)
+}
+pub fn seconds(m: &Monitor) -> f64 {
+    m.past.front().zip(m.past.back()).map_or(0.0, |(a, b)| b.at - a.at)
 }
 
 fn round_up(v: f32, steps: &[f32]) -> f32 {
@@ -50,7 +57,13 @@ fn sheets(m: &Monitor, look: &Look) -> Vec<Sheet> {
         }
         out.push(Sheet { values: under.clone(), ink: band_ink(look, b) });
     }
-    out.push(Sheet { values: whole, ink: rest_ink(look) });
+    if m.topic == Topic::Memory {
+        let apps = m.past.iter().zip(&whole).zip(&under).map(|((p, w), u)| (p.all_apps() as f32).clamp(*u, *w)).collect();
+        out.push(Sheet { values: apps, ink: rest_ink(look) });
+        out.push(Sheet { values: whole, ink: system_ink(look) });
+    } else {
+        out.push(Sheet { values: whole, ink: rest_ink(look) });
+    }
     out.reverse();
     out
 }
@@ -58,22 +71,26 @@ fn sheets(m: &Monitor, look: &Look) -> Vec<Sheet> {
 // NOTE: Gives the chart, and how many moments back the pointer is on it.
 pub fn chart(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor) -> (El<Act>, Option<usize>) {
     let (c, n) = (&look.c, m.past.len());
-    let span = ui.glide(id.with("span"), n.clamp(FEWEST, super::KEEP) as f32 - 1.0, Tween::new(300.0, Curve::OutCubic));
-    let late = ui.glide_in(id.with(("tick", m.ticks)), if n > 1 { 1.0 } else { 0.0 }, 0.0, Tween::new(300.0, Curve::OutCubic));
+    let span = ui.glide(id.with("span"), seconds(m).clamp(FEWEST, super::KEEP) as f32, Tween::new(300.0, Curve::OutCubic));
+    let late = ui.glide_in(id.with(("tick", m.ticks)), if n > 1 { (m.past[n - 1].at - m.past[n - 2].at) as f32 } else { 0.0 }, 0.0, Tween::new(300.0, Curve::OutCubic));
     let top = ui.glide(id.with(("top", m.topic)), top(m), Tween::new(400.0, Curve::OutCubic)).max(1e-6);
 
     let back = if ui.hot(id) { ui.pointer_in(id).zip(ui.place(id)) } else { None };
-    let back = back.map(|((x, _), r)| ((r.w - x) / r.w * span).round().max(0.0) as usize).filter(|b| *b < n);
+    let back = back.map(|((x, _), r)| {
+        let at = m.past.back().map_or(0.0, |p| p.at) - ((r.w - x) / r.w * span) as f64;
+        let near = m.past.iter().enumerate().min_by(|a, b| (a.1.at - at).abs().total_cmp(&(b.1.at - at).abs()));
+        near.map_or(0, |i| n - 1 - i.0)
+    });
 
     let (sheets, lines): (Vec<Sheet>, Vec<(Vec<f32>, Color)>) = match m.topic {
-        Topic::Graphics => (vec![], vec![(m.past.iter().map(|p| p.gpu).collect(), c.primary)]),
         Topic::Network => (vec![], vec![(m.past.iter().map(|p| p.down).collect(), c.primary), (m.past.iter().map(|p| p.up).collect(), c.tertiary)]),
         _ => (sheets(m, look), vec![]),
     };
     let (grid, paper, ink) = (c.outline_quiet.alpha(0.35), c.surface_container, c.text);
     let whole: Vec<f32> = m.past.iter().map(|p| p.total(m.topic)).collect();
+    let ages = ages(m);
     let paint = move |p: &mut Painter, r: Rect| {
-        let at = |i: usize, v: f32| (r.right() - ((n - 1 - i) as f32 - late) * r.w / span, r.bottom() - (v / top).clamp(0.0, 1.0) * (r.h - 4.0));
+        let at = |i: usize, v: f32| (r.right() - (ages[i] - late) * r.w / span, r.bottom() - (v / top).clamp(0.0, 1.0) * (r.h - 4.0));
         let line = |v: &[f32]| v.iter().enumerate().map(|(i, v)| at(i, *v)).collect::<Vec<_>>();
         for i in 0..4 {
             p.boxed(Rect::new(r.x, r.y + 3.0 + ((r.h - 4.0) * i as f32 / 4.0).round(), r.w, 1.0), [0.0; 4], grid, None);
@@ -100,19 +117,23 @@ pub fn chart(look: &Look, ui: &mut Ui<Act>, id: Id, m: &Monitor) -> (El<Act>, Op
     (stack().fill_w().fill_h().id(id).round(12.0).clip().kid(draw(paint).fill_w().fill_h()), back)
 }
 
+fn ages(m: &Monitor) -> Vec<f32> {
+    let last = m.past.back().map_or(0.0, |p| p.at);
+    m.past.iter().map(|p| (last - p.at) as f32).collect()
+}
+
 pub fn spark(m: &Monitor, t: Topic, ink: Color) -> El<Act> {
-    let values: Vec<f32> = m.past.iter().rev().take(40).map(|p| p.total(t)).collect();
+    let values: Vec<f32> = m.past.iter().map(|p| p.total(t)).collect();
+    let (ages, span) = (ages(m), seconds(m).max(FEWEST) as f32);
     let top = match t {
-        Topic::Cpu | Topic::Graphics => 100.0,
-        Topic::Memory => m.now.as_ref().map_or(1.0, |s| s.mem.total as f32),
+        Topic::Cpu | Topic::Graphics => values.iter().fold(10.0, |a: f32, v| a.max(*v)) * 1.1,
         _ => values.iter().fold(262_144.0, |a: f32, v| a.max(*v)),
     };
     let paint = move |p: &mut Painter, r: Rect| {
         if values.len() < 2 {
             return;
         }
-        let step = r.w / (values.len().max(12) - 1) as f32;
-        let line: Vec<_> = values.iter().enumerate().map(|(i, v)| (r.right() - i as f32 * step, r.bottom() - 2.0 - (v / top).min(1.0) * (r.h - 4.0))).rev().collect();
+        let line: Vec<_> = values.iter().enumerate().map(|(i, v)| (r.right() - ages[i] * r.w / span, r.bottom() - 2.0 - (v / top).min(1.0) * (r.h - 4.0))).collect();
         p.under(&line, r.bottom(), |y| ink.alpha(0.28 * (1.0 - (y - r.y) / r.h)));
         p.stroke(&line, 2.0, ink.alpha(0.7));
     };

@@ -88,6 +88,11 @@ fn gpu() -> Option<Value> {
     }))
 }
 
+fn gtt() -> f64 {
+    let cards = std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten();
+    cards.filter_map(|e| num(e.path().join("device/mem_info_gtt_used")).filter(|_| !e.file_name().to_string_lossy().contains('-'))).fold(0.0, f64::max)
+}
+
 fn net_totals() -> Vec<(String, u64, u64)> {
     read("/proc/net/dev")
         .lines()
@@ -169,8 +174,57 @@ fn users() -> HashMap<u32, String> {
         .collect()
 }
 
+// NOTE: What the graphics card did for each process, as the kernel tells it for every open card. Looking
+// for those files is slow, so it is done only now and then.
+#[derive(Default)]
+struct Cards {
+    open: HashMap<u32, Vec<std::path::PathBuf>>,
+}
+impl Cards {
+    fn look(&mut self, pids: &[u32], all: bool) {
+        if all {
+            self.open.clear();
+        }
+        self.open.retain(|p, _| pids.contains(p));
+        for pid in pids {
+            self.open.entry(*pid).or_insert_with(|| {
+                let fds = std::fs::read_dir(format!("/proc/{pid}/fd")).into_iter().flatten().flatten();
+                let cards = fds.filter(|f| std::fs::read_link(f.path()).is_ok_and(|t| t.starts_with("/dev/dri")));
+                cards.map(|f| Path::new("/proc").join(pid.to_string()).join("fdinfo").join(f.file_name())).collect()
+            });
+        }
+    }
+    fn busy(&self, pid: u32) -> u64 {
+        let mut seen = std::collections::HashSet::new();
+        let mut sum = 0;
+        for text in self.open.get(&pid).into_iter().flatten().map(read) {
+            let id = text.lines().find_map(|l| l.strip_prefix("drm-client-id:")).unwrap_or("").trim().to_string();
+            if !seen.insert(id) {
+                continue;
+            }
+            let engines = ["gfx", "compute", "render", "ccs", "rcs"].map(|e| format!("drm-engine-{e}:"));
+            sum += text
+                .lines()
+                .filter(|l| engines.iter().any(|e| l.starts_with(e.as_str())))
+                .filter_map(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
+                .sum::<u64>();
+        }
+        sum
+    }
+}
+
+// NOTE: Memory in use that belongs to no app: the kernel's own, and swap that is kept compressed.
+fn kernel_memory(m: &HashMap<String, u64>) -> u64 {
+    ["SUnreclaim", "KernelStack", "PageTables", "SecPageTables", "Percpu"].iter().filter_map(|k| m.get(*k)).sum()
+}
+fn zram() -> u64 {
+    let all = std::fs::read_dir("/sys/block").into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("zram"));
+    all.filter_map(|e| read(e.path().join("mm_stat")).split_whitespace().nth(2)?.parse::<u64>().ok()).sum()
+}
+
 #[derive(Clone, Copy, Default)]
 struct ProcSnap {
+    gpu: u64,
     ticks: u64,
     read: u64,
     write: u64,
@@ -193,7 +247,7 @@ fn page() -> u64 {
     4096
 }
 
-fn procs(users: &HashMap<u32, String>, boot: f64) -> Vec<(u32, ProcSnap, Value)> {
+fn procs(users: &HashMap<u32, String>, boot: f64, cards: &Cards) -> Vec<(u32, ProcSnap, Value)> {
     let Ok(dir) = std::fs::read_dir("/proc") else { return vec![] };
     let mut out = vec![];
     for e in dir.flatten() {
@@ -229,7 +283,7 @@ fn procs(users: &HashMap<u32, String>, boot: f64) -> Vec<(u32, ProcSnap, Value)>
         let (read, write) = proc_io(pid);
         out.push((
             pid,
-            ProcSnap { ticks, read, write },
+            ProcSnap { gpu: cards.busy(pid), ticks, read, write },
             json!({
                 "pid": pid, "ppid": f[1].parse::<u32>().unwrap_or(0), "name": name, "cmd": cmd.chars().take(300).collect::<String>(),
                 "user": users.get(&uid).cloned().unwrap_or_else(|| uid.to_string()), "state": f[0],
@@ -251,7 +305,10 @@ pub fn stream(interval: u64, limit: usize) -> Result<()> {
     let mut last_cpu = cpu_times();
     let mut last_net = net_totals();
     let mut last_io = disk_io();
-    let mut last_procs: HashMap<u32, ProcSnap> = HashMap::new();
+    let mut cards = Cards::default();
+    let pids = || std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect::<Vec<u32>>();
+    cards.look(&pids(), true);
+    let mut last_procs: HashMap<u32, ProcSnap> = procs(&users, boot, &cards).into_iter().map(|p| (p.0, p.1)).collect();
     let mut last_t = Instant::now();
     let mut disk_list = disks();
     let mut tick: u64 = 0;
@@ -307,7 +364,8 @@ pub fn stream(interval: u64, limit: usize) -> Result<()> {
             disk_list = disks();
         }
 
-        let ps = procs(&users, boot);
+        cards.look(&pids(), tick % 15 == 0);
+        let ps = procs(&users, boot, &cards);
         let threads: u64 = ps.iter().map(|(_, _, v)| v["threads"].as_u64().unwrap_or(1)).sum();
         let mut list: Vec<Value> = ps
             .iter()
@@ -316,6 +374,7 @@ pub fn stream(interval: u64, limit: usize) -> Result<()> {
                 let cpu = (now.ticks.saturating_sub(prev.ticks) as f64 / clk_tck() / dt * 100.0 * 10.0).round() / 10.0;
                 let mut v = v.clone();
                 v["cpu"] = json!(cpu);
+                v["gpu"] = json!((now.gpu.saturating_sub(prev.gpu) as f64 / dt / 1e6).round() / 10.0);
                 v["io"] = json!(((now.read.saturating_sub(prev.read) + now.write.saturating_sub(prev.write)) as f64 / dt).round());
                 v["memPct"] = json!(((v["mem"].as_u64().unwrap_or(0) as f64 / mem_total.max(1) as f64) * 1000.0).round() / 10.0);
                 v
@@ -334,6 +393,7 @@ pub fn stream(interval: u64, limit: usize) -> Result<()> {
             "t": tick,
             "cpu": { "total": total, "cores": cores, "freq": cpu_freq().round(), "temp": temp("k10temp", Some("Tctl")).or_else(|| temp("coretemp", None)), "name": name, "count": ncpu },
             "mem": { "total": mem_total, "used": mem_total.saturating_sub(g("MemAvailable")), "avail": g("MemAvailable"),
+                     "kernel": kernel_memory(&m), "zram": zram(), "graphics": gtt(),
                      "cached": g("Cached") + g("Buffers"), "swapTotal": g("SwapTotal"), "swapUsed": g("SwapTotal").saturating_sub(g("SwapFree")) },
             "gpu": gpu(),
             "net": { "iface": iface, "rx": rx.round(), "tx": tx.round(), "rxTotal": rx_t, "txTotal": tx_t },

@@ -40,6 +40,9 @@ pub struct Mem {
     pub total: f64,
     pub used: f64,
     pub cached: f64,
+    pub kernel: f64,
+    pub graphics: f64,
+    pub zram: f64,
     pub swap_total: f64,
     pub swap_used: f64,
 }
@@ -87,13 +90,14 @@ pub struct Proc {
     pub cpu: f32,
     pub own: f64,
     pub io: f64,
+    pub gpu: f32,
     pub service: bool,
     pub start: f64,
     pub threads: u32,
 }
 
-pub fn watch(news: News) -> Option<Helper> {
-    let args = ["sys", "stream", "--interval", "1000", "--procs", "600"];
+pub fn watch(every: u32, news: News) -> Option<Helper> {
+    let args = ["sys", "stream", "--interval", &every.to_string(), "--procs", "600"];
     let mut h = Helper::start(Command::new(cli::program()).args(args).stdout(Stdio::piped()))?;
     h.lines(move |line| match serde_json::from_str::<Stats>(&line) {
         Ok(s) => news.send(Act::Monitor(Do::Now(Arc::new(s)))),

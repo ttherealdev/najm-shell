@@ -558,6 +558,9 @@ impl Now<'_> {
                 row("coffee", "Caffeine", staying, Kind::Switch(awake, Act::ToggleCaffeine)),
                 row("sports_esports", "Game mode", gaming, Kind::Switch(game, Act::ToggleGame)),
             ]),
+            group("System monitor", "Ctrl + Shift + Esc", [
+                self.switch(("monitor", "history"), "history", "Remember the last 5 minutes", "So you can open it after a lag and still see what did it. A look every 5 seconds, never on battery"),
+            ]),
             group("When you're away", if awake { "Caffeine is on: none of this happens until you turn it off" } else { "Apps playing video or games hold the PC awake by themselves" }, [
                 self.slide(("idle", "lockAfter"), "lock_clock", "Lock after", &mins("lockAfter"), (0.0, 60.0), 1.0, " min"),
                 self.slide(("idle", "screenOffAfter"), "desktop_access_disabled", "Screen off after", &mins("screenOffAfter"), (0.0, 60.0), 1.0, " min"),
@@ -1343,7 +1346,7 @@ impl Now<'_> {
                 row("visibility", "Knows your wallpaper", "They look at the picture first: its light, its tones, what it is about", Kind::Chips(family(&["first-light", "diorama", "papercut", "fluted-glass"]))),
                 row("auto_awesome", "Studio", "", Kind::Chips(family(&["photo-cutout", "slat-turn", "crop-relay", "paper-heart"]))),
                 row("gradient", "Calm", "", Kind::Chips(family(&["fade", "colour-distance", "heat-melt", "crosshatch"]))),
-                row("dashboard", "Pieces", "", Kind::Chips(family(&["blinds", "directional-scaled", "flyeye", "glitch-displace", "pixelate", "mosaic-tumble"]))),
+                row("dashboard", "Pieces", "", Kind::Chips(family(&["blinds", "directional-scaled", "flyeye", "pixelate", "mosaic-tumble"]))),
                 length.filter(|_| w.transition != "fade"),
                 self.choose(("wallpaper", "pickerLayout"), "dashboard", "Picker layout", "How Super+W lays out your wallpapers", &[("slices", "Slices", ""), ("skewed", "Skewed", ""), ("grid", "Grid", "")]),
             ]),

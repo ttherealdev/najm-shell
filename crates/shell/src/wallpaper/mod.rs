@@ -66,8 +66,8 @@ pub const OWN: [&str; 6] = ["fade", "blinds", "first-light", "diorama", "papercu
 // NOTE: These look at the picture first, so they wait for its `Sight`.
 pub const SEEING: [&str; 4] = ["first-light", "diorama", "papercut", "fluted-glass"];
 // NOTE: Ported from skwd by liixini (MIT): a shader file each.
-pub const PORTED: [&str; 12] = [
-    "colour-distance", "crop-relay", "crosshatch", "directional-scaled", "flyeye", "glitch-displace", "heat-melt", "mosaic-tumble",
+pub const PORTED: [&str; 11] = [
+    "colour-distance", "crop-relay", "crosshatch", "directional-scaled", "flyeye", "heat-melt", "mosaic-tumble",
     "paper-heart", "photo-cutout", "pixelate", "slat-turn",
 ];
 pub fn is_transition(name: &str) -> bool {
@@ -466,12 +466,12 @@ mod tests {
     #[test]
     fn every_transition_has_its_turn() {
         let (mut w, s) = (Walls::default(), Config::default());
-        let mut first: Vec<_> = (0..17).map(|_| w.pick_kind(&s)).collect();
+        let mut first: Vec<_> = (0..16).map(|_| w.pick_kind(&s)).collect();
         let next = w.pick_kind(&s);
-        assert_ne!(next, first[16]);
+        assert_ne!(next, first[15]);
         first.sort_unstable();
         first.dedup();
-        assert_eq!(first.len(), 17);
+        assert_eq!(first.len(), 16);
         let shaders = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/transitions");
         for k in PORTED.iter().chain(&SEEING) {
             assert!(shaders.join(format!("{k}.frag")).is_file(), "{k}");

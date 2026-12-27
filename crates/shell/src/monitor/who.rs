@@ -15,6 +15,7 @@ pub struct Group {
     pub cpu: f32,
     pub mem: f64,
     pub io: f64,
+    pub gpu: f32,
     pub procs: Vec<Proc>,
 }
 impl Group {
@@ -126,6 +127,7 @@ pub fn gather(procs: &[Proc], apps: &[Arc<App>], cores: f32) -> Vec<Group> {
         g.cpu += p.cpu / cores.max(1.0);
         g.mem += p.own;
         g.io += p.io;
+        g.gpu += p.gpu;
         g.procs.push(p.clone());
     }
     let mut out: Vec<Group> = out.into_values().collect();

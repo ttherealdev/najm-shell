@@ -7,7 +7,12 @@
 A Hyprland shell written in Rust, with its own little toolkit on Wayland and OpenGL.
 The panels melt out of the bar like liquid, and the colours come from your wallpaper.
 
-<img src="docs/screenshots/desktop.png" alt="najm on an empty workspace" width="100%">
+<img src="docs/screenshots/desktop.jpg" alt="najm on an empty workspace" width="100%">
+
+| | |
+|---|---|
+| <img src="docs/screenshots/transition.jpg" alt="A new wallpaper spreading out as layers of cut paper"> | <img src="docs/screenshots/picker.jpg" alt="The wallpaper gallery"> |
+| <img src="docs/screenshots/monitor.jpg" alt="The system monitor: which app used the CPU a minute ago"> | <img src="docs/screenshots/settings.jpg" alt="The settings window"> |
 
 [Install](#install) · [What's in it](#whats-in-it) · [Shortcuts](#shortcuts) · [The CLI](#the-najm-cli) · [NixOS](#nixos)
 
@@ -22,7 +27,8 @@ changed from the settings window without touching a file.
 
 It started out in QML with [Quickshell](https://quickshell.org). Version 2 is the same shell, with
 the same look and animations, written again in Rust: about 55 MB of memory instead of 196 MB
-with a picture as the wallpaper, and no CPU at all while nothing moves.
+with a picture as the wallpaper, and next to no CPU while nothing moves
+(the system monitor looks every 5 seconds, about 0.4% of one core; it can be turned off).
 
 ## What's in it
 
@@ -59,6 +65,7 @@ to workspace, hide. Hidden windows don't get lost: `Super + Shift + H` brings th
 **System monitor.** Its own window, not a terminal app: CPU, memory, graphics, network and
 disks on one screen. The chart is coloured by the app that used it, and moving over it shows what
 ran at that moment. Processes are gathered by app, and an app can be paused or ended from its row.
+It remembers the last 5 minutes, so you can open it after a lag and still see what did it.
 
 **Settings** (`Super + I`). Sectioned pages: appearance (frame, bar, windows & glass, motion),
 wallpaper & colours, launcher & player, notifications, connections (Wi-Fi, Bluetooth with a

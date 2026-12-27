@@ -315,7 +315,7 @@ ColumnLayout {
                 },
                 {
                     name: "Pieces",
-                    list: ["blinds", "directional-scaled", "flyeye", "glitch-displace", "pixelate", "mosaic-tumble"]
+                    list: ["blinds", "directional-scaled", "flyeye", "pixelate", "mosaic-tumble"]
                 }
             ]
             readonly property var ownSet: ["fade", "blinds"]

@@ -22,7 +22,7 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> El<Act> {
     let (c, p, id, size) = (&look.c, &look.s.prefs, Id::new("prefs"), ui.size);
     let wide = size.0 - RAIL - MD * 3.0;
     let inner = wide - PAD * 2.0;
-    let body = page(look, ui, id, p, inner);
+    let (head, body) = page(look, ui, id, p, inner);
     let view = id.with(("page", p.turn));
 
     if let Some(title) = &p.seek
@@ -31,7 +31,9 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> El<Act> {
         ui.scroll_to(view, (ui.scrolled(view) + r.y - v.y - v.h * 0.3).max(0.0));
         ui.emit(act(Do::There));
     }
-    let panel = stack().w(wide).fill_h().round(24.0).clip().bg(c.surface_container_low).kid(scroll(view, Axis::Y, body.pad_all(PAD)).fill_w().fill_h().link_ink(c.outline).id(view));
+    // NOTE: The heading stays where it is, or the page would go under the close button.
+    let page = scroll(view, Axis::Y, body.pad([PAD, 4.0, PAD, PAD])).fill_w().fill_h().link_ink(c.outline).id(view);
+    let panel = stack().w(wide).fill_h().round(24.0).clip().bg(c.surface_container_low).kid(col().fill_w().fill_h().kid(head.pad([PAD, PAD, 0.0, 16.0])).kid(page));
     let flare = |at, shift| stack().sized(20.0, 20.0).bg(c.surface).kid(space(20.0, 20.0).radii([0.0, 20.0, 0.0, 0.0]).bg(c.surface_container_low)).float(at, shift);
     let bite = space(NOTCH, NOTCH).radii([0.0, 0.0, 0.0, 30.0]).bg(c.surface).float((1.0, 0.0), (0.0, 0.0));
     let panel = stack().w(wide).fill_h().id(id.with("panel")).kid(panel).kid(bite).kid(flare((1.0, 0.0), (-NOTCH, 0.0))).kid(flare((1.0, 0.0), (0.0, NOTCH))).kid(close(look, ui, id.with("close")));
@@ -85,7 +87,7 @@ fn rail(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs) -> El<Act> {
     col().gap(MD).kid(pill).kid(scroll(id.with("rail"), Axis::Y, all).fill_w().fill_h().link_ink(c.outline))
 }
 
-fn page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> El<Act> {
+fn page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> (El<Act>, El<Act>) {
     let (c, m, s) = (&look.c, &look.m, &look.s.settings);
     let (tab, now) = (&TABS[p.tab()], p.page());
     let siblings = in_tab(tab.key, s);
@@ -108,7 +110,7 @@ fn page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> El<Act> {
     words = words.kid(text(title, Type { size: 30.0, weight: BOLD, ..BODY }, c.text)).kid(text(about, BODY, c.text_quiet).fill_w());
     head = head.kid(stack().sized(64.0, 64.0).centered().kid(plate).kid(icon(sign, 30.0, 1.0, c.on_primary_container))).kid(words);
 
-    let mut all = col().w(w).gap(24.0).kid(head);
+    let mut all = col().w(w).gap(24.0);
     if p.hub {
         let rows = siblings.iter().map(|q| Row { icon: q.icon, title: q.title.into(), about: q.about.into(), on: true, dots: vec![], kind: Kind::Go(act(Do::Page(q.key))) }).collect();
         let g = Group { title: "Pages", note: String::new(), presets: false, rows };
@@ -133,7 +135,8 @@ fn page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> El<Act> {
         }
     }
     let t = ui.glide_in(id.with(("in", p.turn)), 0.0, 1.0, m.emphasized());
-    all.opacity(t).shift(p.from.0 * (1.0 - t), p.from.1 * (1.0 - t))
+    let come = |e: El<Act>| e.opacity(t).shift(p.from.0 * (1.0 - t), p.from.1 * (1.0 - t));
+    (come(head), come(all))
 }
 
 fn group(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, g: Group, w: f32) -> El<Act> {
@@ -404,7 +407,7 @@ fn state(look: &Look, p: &Prefs, v: &serde_json::Value) -> (String, bool) {
     }
 }
 
-fn plugins(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, one: Option<&serde_json::Value>, w: f32) -> El<Act> {
+fn plugins(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, one: Option<&serde_json::Value>, w: f32) -> (El<Act>, El<Act>) {
     let (c, m) = (&look.c, &look.m);
     let turn = ui.cycle(30_000.0) * 360.0;
     let t = ui.glide_in(id.with(("in", p.turn)), 0.0, 1.0, m.emphasized());
@@ -418,7 +421,7 @@ fn plugins(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, one: Option<&serde_
     let plate = ui.shape(id.with("head"), shape, 64.0, c.primary_container, m.island()).turn(turn);
     let words = col().fill_w().gap(2.0).kid(text(title, Type { size: 30.0, weight: BOLD, ..BODY }, c.text)).kid(text(about, Type { lines: 3, ..BODY }, c.text_quiet).fill_w());
     head = head.kid(stack().sized(64.0, 64.0).centered().kid(plate).kid(icon(sign, 30.0, 1.0, c.on_primary_container))).kid(words);
-    let mut all = col().w(w).gap(20.0).kid(head);
+    let mut all = col().w(w).gap(20.0);
 
     if let Some(v) = one {
         let (me, there) = (word(v, "id").to_string(), v["installed"] == true);
@@ -437,7 +440,7 @@ fn plugins(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, one: Option<&serde_
         for g in p.now(look.s).page("plugins").into_iter().filter(|g| !g.rows.is_empty()) {
             all = all.kid(group(look, ui, id, p, g, w));
         }
-        return come(all);
+        return (come(head), come(all));
     }
 
     let typed = p.typed("find.plugins").unwrap_or_default();
@@ -494,7 +497,7 @@ fn plugins(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, one: Option<&serde_
     let shown: Vec<_> = list.iter().filter(fits).collect();
     if shown.is_empty() {
         let say = if list.is_empty() { "Looking…".into() } else if q.is_empty() { "Nothing here".into() } else { format!("No plugin matches “{typed}”. Have its git link? Paste it above.") };
-        return come(all.kid(row().fill_w().h(120.0).centered().kid(text(say, BODY, c.text_quiet))));
+        return (come(head), come(all.kid(row().fill_w().h(120.0).centered().kid(text(say, BODY, c.text_quiet)))));
     }
     let columns = if w > 760.0 { 2 } else { 1 };
     let each = (w - 10.0 * (columns - 1) as f32) / columns as f32;
@@ -502,7 +505,7 @@ fn plugins(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, one: Option<&serde_
     for (r, pair) in shown.chunks(columns).enumerate() {
         grid = grid.kid(row().gap(10.0).kids(pair.iter().enumerate().map(|(k, v)| card(look, ui, id, p, v, each, r * columns + k))));
     }
-    come(all.kid(grid))
+    (come(head), come(all.kid(grid)))
 }
 
 fn card(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, v: &serde_json::Value, w: f32, order: usize) -> El<Act> {
