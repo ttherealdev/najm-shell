@@ -138,7 +138,7 @@ mod tests {
     fn headphones_too() {
         let (mut w, s) = (Watch::default(), Settings::default());
         let mut l = Links::default();
-        l.bluetooth.devices = vec![Paired { path: "/a".into(), name: "Buds".into(), icon: "headphones", connected: true, battery: Some(15) }];
+        l.bluetooth.devices = vec![Paired { path: "/a".into(), name: "Buds".into(), icon: "headphones", connected: true, battery: Some(15), ..Paired::default() }];
         assert_eq!(titles(&w.look(&l, &s)), ["Buds: 15%"]);
         assert!(w.look(&l, &s).is_empty());
         let quiet = Settings { devices: false, ..s };

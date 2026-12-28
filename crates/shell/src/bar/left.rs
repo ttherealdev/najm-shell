@@ -27,7 +27,11 @@ pub fn kids(look: &Look, ui: &mut Ui<Act>, output: Option<&hypr::Output>) -> Vec
     if let Some(w) = look.s.desk.window.as_ref().filter(|w| b.show_title && !w.app.is_empty()) {
         let id = Id::new(("title", &w.app));
         let seen = ui.glide_in(id, 0.2, 1.0, look.m.fast());
-        let title = text(&w.title, BODY, c.text_quiet).max_w(b.title_width as f32);
+        // NOTE: What is left before the clock, whatever a long name or many workspaces have taken.
+        let name = ui.text_width(&w.app, &Type { weight: DEMI, ..BODY });
+        let from = ui.place(Id::new("title")).map_or(0.0, |r| r.x);
+        let left = ui.place(super::Island::Center.id()).map_or(f32::MAX, |r| r.x - from - name - 44.0);
+        let title = text(&w.title, BODY, c.text_quiet).max_w((b.title_width as f32).min(left).max(1.0)).opacity(if left > 24.0 { 1.0 } else { 0.0 });
         kids.push(space(4.0, 1.0));
         let line = row().h(look.m.height).gap(7.0).middle().pad([0.0, 0.0, 8.0, 0.0]).opacity(seen).id(Id::new("title")).click(Act::WinMenu(winmenu::Do::Toggle));
         kids.push(line.kid(text(&w.app, Type { weight: DEMI, ..BODY }, c.text)).kid(title));

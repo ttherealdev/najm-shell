@@ -51,7 +51,7 @@ pub fn view(look: &Look, ui: &mut Ui<Act>, l: &Lock) -> El<Act> {
 }
 
 fn clock(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
-    let (s, c, now) = (&look.s.settings.lock, &look.c, &look.s.now);
+    let (s, c, now) = (&look.s.settings.region, &look.c, &look.s.now);
     let big = Type { size: 168.0, weight: BLACK, tabular: true, ..BODY };
     let hours = clock::format(now, if s.clock24 { "HH" } else { "h" });
     let minutes = clock::format(now, if s.seconds { "mm:ss" } else { "mm" });

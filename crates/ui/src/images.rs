@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pixels {
     pub w: u32,
     pub h: u32,
@@ -22,6 +22,8 @@ pub enum Source {
     Blurred(PathBuf),
     Moving(PathBuf),
     Pixels(u64, Arc<Pixels>),
+    // NOTE: Which one, and which frame of it: a new frame takes the place of the last without a gap.
+    Live(u64, u64, Arc<Pixels>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -61,6 +63,7 @@ pub struct Images {
     jobs: mpsc::Sender<Job>,
     videos: Videos,
     gifs: HashMap<Key, Gif>,
+    live: HashMap<Key, (Texture, (u32, u32), u64)>,
     done: Arc<dyn Fn(Loaded) + Send + Sync>,
     now: HashSet<Key>,
     shown: HashMap<u64, HashSet<Key>>,
@@ -85,11 +88,31 @@ impl Images {
                 }
             });
         }
-        Self { all: HashMap::new(), jobs, videos, gifs: HashMap::new(), done: Arc::new(done), now: HashSet::new(), shown: HashMap::new() }
+        Self { all: HashMap::new(), jobs, videos, gifs: HashMap::new(), live: HashMap::new(), done: Arc::new(done), now: HashSet::new(), shown: HashMap::new() }
     }
 
     pub fn get(&mut self, r: &Renderer, source: &Source, size: (u32, u32), fit: Fit) -> Option<(Texture, u64)> {
         let (file, number) = match source {
+            Source::Live(id, frame, p) => {
+                let key = Key { file: None, blurred: false, moving: true, number: *id, size: (0, 0), fit: Fit::Center };
+                self.now.insert(key.clone());
+                let (w, h) = (p.w as i32, p.h as i32);
+                match self.live.get_mut(&key) {
+                    Some((t, size, seen)) if *size == (p.w, p.h) => {
+                        if seen != frame {
+                            r.update(*t, [0, 0, w, h], false, &p.data);
+                            *seen = *frame;
+                        }
+                        return Some((*t, *frame));
+                    }
+                    old => {
+                        old.inspect(|o| r.drop_texture(o.0));
+                        let t = r.texture(w, h, false, Some(&p.data));
+                        self.live.insert(key, (t, (p.w, p.h), *frame));
+                        return Some((t, *frame));
+                    }
+                }
+            }
             Source::File(p) | Source::Blurred(p) | Source::Moving(p) => (Some(p.clone()), 0),
             Source::Pixels(n, _) => (None, *n),
         };
@@ -162,6 +185,13 @@ impl Images {
             }
             keep
         });
+        self.live.retain(|key, (t, ..)| {
+            let keep = used(key);
+            if !keep {
+                r.drop_texture(*t);
+            }
+            keep
+        });
         self.videos.tidy(r, |file, size, fit| used(&Key { file: Some(file.into()), blurred: false, moving: false, number: 0, size, fit }));
         self.all.retain(|key, (state, seen)| {
             let long = if key.size.0 * key.size.1 > 1_000_000 { KEEP_BIG } else { KEEP };
@@ -228,7 +258,7 @@ fn read(source: &Source, size: (u32, u32), fit: Fit) -> Option<RgbaImage> {
         return Some(soft);
     }
     let whole = match source {
-        Source::Blurred(_) | Source::Moving(_) => return None,
+        Source::Blurred(_) | Source::Moving(_) | Source::Live(..) => return None,
         Source::Pixels(_, p) => RgbaImage::from_raw(p.w, p.h, p.data.clone())?,
         Source::File(p) if p.extension().is_some_and(|e| e == "svg" || e == "svgz") => return draw_svg(p, size),
         Source::File(p) => image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.decode().ok()?.into_rgba8(),

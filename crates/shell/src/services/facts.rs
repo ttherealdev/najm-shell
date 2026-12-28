@@ -38,20 +38,6 @@ fn learn(what: &str, with: &str) -> Value {
             json!(if said.is_empty() { "All good".into() } else { said.join("  ·  ") })
         }
         "plugins" => json!({ "list": from_cli(&["plugin", "list"]), "settings": read_json(&paths::config().join("plugin-settings.json")).unwrap_or_default() }),
-        "nearby" => {
-            let all = shell("bluetoothctl --timeout 8 scan on >/dev/null 2>&1; bluetoothctl devices; echo -; bluetoothctl devices Paired");
-            let (all, mine) = all.split_once("\n-\n").unwrap_or((&all, ""));
-            let one = |l: &str| {
-                let (address, name) = l.strip_prefix("Device ")?.split_once(' ')?;
-                (!mine.contains(address) && name.replace('-', ":") != address).then(|| json!({ "address": address, "name": name }))
-            };
-            json!(all.lines().filter_map(one).collect::<Vec<_>>())
-        }
-        "device" => {
-            let info = shell(&format!("bluetoothctl info {}", with.chars().filter(|c| c.is_ascii_hexdigit() || *c == ':').collect::<String>()));
-            let yes = |k: &str| info.contains(&format!("{k}: yes"));
-            json!({ "address": with, "trusted": yes("Trusted"), "blocked": yes("Blocked") })
-        }
         "rgb" => json!({ "devices": from_cli(&["rgb", "devices"])["devices"], "look": from_cli(&["rgb", "apply", "--dry", "--settings", with]) }),
         "fonts" => {
             let all = shell("fc-list :charset=1f600 family | sort -u");

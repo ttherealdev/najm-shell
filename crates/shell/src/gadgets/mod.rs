@@ -231,7 +231,7 @@ mod tests {
     #[test]
     fn shows_what_is_worth_it_first() {
         let mut l = Links::default();
-        let paired = |path: &str, icon| Paired { path: path.into(), name: "x".into(), icon, connected: true, battery: Some(40) };
+        let paired = |path: &str, icon| Paired { path: path.into(), name: "x".into(), icon, connected: true, battery: Some(40), ..Paired::default() };
         l.bluetooth.devices = vec![paired("/buds", "headphones"), paired("/keys", "keyboard")];
         let mut g = some();
         let all = g.items(&l);

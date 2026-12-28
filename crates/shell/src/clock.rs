@@ -1,7 +1,6 @@
 use jiff::{Zoned, fmt::strtime};
 
 pub fn format(t: &Zoned, pattern: &str) -> String {
-    let twelve = pattern.to_lowercase().contains("ap");
     let mut out = String::new();
     let mut rest = pattern;
     while let Some(c) = rest.chars().next() {
@@ -24,10 +23,10 @@ pub fn format(t: &Zoned, pattern: &str) -> String {
             ('M', _) => "%B",
             ('y', 2) => "%y",
             ('y', _) => "%Y",
-            ('h', 1) if twelve => "%-I",
-            ('h', _) if twelve => "%I",
-            ('h' | 'H', 1) => "%-H",
-            ('h' | 'H', _) => "%H",
+            ('h', 1) => "%-I",
+            ('h', _) => "%I",
+            ('H', 1) => "%-H",
+            ('H', _) => "%H",
             ('m', 1) => "%-M",
             ('m', _) => "%M",
             ('s', 1) => "%-S",
@@ -59,14 +58,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn like_qt() {
+    fn spells_dates_and_times() {
         let t: Zoned = "2026-12-06T14:05:09[UTC]".parse().unwrap();
         for (pattern, want) in [
             ("h:mm AP", "2:05 PM"),
             ("HH:mm:ss", "14:05:09"),
             ("ddd d MMM", "Sun 6 Dec"),
             ("dddd, d MMMM yyyy", "Sunday, 6 December 2026"),
-            ("d.M.yy 'at' h", "6.12.26 at 14"),
+            ("d.M.yy 'at' H", "6.12.26 at 14"),
+            ("h:mm", "2:05"),
         ] {
             assert_eq!(format(&t, pattern), want);
         }

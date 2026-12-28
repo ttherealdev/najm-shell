@@ -129,7 +129,8 @@ local function action(spec)
 end
 
 local flagsets = {
-    locked = { locked = true }, ["repeat"] = { repeating = true }, mouse = { mouse = true }, release = { release = true },
+    -- NOTE: The overview keeps all shortcuts to itself. The media keys and its own still have to get through.
+    locked = { locked = true, dont_inhibit = true }, always = { dont_inhibit = true }, ["repeat"] = { repeating = true }, mouse = { mouse = true }, release = { release = true },
 }
 local function flags(list, key)
     local out

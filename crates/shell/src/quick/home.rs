@@ -89,23 +89,26 @@ fn tiles(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     let w = &links.wifi;
     let about = match &w.network {
         _ if !w.there => "No Wi-Fi card".into(),
+        _ if s.wifi_turns() => s.wifi_words(),
         _ if !w.on => if links.wired_up() { "Off · on Ethernet" } else { "Off" }.into(),
         Some(n) => n.name.clone(),
         None => "Not connected".into(),
     };
     let symbol = if w.on { w.network.as_ref().map_or("wifi", |n| n.icon()) } else { "wifi_off" };
-    add("wifi", symbol, "Wi-Fi", about, w.on, Act::Link(links::Do::WifiOn(!w.on)), more("connections"));
+    add("wifi", symbol, "Wi-Fi", about, s.wifi_on(), Act::Link(links::Do::WifiOn(!s.wifi_on())), more("wifi"));
 
     let b = &links.bluetooth;
     let used = b.used().next();
     let about = match used {
         _ if !b.there => "No adapter".into(),
+        _ if s.blue_turns() => s.blue_words(),
+        _ if b.turning => "Stuck: restart the PC".into(),
         _ if !b.on => "Off".into(),
         Some(d) => d.name.clone(),
         None => "On".into(),
     };
     let symbol = if !b.on { "bluetooth_disabled" } else if used.is_some() { "bluetooth_connected" } else { "bluetooth" };
-    add("bluetooth", symbol, "Bluetooth", about, b.on, Act::Link(links::Do::BluetoothOn(!b.on)), more("connections"));
+    add("bluetooth", symbol, "Bluetooth", about, s.blue_on(), Act::Link(links::Do::BluetoothOn(!s.blue_on())), more("bluetooth"));
 
     let awake = conf.idle.caffeine;
     let about = match conf.idle.sleep_after {

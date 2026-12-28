@@ -153,8 +153,9 @@ pub fn run_doctor() -> Result<()> {
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
     let on = |k: &str, default: bool| cfg["plugins"][k].as_bool().unwrap_or(default);
-    let plugins: [(&str, &str, bool, &[&str]); 4] = [
+    let plugins: [(&str, &str, bool, &[&str]); 5] = [
         ("emoji", "Emoji & GIFs", true, &["wl-copy", "ffmpeg"]),
+        ("eq", "Equalizer", true, &["pipewire", "pw-cli", "pw-dump", "wireplumber"]),
         ("night", "Night light", true, &["hyprsunset"]),
         ("tablet", "Tablet as a screen", false, &["sunshine"]),
         ("rgb", "RGB lighting", false, &["openrgb"]),

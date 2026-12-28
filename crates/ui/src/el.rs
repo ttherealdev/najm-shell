@@ -439,6 +439,15 @@ impl<A> El<A> {
         {
             return (rw, rh);
         }
+        // NOTE: What grows softly is asked again with just the room it has taken so far. Its content must not be
+        // squeezed into that, or it would believe that this is all it wants, and never grow.
+        if let (Some(_), Some((mw, mh, rw, rh))) = (&self.soft, self.measured)
+            && self.size.0 != Len::Fill
+            && (rw - 0.5..=mw).contains(&w)
+            && (rh - 0.5..=mh).contains(&h)
+        {
+            return (rw, rh);
+        }
         let own = |l: Len, room: f32, max: f32| if let Len::Px(v) = l { v } else { room.min(max) };
         let room = (own(self.size.0, w, self.max.0), own(self.size.1, h, self.max.1));
         let [l, t, r, b] = self.pad;
@@ -784,6 +793,17 @@ impl<A> Ui<'_, A> {
     pub fn tint(&mut self, id: Id, to: Color, ms: f32) -> Color {
         Color(self.stage.motion.to(id, to.0, Tween::new(ms, Curve::Linear)))
     }
+    // NOTE: Seconds that only pass while it is on.
+    pub fn drift(&mut self, id: Id, on: bool) -> f32 {
+        let (frame, dt) = (self.stage.frame, if on { self.stage.dt.min(0.05) } else { 0.0 });
+        let (gone, seen) = self.stage.clocks.entry(id).or_insert((0.0, frame));
+        (*gone, *seen) = (*gone + dt, frame);
+        let gone = *gone;
+        if on {
+            self.stage.motion.keep_going();
+        }
+        gone
+    }
     pub fn cycle(&mut self, ms: f64) -> f32 {
         self.stage.motion.keep_going();
         ((self.stage.time * 1000.0 / ms) % 1.0) as f32
@@ -1000,6 +1020,9 @@ impl<A: Clone> Stage<A> {
         let pull = Pull { x: x - self.pressed_at.0, y: y - self.pressed_at.1, done };
         let f = self.spots.iter().find(|s| s.id == id)?.on.pull.as_ref()?;
         Some((pull, f(pull)))
+    }
+    pub fn pulling(&self) -> bool {
+        self.pulled(false).is_some_and(|(p, _)| p.x.abs() + p.y.abs() > 6.0)
     }
     fn dragged(&self) -> Option<A> {
         if let Some((_, a)) = self.pulled(false) {

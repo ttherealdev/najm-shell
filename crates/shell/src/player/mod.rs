@@ -1,6 +1,7 @@
+pub mod eq;
 mod view;
 
-pub use view::view;
+pub use view::{chip, view};
 
 use crate::machine::{Life, Machine, Next, Wait};
 use crate::services::audio::{Audio, Target};
@@ -8,19 +9,28 @@ use crate::services::cava::BARS;
 use crate::services::lyrics::Lyrics;
 use crate::services::media::{self, Loop, Player};
 use crate::theme::Palette;
-use najm_core::config::Player as Settings;
+use eq::Equalizer;
+use najm_core::config::{Config, Player as Settings};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tab {
+    Words,
+    Sound,
+}
+
 #[derive(Clone)]
 pub enum Do {
+    Tab(Tab),
+    Words,
+    Show(Tab),
+    Eq(eq::Do),
     Edge(bool),
     Card(bool),
     Waited(Wait),
-    Pull(f32),
     Pin,
-    Unpin,
     Toggle,
     Close,
 
@@ -48,6 +58,8 @@ pub enum Effect {
     Mute(Target, bool),
     Picture(String),
     Words(String, String, String, bool, f64),
+    Eq(serde_json::Map<String, serde_json::Value>),
+    Thock,
 }
 
 #[derive(Default)]
@@ -67,6 +79,10 @@ pub struct Music {
     nudge: f32,
     nudges: u32,
 
+    pub tab: Option<Tab>,
+    pub eq: Equalizer,
+    // NOTE: The notes as they are heard, low to high; `levels` has the low ones in the middle.
+    heard: Vec<f32>,
     levels: Vec<f32>,
     falling: bool,
     seeking: Option<f32>,
@@ -179,6 +195,8 @@ impl Music {
 
     fn rise(&mut self, heard: &[f32]) {
         const SMOOTH: f32 = 0.55;
+        self.heard.resize(BARS, 0.0);
+        self.heard.iter_mut().zip(heard).for_each(|(v, h)| *v += (h - *v) * if h > v { 0.6 } else { 0.25 });
         self.levels.resize(COUNT, 0.0);
         let half = (COUNT as f32 - 1.0) / 2.0;
         for (i, level) in self.levels.iter_mut().enumerate() {
@@ -188,15 +206,28 @@ impl Music {
             *level += (v - *level) * if v > *level { 1.0 - SMOOTH * 0.45 } else { 1.0 - SMOOTH };
         }
     }
-    fn bass(&self) -> f32 {
-        let middle = COUNT / 2;
-        self.levels.get(middle - 2..middle + 2).map_or(0.0, |l| l.iter().sum::<f32>() / 4.0)
-    }
-
-    pub fn act(&mut self, d: Do, s: &Settings, a: &Audio) -> Vec<Effect> {
+    pub fn act(&mut self, d: Do, all: &Config, a: &Audio) -> Vec<Effect> {
+        let s = &all.player;
         let mut out = vec![];
         let was = self.shown();
         match d {
+            Do::Tab(t) => {
+                self.tab = if self.tab == Some(t) { None } else { Some(t) };
+                self.eq.naming = None;
+            }
+            Do::Words => {
+                let there = self.pinned() && self.tab == Some(Tab::Words);
+                self.tab = Some(Tab::Words);
+                self.machine.go(if there { Life::Hidden } else { Life::Open });
+            }
+            Do::Show(t) => {
+                self.tab = Some(t);
+                self.machine.go(Life::Open);
+            }
+            Do::Eq(d) => out.extend(self.eq.act(d, &all.eq).into_iter().map(|e| match e {
+                eq::Effect::Set(all) => Effect::Eq(all),
+                eq::Effect::Thock => Effect::Thock,
+            })),
             Do::Edge(on) => {
                 self.on_edge = on;
                 self.hover(s, &mut out);
@@ -206,22 +237,16 @@ impl Music {
                 self.hover(s, &mut out);
             }
             Do::Waited(w) => {
-                if let Some(Next::ToClose(w)) = self.machine.waited(w, self.seeking.is_some()) {
+                if let Some(Next::ToClose(w)) = self.machine.waited(w, self.seeking.is_some() || self.eq.holds().is_some() || self.eq.naming.is_some()) {
                     out.push(Effect::In(LEAVE_MS, Do::Waited(w)));
                 }
             }
-            Do::Pull(x) if x > 50.0 => self.machine.go(Life::Open),
-            Do::Pull(x) if x < -50.0 => self.machine.go(Life::Hidden),
-            Do::Pull(_) => {}
             Do::Pin => self.machine.go(Life::Open),
-            Do::Unpin => {
-                self.machine.go(Life::Peek);
-                self.hover(s, &mut out);
-            }
-            Do::Toggle => self.machine.go(if was { Life::Hidden } else { Life::Open }),
+            // NOTE: A press on what only came by hovering keeps it.
+            Do::Toggle => self.machine.go(if self.pinned() { Life::Hidden } else { Life::Open }),
             Do::Close => self.machine.go(Life::Hidden),
 
-            Do::NextPlayer if !self.players.is_empty() => return self.act(Do::Select((self.chosen_index() + 1) % self.players.len()), s, a),
+            Do::NextPlayer if !self.players.is_empty() => return self.act(Do::Select((self.chosen_index() + 1) % self.players.len()), all, a),
             Do::NextPlayer => {}
             Do::Select(i) => {
                 let before = self.player().map(Player::key);
@@ -285,7 +310,7 @@ impl Music {
             Do::Fall => {
                 self.falling = false;
                 if !self.listens() {
-                    self.levels.iter_mut().for_each(|v| *v = if *v * 0.86 > 0.005 { *v * 0.86 } else { 0.0 });
+                    self.levels.iter_mut().chain(&mut self.heard).for_each(|v| *v = if *v * 0.86 > 0.005 { *v * 0.86 } else { 0.0 });
                     if self.levels.iter().any(|v| *v > 0.0) {
                         self.falling = true;
                         out.push(Effect::In(16, Do::Fall));
@@ -310,6 +335,9 @@ impl Music {
                     self.nudge = 0.0;
                 }
             }
+        }
+        if !self.shown() {
+            self.eq.naming = None;
         }
         if self.shown() && !was {
             self.opened_at = self.changes;
@@ -356,7 +384,7 @@ mod tests {
 
     #[test]
     fn words_are_looked_for_once_and_only_when_seen() {
-        let (mut m, s, a) = (Music::default(), Settings::default(), Audio::default());
+        let (mut m, s, a) = (Music::default(), Config::default(), Audio::default());
         let asks = |out: &[Effect]| out.iter().filter(|e| matches!(e, Effect::Words(..))).count();
         assert_eq!(asks(&m.heard([player("a", true)].into())), 0);
         assert_eq!(asks(&m.act(Do::Pin, &s, &a)), 1);
@@ -370,7 +398,7 @@ mod tests {
 
     #[test]
     fn its_volume_is_the_one_in_the_mixer() {
-        let (mut m, s) = (Music::default(), Settings::default());
+        let (mut m, s) = (Music::default(), Config::default());
         let mut p = player("a", true);
         p.identity = "Spotify".into();
         m.heard([p].into());
@@ -382,11 +410,26 @@ mod tests {
     }
 
     #[test]
+    fn stays_while_a_band_is_held() {
+        let (mut m, s, a) = (Music::default(), Config::default(), Audio::default());
+        let wait = |out: Vec<Effect>| out.into_iter().find_map(|e| if let Effect::In(_, d @ Do::Waited(_)) = e { Some(d) } else { None });
+        let open = wait(m.act(Do::Edge(true), &s, &a)).unwrap();
+        m.act(open, &s, &a);
+        assert!(m.shown() && !m.pinned());
+        m.act(Do::Eq(eq::Do::Band(0, 5.0)), &s, &a);
+        let leave = wait(m.act(Do::Edge(false), &s, &a)).unwrap();
+        let again = wait(m.act(leave, &s, &a)).expect("it waits for the hand");
+        m.act(Do::Eq(eq::Do::LetGo), &s, &a);
+        m.act(again, &s, &a);
+        assert!(!m.shown());
+    }
+
+    #[test]
     fn low_notes_are_in_the_middle() {
         let mut m = Music::default();
         let mut heard = [0.0; BARS];
         heard[..8].fill(1.0);
         (0..10).for_each(|_| m.rise(&heard));
-        assert!(m.bass() > 0.8 && m.levels[0] < 0.01 && (m.levels[17] - m.levels[18]).abs() < 1e-6);
+        assert!(m.levels[18] > 0.8 && m.levels[0] < 0.01 && (m.levels[17] - m.levels[18]).abs() < 1e-6);
     }
 }

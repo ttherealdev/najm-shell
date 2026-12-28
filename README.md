@@ -68,6 +68,16 @@ their hours, and the hills are the temperature. Move over it to see an hour, or 
 **Calculator** (its key, or `najm calc`). Percent, roots, degrees, units (`5 miles to km`) and a
 history. It opens at once and costs nothing while closed.
 
+**Music** (`Super + M`). The song sits beside the clock, with its cover. Press it for the player: a waveform
+to drag, lyrics that follow the song, and an equalizer.
+
+**Equalizer.** Ten bands for everything you hear: drag the curve while it plays, or take a preset and keep
+your own. It follows you to headphones and leaves the volume keys alone. A plugin: switch it off and nothing
+of it runs. (`najm eq`, `najm eq bass`; needs PipeWire with WirePlumber 0.5)
+
+**Overview** (`Super + Y`). Zooms out to every workspace, with its windows live and in their places. Drag a
+window to another workspace, type to find one, middle-click to close it.
+
 **Devices.** What you plug in shows beside the apps in the launcher, as a picture: a phone or tablet,
 a controller that moves as you press it, USB sticks with open and eject, headphones with their battery.
 
@@ -77,7 +87,7 @@ ran at that moment. Processes are gathered by app, and an app can be paused or e
 It remembers the last 5 minutes, so you can open it after a lag and still see what did it.
 
 **Settings** (`Super + I`). Sectioned pages: appearance (frame, bar, windows & glass, motion),
-wallpaper & colours, launcher & player, notifications, connections (Wi-Fi, Bluetooth with a
+wallpaper & colours, launcher & player, notifications, connections (Wi-Fi, Ethernet, Bluetooth with a
 page per device), sound, power & capture, keyboard (layouts, region, every shortcut,
 editable) and default apps.
 
@@ -85,7 +95,7 @@ editable) and default apps.
 commands. They run only while they have something to do, and a broken one can't take the shell
 down with it. [How to write one](docs/plugins.md).
 
-Also: music player with lyrics, an app tray, screenshots (region / window / screen, with a
+Also: an app tray, screenshots (region / window / screen, with a
 magnifier and editing), screen recording and instant replay, night light, a tablet as a second
 screen, RGB lights in the wallpaper's colours, notices when a USB device comes or goes, a lock
 screen, and a Hyprland config that ships with ~110 shortcuts.
@@ -189,6 +199,7 @@ Shortcuts lets you rebind anything.
 | `Super + E` | files |
 | `Super + B` | browser |
 | `Ctrl + Shift + Esc` | system monitor |
+| `Super + Y` | overview |
 | the calculator key | calculator |
 | `Super + Esc` | power menu |
 | `Ctrl + Super + Alt + R` | restart the shell |

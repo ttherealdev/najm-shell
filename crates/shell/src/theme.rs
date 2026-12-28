@@ -105,6 +105,9 @@ impl Metrics {
     fn tween(&self, ms: f32, c: Curve) -> Tween {
         Tween::new(ms * self.pace, c)
     }
+    pub fn medium(&self) -> Tween {
+        self.tween(300.0, anim::STANDARD)
+    }
     pub fn fast(&self) -> Tween {
         self.tween(150.0, anim::STANDARD)
     }

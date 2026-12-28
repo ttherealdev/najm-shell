@@ -38,6 +38,15 @@ pub struct Audio {
     pub output: String,
     pub input: String,
     pub apps: Vec<Playing>,
+    pub headsets: Vec<Headset>,
+}
+// NOTE: How a Bluetooth headset is used: for good sound, or with its microphone.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Headset {
+    pub key: String,
+    pub address: String,
+    pub ways: Vec<(String, String)>,
+    pub way: String,
 }
 
 impl Playing {
@@ -112,6 +121,15 @@ pub fn set_mute(a: &Audio, on: &Target, mute: bool) {
 pub fn use_device(output: bool, key: &str) {
     ask(if output { "set-default-sink" } else { "set-default-source" }.into(), key.into(), String::new());
 }
+pub fn use_headset(key: &str, way: &str) {
+    ask("set-card-profile".into(), key.into(), way.into());
+}
+// NOTE: "High Fidelity Playback (A2DP Sink, codec AAC)" becomes "Music · AAC".
+fn way_name(name: &str, about: &str) -> Option<String> {
+    let kind = if name.starts_with("a2dp") { "Music" } else if name.starts_with("headset") || name.starts_with("handsfree") { "Calls" } else { return None };
+    let codec = about.rsplit_once("codec ").map(|c| c.1.trim_end_matches(')'));
+    Some(codec.map_or(kind.into(), |c| format!("{kind} · {c}")))
+}
 fn carry_out() {
     loop {
         let Ok(mut w) = WANTED.lock() else { return };
@@ -181,7 +199,7 @@ fn listen(news: &News) -> bool {
             subscribed = true;
             let changed = changed.clone();
             cx.set_subscribe_callback(Some(Box::new(move |_, _, _| changed.set(true))));
-            cx.subscribe(InterestMaskSet::SINK | InterestMaskSet::SOURCE | InterestMaskSet::SINK_INPUT | InterestMaskSet::SERVER, |_| {});
+            cx.subscribe(InterestMaskSet::SINK | InterestMaskSet::SOURCE | InterestMaskSet::SINK_INPUT | InterestMaskSet::CARD | InterestMaskSet::SERVER, |_| {});
         }
         if gone.get() {
             return false;
@@ -204,7 +222,10 @@ fn look(cx: &Context, news: &News, last: &Rc<RefCell<Option<Audio>>>, gone: &Rc<
     });
     let a = now.clone();
     ask.get_sink_info_list(move |r| {
-        if let ListResult::Item(s) = r {
+        // NOTE: The equalizer looks like an output, but the real one is behind it.
+        if let ListResult::Item(s) = r
+            && s.name.as_deref() != Some(super::eq::NODE)
+        {
             a.borrow_mut().outputs.push(device(s.name.as_deref(), s.description.as_deref(), &s.proplist, level(&s.volume, s.mute), true));
         }
     });
@@ -216,8 +237,20 @@ fn look(cx: &Context, news: &News, last: &Rc<RefCell<Option<Audio>>>, gone: &Rc<
             a.borrow_mut().inputs.push(device(s.name.as_deref(), s.description.as_deref(), &s.proplist, level(&s.volume, s.mute), false));
         }
     });
+    let a = now.clone();
+    ask.get_card_info_list(move |r| {
+        if let ListResult::Item(c) = r
+            && let Some(key) = c.name.as_deref().filter(|n| n.starts_with("bluez_card."))
+        {
+            let word = |w: &Option<std::borrow::Cow<str>>| w.as_deref().unwrap_or_default().to_string();
+            let ways = c.profiles.iter().filter(|p| p.available).filter_map(|p| Some((word(&p.name), way_name(&word(&p.name), &word(&p.description))?))).collect();
+            let way = c.active_profile.as_ref().map(|p| word(&p.name)).unwrap_or_default();
+            a.borrow_mut().headsets.push(Headset { key: key.into(), address: key["bluez_card.".len()..].replace('_', ":"), ways, way });
+        }
+    });
     let (news, last, gone) = (news.clone(), last.clone(), gone.clone());
     ask.get_sink_input_info_list(move |r| match r {
+        ListResult::Item(s) if s.proplist.get_str("node.name").is_some_and(|n| n.starts_with(super::eq::NODE)) => {}
         ListResult::Item(s) => {
             let prop = |k: &str| s.proplist.get_str(k).filter(|v| !v.is_empty());
             let name = prop("application.name").or(s.name.as_deref().map(String::from)).unwrap_or_else(|| "Unknown".into());
@@ -241,4 +274,17 @@ fn look(cx: &Context, news: &News, last: &Rc<RefCell<Option<Audio>>>, gone: &Rc<
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_ways_of_a_headset() {
+        let say = |n, a| way_name(n, a).unwrap_or_default();
+        assert_eq!(say("a2dp-sink", "High Fidelity Playback (A2DP Sink, codec AAC)"), "Music · AAC");
+        assert_eq!(say("headset-head-unit", "Headset Head Unit (HSP/HFP, codec mSBC)"), "Calls · mSBC");
+        assert_eq!((say("a2dp-sink", "Music"), way_name("off", "Off")), ("Music".into(), None));
+    }
 }

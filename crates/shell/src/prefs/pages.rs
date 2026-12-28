@@ -48,7 +48,7 @@ pub const TABS: [Tab; 12] = [
     tab("plugins", "Plugins", "Install, switch and remove extras", "extension", Shape::Puffy),
     tab("about", "About", "Config file, reset", "info", Shape::Clover4Leaf),
 ];
-pub const PAGES: [Page; 26] = [
+pub const PAGES: [Page; 29] = [
     page("frame", "look", "Frame & bar", "Style, frame, melt", "crop_free", Shape::Flower),
     page("bar", "look", "Bar", "Height, corners, spacing", "toolbar", Shape::Pill),
     page("windows", "look", "Windows", "Presets, corners, gaps, dimming, shadow", "select_window", Shape::Gem),
@@ -63,9 +63,12 @@ pub const PAGES: [Page; 26] = [
     part("tablet", page("tablet", "display", "Tablet as a screen", "Your tablet as a second monitor, through Moonlight", "tablet_android", Shape::Cookie4Sided)),
     page("launcher", "panels", "Launcher", "Apps, > commands, maths, : emoji, / files", "apps", Shape::Cookie4Sided),
     part("emoji", page("emoji", "panels", "Emoji & GIFs", "Style, skin tone, GIF search key", "mood", Shape::Sunny)),
-    page("player", "panels", "Music player", "Opening, jelly, cover", "music_note", Shape::Sunny),
+    page("player", "panels", "Music player", "The song in the bar, opening, cover", "music_note", Shape::Sunny),
+    part("eq", page("equalizer", "panels", "Equalizer", "On or off, presets, the sound it makes", "graphic_eq", Shape::Cookie9Sided)),
     page("notifications", "notifs", "Notifications", "Pop-ups, volume & brightness level, do not disturb, clipboard", "notifications", Shape::Cookie4Sided),
-    page("connections", "connect", "Connections", "Wi-Fi, Bluetooth, Ethernet", "wifi", Shape::SoftBurst),
+    page("wifi", "connect", "Wi-Fi", "Networks nearby, passwords, saved ones", "wifi", Shape::SoftBurst),
+    page("bluetooth", "connect", "Bluetooth", "Headphones, controllers, phones, keyboards", "bluetooth", Shape::Cookie9Sided),
+    page("ethernet", "connect", "Ethernet", "The cable, address, speed", "lan", Shape::Cookie4Sided),
     page("sound", "sound", "Sound", "Output, microphone, apps", "volume_up", Shape::Sunny),
     page("power", "power", "Power & lock", "Profiles, caffeine, game mode, idle, lock screen", "power_settings_new", Shape::Cookie6Sided),
     page("capture", "power", "Screenshot & record", "Capture, recording, instant replay", "screenshot_region", Shape::Cookie9Sided),
@@ -116,6 +119,8 @@ pub enum Kind {
     Go(Act),
     One(bool, Act),
     Buttons(Vec<(&'static str, bool, Act)>),
+    // NOTE: Pressing it goes somewhere; the buttons and the switch on it do something right here.
+    Open(Act, Vec<(&'static str, bool, Act)>, Option<(bool, Act)>),
     Chips(Vec<Choice>),
     Text(&'static str, String, String),
     Wide(&'static str, String, String),
@@ -215,6 +220,7 @@ impl Now<'_> {
             "motion" => self.motion(),
             "launcher" => self.launcher(),
             "player" => self.player(),
+            "equalizer" => self.equalizer(),
             "notifications" => self.notifications(),
             "capture" => self.capture(),
             "power" => self.power(),
@@ -228,7 +234,9 @@ impl Now<'_> {
             "apps" => self.apps(),
             "tablet" => self.tablet(),
             "rgb" => self.rgb(),
-            "connections" => self.connections(),
+            "wifi" => self.wifi(),
+            "bluetooth" => self.bluetooth(),
+            "ethernet" => self.ethernet(),
             "shortcuts" => self.shortcuts(),
             "plugins" => self.plugin(),
             "screens" => self.screens(),
@@ -347,6 +355,8 @@ impl Now<'_> {
                 self.slide(("frame", "opacity"), "opacity", "Opacity", see, (0.3, 1.0), 0.01, "%").map(|r| r.reset(1.0)),
                 self.switch(("look", "shellBlur"), "blur_linear", "Frost what's behind it", behind),
                 self.switch(("look", "shellXray"), "filter_b_and_w", "Only the wallpaper", "Blur the wallpaper behind the shell, not your windows (lighter on the GPU)").filter(|_| frost),
+                self.switch(("look", "settingsGlass"), "side_navigation", "See-through sidebar", if blur { "The sidebar of this window, with what is behind it blurred" } else { "The sidebar of this window. Turn Blur on below to soften what is behind it" }),
+                self.slide(("look", "settingsOpacity"), "opacity", "Sidebar opacity", "", (0.1, 0.95), 0.01, "%").map(|r| r.reset(0.55)).filter(|_| self.yes(("look", "settingsGlass"))),
                 self.slide(("look", "shellIgnoreAlpha"), "deblur", "Edge", "Parts fainter than this aren't blurred: raise it if soft shadows get a blurry halo", (0.0, 0.6), 0.01, "%").map(|r| r.reset(0.2)).filter(|_| frost),
             ]),
             group("Windows", "", [
@@ -413,11 +423,32 @@ impl Now<'_> {
 
     fn player(&self) -> Vec<Group> {
         vec![
-            group("Opening", "", [
-                self.switch(("player", "hoverOpen"), "back_hand", "Open on hover", "Rest the pointer on the left edge. Off: click or drag the edge"),
-                self.slide(("player", "hoverDelay"), "timer", "Hover delay", "Longer = brushing past the edge does nothing", (0.0, 800.0), 10.0, " ms").map(|r| r.on(self.yes(("player", "hoverOpen")))),
+            group("Opening", "Super + M, or press the song in the bar", [
+                self.switch(("player", "inBar"), "music_note", "Song in the bar", "Its cover and name beside the clock. Scroll on it for the volume, right-click pauses"),
+                self.switch(("player", "hoverOpen"), "back_hand", "Open on hover", "Rest the pointer on the song in the bar. Off: press it"),
+                self.slide(("player", "hoverDelay"), "timer", "Hover delay", "Longer = brushing past it does nothing", (0.0, 800.0), 10.0, " ms").map(|r| r.on(self.yes(("player", "hoverOpen")))),
             ]),
             group("Feel", "", [self.switch(("player", "drift"), "panorama", "Drifting cover", "The cover moves slowly while music plays")]),
+        ]
+    }
+
+    fn equalizer(&self) -> Vec<Group> {
+        use crate::player::{Do as Play, Tab, eq};
+        let s = &self.s.settings.eq;
+        let does = |d: eq::Do| Act::Player(Play::Eq(d));
+        let one = |key: String, name: String, mine: bool| choice(name, if mine { "star" } else { "" }, s.preset == key, does(eq::Do::Use(key)));
+        let mut all: Vec<Choice> = eq::own(s).into_iter().map(|p| one(format!("user:{}", p.0), p.0, true)).collect();
+        all.extend(eq::PRESETS.iter().map(|p| one(p.0.into(), p.1.into(), false)));
+        if s.preset == "custom" {
+            all.insert(0, choice("Your curve", "", true, does(eq::Do::Use("custom".into()))));
+        }
+        vec![
+            group("", "For everything you hear, on any output", [
+                row("graphic_eq", "Equalizer", if s.enabled { "On: it sits between your apps and the output" } else { "Off, and nothing of it is running" }, Kind::Switch(s.enabled, does(eq::Do::Toggle))),
+                row("tune", "Presets", "Drag the curve in the music player to make your own", Kind::Chips(all)),
+                row("open_in_new", "Open the curve", "In the music player, under the clock", Kind::Go(Act::Player(Play::Show(Tab::Sound)))),
+            ]),
+            group("Feel", "", [self.switch(("eq", "sound"), "touch_app", "A soft tick", "With each step of a band, and when you choose a preset")]),
         ]
     }
 
@@ -590,10 +621,12 @@ impl Now<'_> {
                 self.slide(("lock", "dim"), "contrast", "Darken", "", (0.0, 0.8), 0.02, " %"),
                 self.switch(("lock", "shapes"), "interests", "Drifting shapes", "Big slow shapes behind the clock"),
             ]),
+            group("Clock", "The same everywhere: lock screen, bar and calendar", [
+                self.switch(("region", "clock24"), "schedule", "24-hour clock", ""),
+                self.switch(("region", "seconds"), "timer_10", "Seconds", ""),
+                self.switch(("region", "showDate"), "calendar_today", "Date", "Next to the time in the bar, under it on the lock screen"),
+            ]),
             group("On the lock screen", "", [
-                self.switch(("lock", "clock24"), "schedule", "24-hour clock", ""),
-                self.switch(("lock", "seconds"), "timer_10", "Seconds", ""),
-                self.switch(("lock", "showDate"), "calendar_today", "Date", ""),
                 self.switch(("lock", "showMedia"), "music_note", "What's playing", "With previous, play / pause and next"),
                 self.switch(("lock", "showPower"), "power_settings_new", "Sleep, restart, shut down", "Restart and shut down ask twice"),
                 self.switch(("lock", "showBattery"), "battery_full", "Battery", "").filter(|_| links.battery.is_some()),
@@ -1038,80 +1071,194 @@ impl Now<'_> {
         ]
     }
 
-    fn connections(&self) -> Vec<Group> {
-        use crate::services::links::Do as Link;
-        let (l, p) = (&self.s.links, self.p);
-        let (w, b) = (&l.wifi, &l.bluetooth);
-        let run = |c: &[&str], then: &'static str| act(Do::Program(c.iter().map(|s| s.to_string()).collect(), then));
-        let trouble = |r: Option<Row>| r.map(|r| if p.trouble.is_empty() { r } else { r.about(p.trouble.clone()) });
-
-        let online = match (&l.wired, &w.network) {
-            (Some(e), _) if e.connected => ("lan", "You're online", format!("Through the cable  ·  {}{}{}", e.interface, if e.address.is_empty() { "" } else { "  ·  " }, e.address)),
-            (_, Some(n)) => ("wifi", "You're online", format!("Through Wi-Fi  ·  {}", n.name)),
+    pub fn online(&self) -> (&'static str, &'static str, String) {
+        let l = &self.s.links;
+        match (&l.wired, &l.wifi.network) {
+            (Some(e), _) if e.connected => ("lan", "You're online", format!("Through the cable  ·  {}", if e.address.is_empty() { &e.interface } else { &e.address })),
+            (_, Some(n)) => (n.icon(), "You're online", format!("Through Wi-Fi  ·  {}", n.name)),
             _ => ("cloud_off", "Offline", "No network connection".into()),
-        };
-        let about = if !w.there { "No Wi-Fi card".into() } else if !w.on { "Off".into() } else { w.network.as_ref().map_or(format!("{} networks nearby", w.around.len()), |n| format!("{}  ·  signal {}%", n.name, n.strength)) };
-        let mut wifi = vec![row(w.network.as_ref().map_or("wifi", |n| n.icon()), "Wi-Fi", about, Kind::Switch(w.on, Act::Link(Link::WifiOn(!w.on)))).map(|r| r.on(w.there))];
-        if w.on {
-            for n in &w.around {
-                let asked = p.joining == n.name;
-                let about = if n.connected { "Connected" } else if n.known { "Saved" } else if n.secured { "Needs a password" } else { "Open" };
-                let mut buttons = vec![];
-                if n.known {
-                    buttons.push(("delete", false, run(&["nmcli", "connection", "delete", "id", &n.name], "")));
-                }
-                let how = if n.connected { Act::Link(Link::LeaveWifi) } else if n.known || !n.secured { Act::Link(Link::Join(n.clone())) } else { act(Do::Joining(n.name.clone())) };
-                buttons.push((if n.connected { "link_off" } else if asked { "close" } else { "arrow_forward" }, !n.connected && !asked, how));
-                wifi.push(row(n.icon(), n.name.clone(), about, Kind::Buttons(buttons)));
-                if asked {
-                    wifi.push(trouble(row("key", format!("Password for {}", n.name), "Enter joins", Kind::Wide("find.wifi", p.typed("find.wifi").unwrap_or_default().into(), "Password".into()))));
-                }
-            }
         }
+    }
+    fn wired_words(&self) -> String {
+        match &self.s.links.wired {
+            None => "No wired adapter".into(),
+            Some(e) if e.connected => format!("Connected{}", if e.address.is_empty() { String::new() } else { format!("  ·  {}", e.address) }),
+            Some(e) if e.busy => "Connecting…".into(),
+            Some(e) => if e.cable { "Cable plugged in" } else { "Cable unplugged" }.into(),
+        }
+    }
+    pub fn connections(&self) -> Group {
+        use crate::services::links::Do as Link;
+        let l = &self.s.links;
+        let (w, b) = (&l.wifi, &l.bluetooth);
+        let to = |page| act(Do::Page(page));
+        group("Networks", "", [
+            row(w.network.as_ref().map_or(if w.on { "wifi" } else { "wifi_off" }, |n| n.icon()), "Wi-Fi", self.s.wifi_words(), Kind::Open(to("wifi"), vec![], w.there.then(|| (self.s.wifi_on(), Act::Link(Link::WifiOn(!self.s.wifi_on())))))),
+            row(self.blue_icon(), "Bluetooth", self.s.blue_words(), Kind::Open(to("bluetooth"), vec![], b.there.then(|| (self.s.blue_on(), Act::Link(Link::BluetoothOn(!self.s.blue_on())))))),
+            row("lan", "Ethernet", self.wired_words(), Kind::Open(to("ethernet"), vec![], None)),
+        ])
+    }
 
-        let about = if !b.there { "No adapter, or the bluetooth service isn't running".into() } else if !b.on { "Off".into() } else { b.used().next().map_or(format!("{} paired devices", b.devices.len()), |d| d.name.clone()) };
-        let mut blue = vec![row(if b.used().next().is_some() { "bluetooth_connected" } else { "bluetooth" }, "Bluetooth", about, Kind::Switch(b.on, Act::Link(Link::BluetoothOn(!b.on)))).map(|r| r.on(b.there))];
-        if b.on {
-            for d in &b.devices {
-                let address = d.path.rsplit("dev_").next().unwrap_or_default().replace('_', ":");
-                let open = p.device == address;
-                let about = match (d.connected, d.battery) {
-                    (true, Some(n)) => format!("Connected  ·  battery {n}%"),
-                    (true, None) => "Connected".into(),
-                    _ => "Not connected".into(),
-                };
-                blue.push(row(d.icon, d.name.clone(), about, Kind::Buttons(vec![
-                    (if open { "expand_less" } else { "tune" }, false, act(Do::Device(address.clone()))),
-                    (if d.connected { "link_off" } else { "link" }, !d.connected, Act::Link(Link::Pair(d.path.clone(), !d.connected))),
-                ])));
-                if open {
-                    let f = self.fact("device");
-                    let yes = |k: &str| f["address"] == address.as_str() && f[k] == true;
-                    let (trusted, blocked) = (yes("trusted"), yes("blocked"));
-                    let change = |on: bool, a: &str, b: &str| run(&["bluetoothctl", if on { b } else { a }, &address], "device");
-                    blue.push(row("autorenew", "Connect automatically", "When it's on and nearby (BlueZ trusts it)", Kind::Switch(trusted, change(trusted, "trust", "untrust"))));
-                    blue.push(row("block", "Block", "It can't connect until you unblock it", Kind::Switch(blocked, change(blocked, "block", "unblock"))));
-                    blue.push(row("delete", "Forget this device", format!("{address}  ·  it will need pairing again"), Kind::Buttons(vec![("delete_forever", true, run(&["bluetoothctl", "remove", &address], ""))])));
-                }
+    fn wifi(&self) -> Vec<Group> {
+        use crate::services::links::Do as Link;
+        let (w, p) = (&self.s.links.wifi, self.p);
+        let run = |c: &[&str]| act(Do::Program(c.iter().map(|s| s.to_string()).collect(), ""));
+        let main = group("", "", [row(w.network.as_ref().map_or("wifi", |n| n.icon()), "Wi-Fi", self.s.wifi_words(), Kind::Switch(self.s.wifi_on(), Act::Link(Link::WifiOn(!self.s.wifi_on())))).map(|r| r.on(w.there))]);
+        if !w.on || !w.there {
+            return vec![main];
+        }
+        let (mut now, mut saved, mut others) = (vec![], vec![], vec![]);
+        for n in &w.around {
+            let asked = p.joining == n.name;
+            let about = match (n.connected, n.known, n.secured) {
+                (true, _, true) => format!("Connected  ·  signal {}%  ·  secured", n.strength),
+                (true, _, false) => format!("Connected  ·  signal {}%  ·  open: others can listen in", n.strength),
+                (_, true, _) => format!("Saved  ·  signal {}%", n.strength),
+                (_, _, true) => format!("Needs a password  ·  signal {}%", n.strength),
+                _ => format!("Open, no password  ·  signal {}%", n.strength),
+            };
+            let mut buttons = vec![];
+            if n.known {
+                buttons.push(("delete", false, run(&["nmcli", "connection", "delete", "id", &n.name])));
             }
-            let looking = p.looking;
-            blue.push(row("bluetooth_searching", "Search for devices", if looking { "Looking… put your device in pairing mode" } else { "Headphones, speakers, keyboards…" }, Kind::Go(act(Do::Look))).map(|r| r.on(!looking)));
-            for d in self.fact("nearby").as_array().into_iter().flatten() {
-                let (address, name) = (d["address"].as_str().unwrap_or_default(), d["name"].as_str().unwrap_or_default());
-                let pair = "bluetoothctl --timeout 30 pair \"$1\" >/dev/null && bluetoothctl trust \"$1\" >/dev/null && bluetoothctl connect \"$1\" >/dev/null || { echo \"It didn't answer: is it in pairing mode?\" >&2; exit 1; }";
-                if !b.devices.iter().any(|p| p.path.ends_with(&address.replace(':', "_"))) {
-                    blue.push(trouble(row("bluetooth", name, "Not paired yet", Kind::Buttons(vec![("add_link", true, run(&["sh", "-c", pair, "sh", address], ""))]))));
-                }
+            let how = if n.connected { Act::Link(Link::LeaveWifi) } else if n.known || !n.secured { Act::Link(Link::Join(n.clone())) } else { act(Do::Joining(n.name.clone())) };
+            buttons.push((if n.connected { "link_off" } else if asked { "close" } else { "arrow_forward" }, !n.connected && !asked, how));
+            let to = if n.connected { &mut now } else if n.known { &mut saved } else { &mut others };
+            to.push(row(n.icon(), n.name.clone(), about, Kind::Buttons(buttons)));
+            if asked {
+                let about = if p.trouble.is_empty() { "Enter joins".into() } else { p.trouble.clone() };
+                to.push(row("key", format!("Password for {}", n.name), about, Kind::Wide("find.wifi", p.typed("find.wifi").unwrap_or_default().into(), "Password".into())));
             }
         }
-        let wired = match &l.wired {
-            None => row("lan", "Ethernet", "No wired adapter", Kind::Plain),
-            Some(e) => {
-                let about = if e.connected { format!("Connected{}{}", if e.speed > 0 { format!("  ·  {} Mb/s", e.speed) } else { String::new() }, if e.address.is_empty() { String::new() } else { format!("  ·  {}", e.address) }) } else if e.cable { "Cable plugged in".into() } else { "Cable unplugged".into() };
-                row("lan", "Ethernet", about, Kind::Switch(e.connected, Act::Link(Link::Wired(!e.connected)))).map(|r| r.on(e.cable && !e.busy))
-            }
+        others.push(row("refresh", "Look again", "Networks come and go; this asks for a new list", Kind::Go(run(&["nmcli", "device", "wifi", "rescan"]))));
+        let some = |title, rows: Vec<Option<Row>>| (!rows.is_empty()).then(|| group(title, "", rows));
+        [Some(main), some("Connected", now), some("Saved", saved), some("Nearby", others)].into_iter().flatten().collect()
+    }
+
+    fn ethernet(&self) -> Vec<Group> {
+        use crate::services::links::Do as Link;
+        let Some(e) = &self.s.links.wired else {
+            return vec![group("", "", [row("lan", "Ethernet", "No wired adapter", Kind::Plain)])];
         };
-        vec![group("", "", [row(online.0, online.1, online.2, Kind::Plain)]), group("Wi-Fi", "", wifi), group("Bluetooth", "", blue), group("Ethernet", "", [wired])]
+        let fact = |icon, title: &str, value: String| row(icon, title, value.clone(), Kind::Buttons(vec![("content_copy", false, act(Do::Copy(value.clone())))])).filter(|_| !value.is_empty());
+        // NOTE: One wrong press here takes the internet away.
+        let sure = self.p.sure || !e.connected;
+        let press = if sure { Act::Link(Link::Wired(!e.connected)) } else { act(Do::Sure(true)) };
+        let about = match (e.connected && self.p.sure, self.s.links.wifi.on && self.s.links.wifi.network.is_some()) {
+            (true, false) => "This is your only connection. Press again to cut it".into(),
+            (true, true) => "Press again to turn it off; Wi-Fi takes over".into(),
+            _ => self.wired_words(),
+        };
+        let mut rows = vec![row("lan", "Ethernet", about, Kind::Switch(e.connected, press)).map(|r| r.on(e.cable && !e.busy))];
+        let mut facts = vec![];
+        if e.connected {
+            let speed = if e.speed >= 1000 { format!("{} Gbit/s", e.speed as f32 / 1000.0) } else { format!("{} Mbit/s", e.speed) };
+            facts = vec![
+                fact("tag", "Address", e.address.clone()),
+                fact("router", "Router", e.gateway.clone()),
+                fact("dns", "Name servers", e.names.join(", ")),
+                row("speed", "Speed of the cable", speed, Kind::Plain).filter(|_| e.speed > 0),
+                row("settings_ethernet", "Adapter", e.interface.clone(), Kind::Plain),
+            ];
+        } else if !e.cable {
+            rows.push(row("info", "Nothing at the other end", "Plug the cable in on both sides, and see that the router is on", Kind::Plain));
+        }
+        let mut all = vec![group("", "", rows)];
+        if !facts.is_empty() {
+            all.push(group("Details", "", facts));
+        }
+        all
+    }
+
+    fn blue_icon(&self) -> &'static str {
+        let b = &self.s.links.bluetooth;
+        if !b.on { "bluetooth_disabled" } else if b.used().next().is_some() { "bluetooth_connected" } else { "bluetooth" }
+    }
+    pub fn blue_device(&self) -> Option<&crate::services::links::Paired> {
+        let b = &self.s.links.bluetooth;
+        b.devices.iter().find(|d| d.path == self.p.device && !d.path.is_empty() && b.on)
+    }
+    pub fn blue_state(&self, d: &crate::services::links::Paired) -> String {
+        let trouble = self.s.blue_trouble.as_ref().filter(|t| t.0 == d.path);
+        match (self.s.pairing.get(&d.path), trouble) {
+            (Some(true), _) => "Connecting…".into(),
+            (Some(false), _) => "Disconnecting…".into(),
+            (None, Some(t)) => t.1.clone(),
+            _ if d.blocked => "Blocked".into(),
+            _ if d.connected => {
+                let way = self.s.audio.headsets.iter().find(|h| h.address == d.address).and_then(|h| h.ways.iter().find(|w| w.0 == h.way)).map(|w| w.1.clone());
+                let all = [Some("Connected".to_string()), d.battery.map(|n| format!("battery {n}%")), way];
+                all.into_iter().flatten().collect::<Vec<_>>().join("  ·  ")
+            }
+            _ => "Not connected".into(),
+        }
+    }
+    fn bluetooth(&self) -> Vec<Group> {
+        use crate::services::links::Do as Link;
+        let b = &self.s.links.bluetooth;
+        if let Some(d) = self.blue_device() {
+            return self.device(d);
+        }
+        let main = group("", "", [row(self.blue_icon(), "Bluetooth", self.s.blue_words(), Kind::Switch(self.s.blue_on(), Act::Link(Link::BluetoothOn(!self.s.blue_on())))).map(|r| r.on(b.there))]);
+        if !b.on || !b.there {
+            return vec![main];
+        }
+        let busy = |path: &str| self.s.pairing.contains_key(path);
+        let mine = b.devices.iter().map(|d| {
+            let link = (if d.connected { "link_off" } else { "link" }, !d.connected, Act::Link(Link::Pair(d.path.clone(), !d.connected)));
+            row(d.icon, d.name.clone(), self.blue_state(d), Kind::Open(act(Do::Device(d.path.clone())), if busy(&d.path) || d.blocked { vec![] } else { vec![link] }, None))
+        });
+        let mine = group("Your devices", "Press one for its sound, name and more", mine);
+
+        let looking = if b.looking { "Looking… put your device in pairing mode: often a long press on its Bluetooth button" } else { "Headphones, controllers, phones, keyboards…" };
+        let mut new = vec![row("bluetooth_searching", "Search for devices", looking, Kind::Switch(b.looking, Act::Link(Link::Look(!b.looking))))];
+        for d in &b.nearby {
+            let near = ["", "Far away", "In reach", "Close", "Very close"][d.strength.min(4) as usize];
+            let trouble = self.s.blue_trouble.as_ref().filter(|t| t.0 == d.path).map(|t| t.1.clone());
+            let about = if busy(&d.path) { "Pairing…".into() } else { trouble.unwrap_or(near.into()) };
+            let pair = if busy(&d.path) { vec![] } else { vec![("add_link", true, Act::Link(Link::PairNew(d.path.clone())))] };
+            new.push(row(d.icon, d.name.clone(), about, Kind::Buttons(pair)));
+        }
+        let visible = if b.visible { "Others can find it now; this ends by itself after 3 minutes" } else { "To pair from the other side, for example from your phone" };
+        let own = self.p.typed("find.btname").unwrap_or(&b.name).to_string();
+        let this = group("This computer", "", [
+            self.switch_row("visibility", "Let others find it", visible, b.visible, Act::Link(Link::Visible(!b.visible))),
+            row("badge", "Its name", "What others see; Enter keeps it", Kind::Text("find.btname", own, "Name".into())),
+        ]);
+        let mut all = vec![main];
+        if !b.devices.is_empty() {
+            all.push(mine);
+        }
+        all.extend([group("Add a device", "", new), this]);
+        all
+    }
+    fn switch_row(&self, icon: &'static str, title: &'static str, about: &str, on: bool, a: Act) -> Option<Row> {
+        row(icon, title, about, Kind::Switch(on, a))
+    }
+    fn device(&self, d: &crate::services::links::Paired) -> Vec<Group> {
+        use crate::services::links::Do as Link;
+        let busy = self.s.pairing.contains_key(&d.path);
+        let link = self.switch_row(if d.connected { "link" } else { "link_off" }, "Connected", if d.blocked { "Unblock it first" } else { "" }, d.connected, Act::Link(Link::Pair(d.path.clone(), !d.connected)));
+        let connection = group("Connection", "", [
+            link.map(|r| r.on(!busy && !d.blocked)),
+            self.switch_row("autorenew", "Connect by itself", "Whenever it is on and close by", d.trusted, Act::Link(Link::Trust(d.path.clone(), !d.trusted))),
+            self.switch_row("block", "Block", "It can't connect until you unblock it", d.blocked, Act::Link(Link::Block(d.path.clone(), !d.blocked))),
+        ]);
+        let sound = self.s.audio.headsets.iter().find(|h| h.address == d.address && h.ways.len() > 1).map(|h| {
+            let ways = h.ways.iter().map(|(key, name)| choice(name.clone(), if name.starts_with("Calls") { "mic" } else { "music_note" }, h.way == *key, Act::UseHeadset(h.key.clone(), key.clone()))).collect();
+            let calls = h.ways.iter().any(|w| w.0 == h.way && w.1.starts_with("Calls"));
+            let about = if calls { "Its microphone works, but music sounds like a phone call" } else { "Best sound; its microphone is off. Choose Calls to use it" };
+            group("Sound", "", [row("headphones", "How it is used", about, Kind::Chips(ways))])
+        });
+        let name = self.p.typed("find.btdevice").unwrap_or(&d.name).to_string();
+        let sure = self.p.sure;
+        let forget = if sure { act(Do::ForgetDevice(d.path.clone())) } else { act(Do::Sure(true)) };
+        let this = group("This device", "", [
+            row("edit", "Name", "Only on this computer; Enter keeps it", Kind::Text("find.btdevice", name, d.address.clone())),
+            row("tag", "Address", d.address.clone(), Kind::Buttons(vec![("content_copy", false, act(Do::Copy(d.address.clone())))])),
+            row(if sure { "delete_forever" } else { "delete" }, if sure { "Sure? Press again" } else { "Forget this device" }, "It will need pairing again", Kind::Go(forget)),
+        ]);
+        [Some(connection), sound, Some(this)].into_iter().flatten().collect()
     }
 
     fn shortcuts(&self) -> Vec<Group> {

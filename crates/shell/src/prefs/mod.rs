@@ -50,7 +50,7 @@ pub enum Do {
     Joining(String),
     Enter,
     Device(String),
-    Look,
+    ForgetDevice(String),
     Record(String, usize),
     Recorded(Vec<String>),
     StopRecording(u32),
@@ -139,6 +139,7 @@ pub enum Effect {
     Listen(bool),
     Plugin(Vec<String>, String),
     PluginSet(String, String, Value),
+    Link(crate::services::links::Do),
 }
 
 pub struct Prefs {
@@ -163,7 +164,6 @@ pub struct Prefs {
     trouble: String,
     joining: String,
     device: String,
-    looking: bool,
     recording: Option<(String, usize)>,
     records: u32,
     plugin: Option<String>,
@@ -200,7 +200,6 @@ impl Default for Prefs {
             trouble: String::new(),
             joining: String::new(),
             device: String::new(),
-            looking: false,
             recording: None,
             records: 0,
             plugin: None,
@@ -225,6 +224,7 @@ fn there(p: &Page, s: &Config) -> bool {
         "night" => s.plugins.night,
         "tablet" => s.plugins.tablet,
         "emoji" => s.plugins.emoji,
+        "eq" => s.plugins.eq,
         _ => true,
     }
 }
@@ -328,7 +328,10 @@ impl Prefs {
         all
     }
     pub fn sees_networks(&self) -> bool {
-        self.open && self.page == "connections"
+        self.open && (self.page == "wifi" || self.hub && self.page().tab == "connect")
+    }
+    pub fn sees_bluetooth(&self) -> bool {
+        self.open && self.page == "bluetooth" && !self.hub
     }
     fn plugins(&self) -> &[Value] {
         self.facts
@@ -427,6 +430,8 @@ impl Prefs {
             "shellBlur",
             "shellXray",
             "shellIgnoreAlpha",
+            "settingsGlass",
+            "settingsOpacity",
             "cursor",
             "cursorSize",
         ]
@@ -460,6 +465,8 @@ impl Prefs {
                     out.extend(self.act(Do::Page("plugins"), s));
                     self.plugin = Some(id.into());
                 } else if let Some(key) = &at {
+                    // NOTE: Its name before Wi-Fi, Bluetooth and Ethernet had pages of their own.
+                    let key = if key == "connections" { "connect" } else { key.as_str() };
                     if let Some(p) = find(key).filter(|p| there(p, s)) {
                         self.show(p, (0.0, 26.0), &mut out);
                     } else if let Some(i) = TABS.iter().position(|t| t.key == key) {
@@ -487,6 +494,9 @@ impl Prefs {
             Do::Back => {
                 if self.searching {
                     self.searching = false;
+                } else if !self.device.is_empty() {
+                    self.device.clear();
+                    (self.from, self.turn, self.sure) = ((-30.0, 0.0), self.turn + 1, false);
                 } else if self.plugin.take().is_some() {
                     (self.from, self.turn, self.sure) = ((-30.0, 0.0), self.turn + 1, false);
                 } else if !self.hub && in_tab(self.page().tab, s).len() > 1 {
@@ -632,7 +642,6 @@ impl Prefs {
                 out.push(Effect::In(3000, Do::Disarm(self.arms)));
             }
             Do::Fact(what, v) => {
-                self.looking &= what != "nearby";
                 self.facts.insert(what, v);
             }
             Do::Fetch(what) => out.push(Effect::Fetch(what)),
@@ -705,7 +714,15 @@ impl Prefs {
                 self.joining = if self.joining == n { String::new() } else { n };
             }
             Do::Enter => {
-                if let (Some(word), false) = (self.typed.get("find.wifi"), self.joining.is_empty())
+                use crate::services::links::Do as Link;
+                if let Some(code) = self.typed.remove("find.btcode") {
+                    out.push(Effect::Link(Link::Answer(Some(code.trim().into()))));
+                } else if let Some(name) = self.typed.remove("find.btname").filter(|n| !n.trim().is_empty()) {
+                    out.push(Effect::Link(Link::Rename(String::new(), name.trim().into())));
+                } else if let Some(name) = self.typed.remove("find.btdevice").filter(|_| !self.device.is_empty()) {
+                    // NOTE: An empty one gives back the name the device has of its own.
+                    out.push(Effect::Link(Link::Rename(self.device.clone(), name.trim().into())));
+                } else if let (Some(word), false) = (self.typed.get("find.wifi"), self.joining.is_empty())
                 {
                     let c = ["nmcli", "--ask", "device", "wifi", "connect", &self.joining];
                     out.push(Effect::Program(
@@ -745,19 +762,13 @@ impl Prefs {
                 }
             }
             Do::Device(a) => {
-                self.device = if self.device == a { String::new() } else { a };
-                if !self.device.is_empty() {
-                    out.push(Effect::Program(
-                        vec!["true".into()],
-                        None,
-                        "device",
-                        self.device.clone(),
-                    ));
-                }
+                (self.device, self.sure) = (a, false);
+                self.typed.remove("find.btdevice");
+                (self.from, self.turn) = ((30.0, 0.0), self.turn + 1);
             }
-            Do::Look => {
-                self.looking = true;
-                out.push(Effect::Fetch("nearby"));
+            Do::ForgetDevice(path) => {
+                out = self.act(Do::Back, s);
+                out.push(Effect::Link(crate::services::links::Do::Forget(path)));
             }
             Do::Record(id, slot) => {
                 (self.recording, self.records) = (Some((id, slot)), self.records + 1);
@@ -1012,7 +1023,7 @@ impl Prefs {
         if !self.searching {
             let enter = matches!(k.sym, Sym::Return | Sym::KP_Enter);
             return (enter
-                && ["find.wifi", "find.plugins", "find.folder", "find.scheme"]
+                && ["find.wifi", "find.plugins", "find.folder", "find.scheme", "find.btcode", "find.btname", "find.btdevice"]
                     .iter()
                     .any(|f| self.typed.contains_key(f)))
             .then_some(Do::Enter);

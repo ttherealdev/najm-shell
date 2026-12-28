@@ -8,6 +8,7 @@ use crate::lock::{self, Lock};
 use crate::battery;
 use crate::calculator::{self, Calculator};
 use crate::gadgets::{self, Gadgets};
+use crate::overview::{self, Overview};
 use crate::monitor::{self, Monitor};
 use crate::notifs::{self, Do, Effect, Notifs};
 use crate::osd::{self, Osd, Say};
@@ -70,6 +71,8 @@ pub struct Shell {
     pub lock: Lock,
     pub user: String,
     pub music: Music,
+    // NOTE: Whether it was asked for, what does it, and what it was told last.
+    eq: (bool, Option<services::Helper>, player::eq::Curve),
     cava: Option<Helper>,
     pub osd: Osd,
     pub tray: Tray,
@@ -82,6 +85,10 @@ pub struct Shell {
     ear: Option<(services::gadgets::Ear, std::path::PathBuf)>,
     battery: battery::Watch,
     pub capture: Capture,
+    pub overview: Overview,
+    ticks: (u32, bool),
+    before: Option<Arc<Config>>,
+    peek: Option<najm_ui::peek::Peek>,
     outside: Outside,
     pad: Option<najm_core::config::Tablet>,
     pub plugins: Plugins,
@@ -97,6 +104,13 @@ pub struct Shell {
     pub icons: Icons,
     pub layout_names: Arc<LayoutNames>,
     pub pairing: HashMap<String, bool>,
+    pub blue_trouble: Option<(String, String)>,
+    pub question: Option<links::Question>,
+    looks: (u32, bool),
+    // NOTE: What was asked for and has not happened yet. The switches show it at once.
+    wifi_turns: Option<bool>,
+    blue_turns: Option<bool>,
+    turns: u32,
     pub game_mode: bool,
     pub night_force: Option<bool>,
     was_night: bool,
@@ -136,6 +150,7 @@ impl Shell {
             lock: Lock::default(),
             user: pam::user(),
             music: Music::default(),
+            eq: (false, None, [0.0; player::eq::BANDS]),
             cava: None,
             osd: Osd::default(),
             tray: Tray::default(),
@@ -148,6 +163,10 @@ impl Shell {
             ear: None,
             battery: battery::Watch::default(),
             capture: Capture::default(),
+            overview: Overview::default(),
+            ticks: (0, false),
+            before: None,
+            peek: None,
             outside: Outside::default(),
             pad: None,
             plugins: Plugins::default(),
@@ -164,6 +183,12 @@ impl Shell {
             icons: Icons::new(),
             layout_names: Arc::default(),
             pairing: HashMap::new(),
+            blue_trouble: None,
+            question: None,
+            looks: (0, false),
+            wifi_turns: None,
+            blue_turns: None,
+            turns: 0,
             game_mode: stored::game_mode(),
             night_force: None,
             was_night: false,
@@ -193,6 +218,7 @@ impl Shell {
             || self.notifs.replying().is_some()
             || matches!(self.quick.shown(), Some(Page::Calendar | Page::Walls))
             || self.launcher.shown() && !self.launcher.by_itself()
+            || self.music.eq.naming.is_some()
             || self.clips.open
             || self.emoji.open
     }
@@ -257,6 +283,9 @@ impl Shell {
                 quick::Effect::Act(a) => self.act(a, cx),
             }
         }
+        if self.music.shown() && self.quick.shown().is_some_and(Page::under_clock) {
+            self.act(Act::Player(player::Do::Close), cx);
+        }
         if shown.is_none() && self.quick.shown().is_some() {
             self.notif(Do::Close, cx);
             self.clip(clip::Do::Close, cx);
@@ -316,7 +345,9 @@ impl Shell {
                         now[section][&k] = v.clone();
                         later[&k] = v;
                     }
-                    self.settings = Arc::new(Config::from_value(&now));
+                    // NOTE: Seen at once, kept a moment later. What it was before is what `adopt` compares with.
+                    let was = std::mem::replace(&mut self.settings, Arc::new(Config::from_value(&now)));
+                    self.before.get_or_insert(was);
                     self.renew();
                     self.tunes += 1;
                     cx.after(Duration::from_millis(250), Act::KeepTuned(self.tunes));
@@ -389,6 +420,7 @@ impl Shell {
                     }
                 }
                 Effect::PluginSet(id, key, v) => services::plugins::keep(id, key, v),
+                Effect::Link(d) => self.act(Act::Link(d), cx),
                 Effect::Cli(args, then) => {
                     if let Some(n) = self.news.clone() {
                         services::facts::after(args, then, n);
@@ -455,6 +487,97 @@ impl Shell {
                         .set_extra(self.plugins.commands(), &self.settings, &night);
                 }
             }
+        }
+    }
+    pub fn wifi_on(&self) -> bool {
+        self.wifi_turns.unwrap_or(self.links.wifi.on)
+    }
+    pub fn wifi_turns(&self) -> bool {
+        self.wifi_turns.is_some()
+    }
+    pub fn blue_turns(&self) -> bool {
+        self.blue_turns.is_some()
+    }
+    pub fn blue_on(&self) -> bool {
+        self.blue_turns.unwrap_or(self.links.bluetooth.on)
+    }
+    pub fn wifi_words(&self) -> String {
+        let w = &self.links.wifi;
+        match (&w.network, self.wifi_turns) {
+            _ if !w.there => "No Wi-Fi card".into(),
+            (_, Some(on)) => if on { "Turning on…" } else { "Turning off…" }.into(),
+            _ if !w.on => "Off".into(),
+            (Some(n), _) => format!("{}  ·  signal {}%", n.name, n.strength),
+            (None, _) if w.around.is_empty() => "Looking for networks…".into(),
+            (None, _) => format!("Not connected  ·  {} nearby", w.around.len()),
+        }
+    }
+    pub fn blue_words(&self) -> String {
+        let b = &self.links.bluetooth;
+        let used: Vec<String> = b.used().map(|d| d.battery.map_or(d.name.clone(), |n| format!("{} {n}%", d.name))).collect();
+        match (self.blue_turns, b.devices.len()) {
+            _ if !b.there => "No adapter, or the bluetooth service isn't running".into(),
+            (Some(on), _) => if on { "Turning on…" } else { "Turning off…" }.into(),
+            _ if self.blue_trouble.as_ref().is_some_and(|t| t.0.is_empty()) => self.blue_trouble.as_ref().map(|t| t.1.clone()).unwrap_or_default(),
+            _ if b.turning => "Between on and off. If it stays like this, restart the computer".into(),
+            _ if !b.on => "Off".into(),
+            _ if !used.is_empty() => used.join("  ·  "),
+            (_, 0) => "No devices yet".into(),
+            (_, 1) => "1 paired device".into(),
+            (_, n) => format!("{n} paired devices"),
+        }
+    }
+    fn overview(&mut self, what: overview::Do, cx: &mut Cx<Self>) {
+        if matches!(what, overview::Do::Toggle) && !self.overview.asked() {
+            if self.lock.locked || self.capture.open {
+                return;
+            }
+            self.act(Act::Away, cx);
+        }
+        let output = self.focused_output();
+        let size = self.desk.output(&output).map_or((1920.0, 1080.0), |o| (o.area.2 as f32, o.area.3 as f32));
+        for e in self.overview.act(what, size) {
+            use overview::{Again, Effect};
+            let Some(news) = self.news.clone() else {
+                continue;
+            };
+            match e {
+                Effect::Ask => {
+                    std::thread::spawn(move || match hypr::spaces() {
+                        Ok((all, focused)) => news.send(Act::Overview(overview::Do::Spaces(all.into(), focused))),
+                        Err(e) => {
+                            eprintln!("najm: overview: {e:#}");
+                            news.send(Act::Overview(overview::Do::Failed))
+                        }
+                    });
+                }
+                Effect::Watch(wants) => self.peek.get_or_insert_with(|| najm_ui::peek::Peek::start(move |w, p| news.send(Act::Overview(overview::Do::Shot(w, Arc::new(p)))))).want(wants),
+                Effect::Rest => self.peek = None,
+                Effect::In(ms, Again::Begin(n)) => cx.after(Duration::from_millis(ms), Act::Overview(overview::Do::Begin(n))),
+                Effect::In(ms, Again::Ask(n)) => cx.after(Duration::from_millis(ms), Act::Overview(overview::Do::Again(n))),
+                // NOTE: Letting go of the keyboard makes Hyprland go back to the window it had before. Only
+                // after that it can be sent somewhere else.
+                Effect::Workspace(id) => {
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(60));
+                        hypr::focus(id);
+                    });
+                }
+                Effect::Focus(w) => {
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(60));
+                        hypr::focus_window(&w);
+                    });
+                }
+                Effect::Quit(w) => hypr::close_window(&w),
+                Effect::Send(w, to) => hypr::send_window(&w, &to),
+                Effect::Swap(a, b) => hypr::swap_windows(&a, &b),
+                Effect::Place(w, x, y) => hypr::place_window(&w, x, y),
+                Effect::Wake(all, on) => hypr::draw_hidden(all, on),
+            }
+        }
+        if let Some(p) = &self.peek {
+            p.rest(self.overview.busy());
         }
     }
     fn capture(&mut self, what: capture::Do, cx: &mut Cx<Self>) {
@@ -734,6 +857,14 @@ impl Shell {
                 cx.after(Duration::ZERO, Act::Player(player::Do::Levels([].into())));
             }
         }
+        let want = self.settings.plugins.eq && self.settings.eq.enabled;
+        let curve = self.music.eq.now(&self.settings.eq);
+        if want != self.eq.0 {
+            self.eq = (want, if want { services::eq::start(&curve) } else { None }, curve);
+        } else if want && curve != self.eq.2 {
+            self.eq.2 = curve;
+            services::eq::set(&curve);
+        }
         let keep = self.settings.clip.enabled.then_some(self.settings.clip.max);
         let kept = self
             .keeper
@@ -771,6 +902,9 @@ impl Shell {
             self.scans = !self.scans;
             self.act(Act::Link(links::Do::Scan(self.scans)), cx);
         }
+        if self.looks.1 && !self.prefs.sees_bluetooth() {
+            self.act(Act::Link(links::Do::Look(false)), cx);
+        }
         let looked = self.quick.shown() == Some(Page::Plugin);
         if looked != self.plugins.looked() {
             self.plugin(plugins::Do::Looked(looked), cx);
@@ -790,6 +924,11 @@ impl Shell {
         if had != how {
             self.devices = None;
             self.devices = how.and_then(|a| Some((services::gadgets::watch(&a, self.news.clone()?)?, a)));
+        }
+        let seconds = self.settings.region.seconds;
+        if seconds != self.ticks.1 {
+            self.ticks = (self.ticks.0 + 1, seconds);
+            self.act(Act::Tick(self.ticks.0), cx);
         }
         let beside = self.launcher.shown() && self.settings.launcher.device != "off";
         self.gadget(gadgets::Do::Shown(beside), cx);
@@ -865,6 +1004,8 @@ impl Shell {
                 Effect::Words(key, title, artist, browser, length) => {
                     lyrics::find(key, title, artist, browser, length, news)
                 }
+                Effect::Eq(all) => self.set_all("eq", all),
+                Effect::Thock => services::eq::thock(),
             }
         }
     }
@@ -961,7 +1102,19 @@ impl Shell {
                 .into();
             }
             ("media", "toggle") => self.act(Act::Player(player::Do::Toggle), cx),
-            ("media", "lyrics") => self.act(Act::Player(player::Do::Pin), cx),
+            ("media", "lyrics") => self.act(Act::Player(player::Do::Words), cx),
+            ("eq", _) if !self.settings.plugins.eq => return "error: the equalizer is switched off in Settings › Plugins".into(),
+            ("eq", "toggle") => self.act(Act::Player(player::Do::Eq(player::eq::Do::Toggle)), cx),
+            ("eq", what @ ("on" | "off")) => self.set("eq", "enabled", (what == "on").into()),
+            ("eq", "preset") => {
+                let name = word(2).to_string();
+                let mine = player::eq::own(&self.settings.eq).iter().any(|p| p.0 == name);
+                let key = if mine { format!("user:{name}") } else { name.to_lowercase() };
+                if !mine && !player::eq::PRESETS.iter().any(|p| p.0 == key) {
+                    return format!("error: there is no preset {name}");
+                }
+                self.act(Act::Player(player::Do::Eq(player::eq::Do::Use(key))), cx);
+            }
             ("media", "playPause") => self.act(Act::Play(media::Do::Toggle), cx),
             ("media", "next") => self.act(Act::Play(media::Do::Next), cx),
             ("media", "previous") => self.act(Act::Play(media::Do::Previous), cx),
@@ -975,6 +1128,10 @@ impl Shell {
             ("emoji", "gif") => self.picker(emoji::Do::Open(emoji::Tab::Gifs), cx),
             ("emoji", "close") => self.picker(emoji::Do::Close, cx),
             ("devices", "show") => self.gadget(gadgets::Do::Show(word(2).into()), cx),
+            ("overview", "toggle") => self.overview(overview::Do::Toggle, cx),
+            ("overview", "open") if !self.overview.asked() => self.overview(overview::Do::Toggle, cx),
+            ("overview", "open") => {}
+            ("overview", "close") => self.overview(overview::Do::Close, cx),
             ("calculator", "open") => self.act(Act::Calculator(calculator::Do::Open), cx),
             ("calculator", "toggle") => self.act(Act::Calculator(calculator::Do::Toggle), cx),
             ("calculator", "close") => self.act(Act::Calculator(calculator::Do::Close), cx),
@@ -1125,7 +1282,8 @@ impl Shell {
     // NOTE: The one way in for new settings, whether they were changed here or in the file. What has to
     // happen after a change belongs here, or it happens for one of the two only.
     fn adopt(&mut self, new: Arc<Config>) {
-        let old = std::mem::replace(&mut self.settings, new);
+        let was = std::mem::replace(&mut self.settings, new);
+        let old = self.before.take().unwrap_or(was);
         self.renew();
         if old.weather != self.settings.weather {
             (self.asked, self.weather_stale) = (None, self.weather_busy);
@@ -1192,6 +1350,7 @@ impl App for Shell {
                 } else {
                     Keyboard::None
                 },
+                keeps_shortcuts: false,
             };
             let edge = |key, anchor, room: f32| {
                 let (w, h) = (room.max(1.0) as u32, room.max(1.0) as u32);
@@ -1250,6 +1409,18 @@ impl App for Shell {
                     ..front.clone()
                 });
             }
+            if self.overview.shown() && self.here(&o.name, outputs) {
+                // NOTE: On the way out the window below already has the keyboard and the pointer.
+                let (keyboard, touch) = if self.overview.open() { (Keyboard::Exclusive, Touch::All) } else { (Keyboard::None, Touch::Nowhere) };
+                all.push(Window {
+                    key: "overview",
+                    namespace: "najm-overview",
+                    keeps_shortcuts: self.overview.open(),
+                    keyboard,
+                    touch,
+                    ..front.clone()
+                });
+            }
             if self.capture.open && o.name == self.capture.output() {
                 all.push(Window {
                     key: "capture",
@@ -1287,6 +1458,7 @@ impl App for Shell {
             opaque: true,
             touch: Touch::All,
             keyboard: Keyboard::OnDemand,
+            keeps_shortcuts: false,
         };
         if self.monitor.open {
             all.push(own("monitor", "System monitor", (1180, 820), (900, 640)));
@@ -1295,7 +1467,7 @@ impl App for Shell {
             all.push(own("calculator", "Calculator", (360, 690), (320, 540)));
         }
         if self.prefs.open {
-            all.push(own("prefs", "Settings", (1100, 740), (900, 600)));
+            all.push(Window { opaque: !self.settings.look.settings_glass, ..own("prefs", "Settings", (1100, 740), (900, 600)) });
         }
         all
     }
@@ -1308,6 +1480,7 @@ impl App for Shell {
                 | "calculator"
                 | "prefs"
                 | "capture"
+                | "overview"
                 | "countdown"
                 | "wallpaper"
                 | "picker"
@@ -1333,6 +1506,7 @@ impl App for Shell {
             }
             "lock" | "lock-preview" => return lock::view(&look, ui, &self.lock),
             "sleepy" => return lock::toast(&look, ui, self.lock.warning.unwrap_or(0)),
+            "overview" => return overview::view(&look, ui),
             "capture" => return capture::view(&look, ui, &self.capture),
             "countdown" => return capture::countdown(&look, ui, self.capture.left),
             "monitor" => return monitor::view(&look, ui),
@@ -1359,11 +1533,12 @@ impl App for Shell {
             .quick
             .shown()
             .is_some_and(|p| from == if p.under_clock() { "clock" } else { "right" })
-            || self.winmenu.shown && from == "left";
+            || self.winmenu.shown && from == "left"
+            || self.music.shown() && from == "clock";
         let popups = notifs::popups::view(&look, ui, !here || sheet.is_some() || taken);
         let quick = if here { quick::view(&look, ui) } else { None };
         let (edge, launcher) = launcher::view(&look, ui);
-        let (side, music) = player::view(&look, ui);
+        let music = if here { player::view(&look, ui) } else { None };
         let clip = if here { clip::view(&look, ui) } else { None };
         ui.fonts.use_emoji(&look.s.settings.emoji.font);
         let emoji = if here { emoji::view(&look, ui) } else { None };
@@ -1380,7 +1555,7 @@ impl App for Shell {
             clip,
             emoji,
             launcher.filter(|_| here),
-            music.filter(|_| here),
+            music,
             osd,
         ]
         .into_iter()
@@ -1396,7 +1571,6 @@ impl App for Shell {
         all.kid(frame::surface(&look, ui.size, hangs))
             .kids(islands)
             .kid(edge)
-            .kid(side)
             .kids(panels)
             .kids(bar::tray::over(&look, ui).filter(|_| here))
     }
@@ -1413,6 +1587,9 @@ impl App for Shell {
     fn first(&mut self, window: &Window, key: &Key) -> Option<Act> {
         if window.key == "monitor" && key.sym == Sym::Delete {
             return self.monitor.end_picked().map(Act::Monitor);
+        }
+        if window.key == "overview" {
+            return self.overview.key(key).map(Act::Overview);
         }
         if window.key == "calculator" {
             return self.calculator.first(key).map(Act::Calculator);
@@ -1490,6 +1667,15 @@ impl App for Shell {
                 Sym::Escape => Some(Act::Notif(Do::StopReply(k))),
                 _ => None,
             };
+        }
+        if self.music.eq.naming.is_some() {
+            use player::eq::Do as Eq;
+            let d = match key.sym {
+                Sym::Return | Sym::KP_Enter => Eq::Keep,
+                Sym::Escape => Eq::Naming(None),
+                _ => return None,
+            };
+            return Some(Act::Player(player::Do::Eq(d)));
         }
         if self.clips.open {
             return self.clips.key(key).map(Act::Clip);
@@ -1580,8 +1766,12 @@ impl App for Shell {
             Act::Lock(d) => self.locking(d, cx),
             Act::Player(d) => {
                 let was = self.music.shown();
-                let effects = self.music.act(d, &self.settings.player, &self.audio);
+                let effects = self.music.act(d, &self.settings, &self.audio);
                 self.music(effects, cx);
+                // NOTE: Both come out from under the clock.
+                if self.music.shown() && !was && self.quick.shown().is_some_and(Page::under_clock) {
+                    self.quick(quick::Do::Close, cx);
+                }
                 if self.music.shown() != was {
                     self.held(was);
                 }
@@ -1589,6 +1779,7 @@ impl App for Shell {
             Act::Clip(d) => self.clip(d, cx),
             Act::Emoji(d) => self.picker(d, cx),
             Act::Capture(d) => self.capture(d, cx),
+            Act::Overview(d) => self.overview(d, cx),
             Act::Plugin(d) => self.plugin(d, cx),
             Act::Prefs(d) => self.prefs(d, cx),
             Act::KeepTuned(n) => {
@@ -1660,6 +1851,8 @@ impl App for Shell {
                         .any(|d| d.path == path && d.connected == on)
                 };
                 self.pairing.retain(|path, want| !there(path, *want));
+                self.wifi_turns = self.wifi_turns.filter(|w| *w != l.wifi.on);
+                self.blue_turns = self.blue_turns.filter(|w| *w != l.bluetooth.on);
                 self.links = l;
                 for e in self.battery.look(&self.links, &self.settings.battery) {
                     match e {
@@ -1691,13 +1884,14 @@ impl App for Shell {
                 self.launcher.set_apps(&all, &self.settings, &night);
             }
             Act::LayoutNames(n) => self.layout_names = n,
-            Act::Minute => {
+            Act::Tick(n) if n != self.ticks.0 => {}
+            Act::Tick(n) => {
                 self.now = Zoned::now();
                 self.notifs.wake_due(&self.settings.notifs);
                 self.ask_weather(false);
                 cx.after(
-                    services::until_next(&self.now, self.settings.region.seconds),
-                    Act::Minute,
+                    services::until_next(&self.now, self.ticks.1),
+                    Act::Tick(n),
                 );
             }
 
@@ -1739,13 +1933,66 @@ impl App for Shell {
             }
             Act::UseDevice(output, key) => audio::use_device(output, &key),
             Act::Link(d) => {
-                if let links::Do::Pair(path, connect) = &d {
-                    self.pairing.insert(path.clone(), *connect);
-                    cx.after(Duration::from_secs(20), Act::Unpair(path.clone()));
+                let (path, connect, wait) = match &d {
+                    links::Do::Pair(p, on) => (Some(p), *on, 40),
+                    links::Do::PairNew(p) => (Some(p), true, 90),
+                    _ => (None, false, 0),
+                };
+                if let Some(path) = path {
+                    self.blue_trouble = None;
+                    self.pairing.insert(path.clone(), connect);
+                    cx.after(Duration::from_secs(wait), Act::Unpair(path.clone()));
+                }
+                let turns = match d {
+                    links::Do::WifiOn(on) => Some((&mut self.wifi_turns, on)),
+                    links::Do::BluetoothOn(on) => Some((&mut self.blue_turns, on)),
+                    _ => None,
+                };
+                if let Some((to, on)) = turns {
+                    (*to, self.blue_trouble) = (Some(on), None);
+                    self.turns += 1;
+                    cx.after(Duration::from_secs(8), Act::TurnedLong(self.turns));
+                }
+                if let links::Do::Look(on) = d {
+                    self.looks = (self.looks.0 + 1, on);
+                    cx.after(Duration::from_secs(60), Act::LookedLong(self.looks.0));
                 }
                 links::ask(d);
             }
             Act::Unpair(path) => drop(self.pairing.remove(&path)),
+            Act::TurnedLong(n) => {
+                if n == self.turns {
+                    if self.blue_turns.take().is_some() {
+                        self.blue_trouble = Some((String::new(), links::STUCK.into()));
+                    }
+                    self.wifi_turns = None;
+                }
+            }
+            Act::Tried(path, trouble) => {
+                if path.is_empty() && trouble.is_some() {
+                    self.blue_turns = None;
+                }
+                self.pairing.remove(&path);
+                self.question = None;
+                self.blue_trouble = trouble.map(|t| (path, t));
+            }
+            Act::Asked(q) => {
+                // NOTE: Nobody can say yes to a code in front of a locked screen.
+                if self.lock.locked && q.is_some() {
+                    return links::ask(links::Do::Answer(None));
+                }
+                self.question = q;
+                if self.question.is_some() && !self.prefs.sees_bluetooth() {
+                    self.act(Act::OpenPage("bluetooth"), cx);
+                }
+            }
+            Act::UseHeadset(card, way) => audio::use_headset(&card, &way),
+            // NOTE: Searching makes headphones stutter: it ends by itself, and with the page.
+            Act::LookedLong(n) => {
+                if n == self.looks.0 && self.looks.1 {
+                    self.act(Act::Link(links::Do::Look(false)), cx);
+                }
+            }
             Act::NextLayout => hypr::next_layout(),
             Act::UseLayout(i) => hypr::use_layout(i),
             Act::ToggleCaffeine => {
@@ -1815,6 +2062,10 @@ impl App for Shell {
             Act::Open("monitor") => {
                 self.quick(quick::Do::Close, cx);
                 self.act(Act::Monitor(monitor::Do::Open), cx);
+            }
+            Act::Open("overview") => {
+                self.launcher(launcher::Do::Close, cx);
+                self.overview(overview::Do::Toggle, cx);
             }
             Act::Open("calculator") => {
                 self.quick(quick::Do::Close, cx);

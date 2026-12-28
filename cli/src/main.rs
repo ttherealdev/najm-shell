@@ -72,6 +72,7 @@ fn main() -> Result<()> {
             AppsCmd::Set { role, id } => apps::set(&role, &id),
         },
         Cmd::Setup { what } => setup::run(&what),
+        Cmd::Overview => shell::ipc("overview", "toggle", &[]),
         Cmd::Calc { sum } if sum.is_empty() => shell::ipc("calculator", "toggle", &[]),
         Cmd::Calc { sum } => {
             use najm_core::calc::{convert, evaluate, format};
@@ -197,6 +198,11 @@ fn main() -> Result<()> {
             },
             &[],
         ),
+        Cmd::Eq { what } => match what.as_deref() {
+            None | Some("toggle") => shell::ipc("eq", "toggle", &[]),
+            Some(w @ ("on" | "off")) => shell::ipc("eq", w, &[]),
+            Some(preset) => shell::ipc("eq", "preset", &[preset.to_string()]),
+        },
         Cmd::Player { action } => shell::ipc("media", if action.as_deref() == Some("lyrics") { "lyrics" } else { "toggle" }, &[]),
         Cmd::Launcher { text } => {
             if text.is_empty() {

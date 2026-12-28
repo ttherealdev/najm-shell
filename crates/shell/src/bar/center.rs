@@ -31,9 +31,10 @@ pub fn kids(look: &Look, ui: &mut Ui<Act>) -> Vec<El<Act>> {
     let bell = BarButton { icon: Some("notifications"), fill: if unread { 1.0 } else { 0.0 }, badge: unread, ..BarButton::new(look, Id::new("bell")) };
     let press = |p| Act::Quick(quick::Do::Press(p));
     let open = look.s.quick.shown();
-    let mut all = vec![
+    let mut all: Vec<El<Act>> = crate::player::chip(look, ui).into_iter().collect();
+    all.extend([
         BarButton { content, active: open == Some(Page::Calendar), ..BarButton::new(look, Id::new("clock")) }.build(look, ui).click(press(Page::Calendar)),
-    ];
+    ]);
     if let Some(w) = look.s.weather.as_ref().and_then(|w| w.now()).filter(|_| look.s.settings.weather.in_bar) {
         let b = BarButton { icon: Some(weather::icon(&w.icon)), label: format!("{}°", w.temp.round()), active: open == Some(Page::Weather), ..BarButton::new(look, Id::new("weather")) };
         all.push(b.build(look, ui).click(press(Page::Weather)));

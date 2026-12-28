@@ -66,6 +66,19 @@
       "do": "najm ipc clip toggle"
     },
     {
+      "id": "overview",
+      "group": "Shell",
+      "desc": "Overview: every workspace, live",
+      "keys": [
+        "SUPER + Y",
+        "SUPER + SHIFT + TAB"
+      ],
+      "do": "najm overview",
+      "flags": [
+        "always"
+      ]
+    },
+    {
       "id": "emoji",
       "group": "Shell",
       "desc": "Emoji picker",

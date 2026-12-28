@@ -33,8 +33,6 @@ local todo_app_tag = "todo_app"
 
 hl.window_rule({ name = "suppress-maximize-events", match = { class = ".*" }, suppress_event = "maximize" })
 
-hl.window_rule({ match = { fullscreen = false }, opacity = vars.windowOpacity .. " override" })
-
 hl.window_rule({ match = { float = true, xwayland = false }, center = true })
 
 hl.window_rule({ match = { class = "io.github.lgse.Strata" }, opacity = "0.99 override" })
@@ -162,6 +160,8 @@ hl.layer_rule({ match = { namespace = "hyprpicker" }, animation = "fade" })
 hl.layer_rule({ match = { namespace = "logout_dialog" }, animation = "fade" })
 hl.layer_rule({ match = { namespace = "selection" }, animation = "fade" })
 hl.layer_rule({ match = { namespace = "wayfreeze" }, animation = "fade" })
+-- NOTE: It zooms out of the desktop by itself: it has to lie still over it.
+hl.layer_rule({ match = { namespace = "najm-overview" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "launcher" }, animation = "popin 80%", blur = true })
 
 hl.window_rule({

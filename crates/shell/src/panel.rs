@@ -141,7 +141,6 @@ impl Panel {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum From {
-    Left,
     Right,
     Bottom,
 }
@@ -164,12 +163,10 @@ impl Drawer {
         let away = arrival(look, ui, self.id, self.open)?;
         let ((w, h), (sw, sh), edge) = (self.size, ui.size, look.m.frame);
         let (x, y) = match self.from {
-            From::Left => (edge, (sh - h) / 2.0),
             From::Right => (sw - edge - w, (sh - h) / 2.0),
             From::Bottom => ((sw - w) / 2.0, sh - edge - h),
         };
         let slide = match self.from {
-            From::Left => (-(w + self.beyond) * away, 0.0),
             From::Right => ((w + self.beyond) * away, 0.0),
             From::Bottom => (0.0, (h + self.beyond) * away),
         };

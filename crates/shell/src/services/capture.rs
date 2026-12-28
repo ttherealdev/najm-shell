@@ -12,8 +12,8 @@ pub fn scene() -> Option<Scene> {
     let m = monitors.iter().find(|m| m["focused"] == true).or(monitors.first())?;
     let n = |v: &Value| v.as_f64().unwrap_or(0.0) as f32;
     let scale = if n(&m["scale"]) > 0.0 { n(&m["scale"]) } else { 1.0 };
-    let shown = [&m["activeWorkspace"]["id"], &m["specialWorkspace"]["id"]].map(|v| v.as_i64().unwrap_or(0));
-    let here = |c: &&Value| c["mapped"] != false && c["hidden"] != true && c["workspace"]["id"].as_i64().is_some_and(|w| w != 0 && shown.contains(&w));
+    let shown = [&m["activeWorkspace"]["name"], &m["specialWorkspace"]["name"]].map(|v| v.as_str().unwrap_or_default());
+    let here = |c: &&Value| c["mapped"] != false && c["hidden"] != true && c["workspace"]["name"].as_str().is_some_and(|w| !w.is_empty() && shown.contains(&w));
     let mut all: Vec<&Value> = clients.iter().filter(here).collect();
     all.sort_by_key(|c| (c["fullscreen"].as_i64().unwrap_or(0) == 0, c["focusHistoryID"].as_i64().unwrap_or(0)));
     let spot = |c: &Value| Spot { x: n(&c["at"][0]) - n(&m["x"]), y: n(&c["at"][1]) - n(&m["y"]), w: n(&c["size"][0]), h: n(&c["size"][1]) };

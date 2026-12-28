@@ -70,6 +70,10 @@ fn clean_builtin(id: &str, entry: &Value) {
         "emoji" => {
             let _ = crate::config::set("emoji.recent", "[]");
         }
+        "eq" => {
+            let _ = crate::config::set("eq.enabled", "false");
+            let _ = crate::config::set("eq.saved", "[]");
+        }
         "tablet" => {
             let _ = Command::new("systemctl").args(["--user", "stop", "sunshine"]).status();
             let _ = Command::new("hyprctl").args(["output", "remove", "NAJM-TABLET"]).output();

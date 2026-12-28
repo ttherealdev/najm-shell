@@ -24,6 +24,23 @@
       "default": true
     },
     {
+      "id": "eq",
+      "builtin": true,
+      "name": "Equalizer",
+      "version": "1.0",
+      "author": "najm",
+      "icon": "graphic_eq",
+      "category": "Everyday",
+      "what": "Ten bands for everything you hear, inside the music player: presets, your own ones, and a curve you drag while it plays.",
+      "adds": ["Equalizer in the music player", "Settings › Launcher, emoji & player › Equalizer", "najm eq"],
+      "needs": ["pipewire", "pw-cli", "pw-dump", "wireplumber"],
+      "optional": [{ "bin": "pw-play", "why": "the sound of each step" }],
+      "packages": { "arch": ["pipewire", "wireplumber"], "fedora": ["pipewire", "pipewire-utils", "wireplumber"], "debian": ["pipewire", "pipewire-bin", "wireplumber"], "nix": [] },
+      "nix": "services.pipewire = { enable = true; pulse.enable = true; };",
+      "page": "equalizer",
+      "default": true
+    },
+    {
       "id": "night",
       "builtin": true,
       "name": "Night light",

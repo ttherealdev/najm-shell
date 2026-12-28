@@ -20,6 +20,7 @@ mod machine;
 mod monitor;
 mod notifs;
 mod osd;
+mod overview;
 mod outside;
 mod panel;
 mod player;

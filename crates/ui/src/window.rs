@@ -20,6 +20,10 @@ use smithay_client_toolkit::{
             ext_idle_notifier_v1::ExtIdleNotifierV1,
         },
         protocols::wp::{
+            keyboard_shortcuts_inhibit::zv1::client::{
+                zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1 as InhibitManager,
+                zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1 as Inhibitor,
+            },
             fractional_scale::v1::client::{wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, wp_fractional_scale_v1},
             viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
         },
@@ -86,6 +90,8 @@ pub struct Window {
     pub opaque: bool,
     pub touch: Touch,
     pub keyboard: Keyboard,
+    // NOTE: Shortcuts of the compositor, also those with the mouse, come here while it has the keyboard.
+    pub keeps_shortcuts: bool,
 }
 
 pub trait App: Sized + 'static {
@@ -165,6 +171,7 @@ struct Live<A: App> {
     stale: bool,
     waiting: bool,
     touch: Vec<[i32; 4]>,
+    inhibitor: Option<Inhibitor>,
 }
 
 struct State<A: App> {
@@ -193,6 +200,7 @@ struct State<A: App> {
     locker: SessionLockState,
     lock: Option<SessionLock>,
     idle: Option<ExtIdleNotifierV1>,
+    inhibit: Option<InhibitManager>,
     waits: Vec<((&'static str, Duration), ExtIdleNotificationV1)>,
     shm: Shm,
     viewporter: Option<WpViewporter>,
@@ -266,6 +274,7 @@ pub fn run<A: App>(app: A, start: impl FnOnce(Sender<A::Act>)) -> Result<()> {
         locker: SessionLockState::new(&globals, &qh),
         lock: None,
         idle: globals.bind(&qh, 1..=1, ()).ok(),
+        inhibit: globals.bind(&qh, 1..=1, ()).ok(),
         waits: vec![],
         shm: Shm::bind(&globals, &qh).context("wl_shm")?,
         viewporter: globals.bind(&qh, 1..=1, ()).ok(),
@@ -412,8 +421,12 @@ impl<A: App> State<A> {
         for w in want {
             if let Some(live) = self.windows.iter_mut().find(|l| same(&l.window, &w)) {
                 if live.window != w {
+                    let solid = live.window.opaque != w.opaque;
                     live.window = w;
                     live.tell();
+                    if solid && live.canvas.is_some() {
+                        live.fit(&self.display, &self.compositor);
+                    }
                     if !matches!(live.surface, Role::Lock(_)) {
                         live.surface.wl_surface().commit();
                     }
@@ -445,13 +458,26 @@ impl<A: App> State<A> {
                     None => continue,
                 },
             };
-            let live = Live { window: w, surface, viewport, scaling, canvas: None, stage: Stage::default(), size: (0, 0), scale: 1.0, stale: true, waiting: false, touch: vec![[-1; 4]] };
+            let live = Live { window: w, surface, viewport, scaling, canvas: None, stage: Stage::default(), size: (0, 0), scale: 1.0, stale: true, waiting: false, touch: vec![[-1; 4]], inhibitor: None };
             live.tell();
             // NOTE: A lock surface may not be committed before it knows its size.
             if !matches!(live.surface, Role::Lock(_)) {
                 live.surface.wl_surface().commit();
             }
             self.windows.push(live);
+        }
+        self.keep_shortcuts(qh);
+    }
+
+    fn keep_shortcuts(&mut self, qh: &QueueHandle<Self>) {
+        let (Some(manager), Some(seat)) = (&self.inhibit, self.seats.seats().next()) else { return };
+        for w in &mut self.windows {
+            let want = w.window.keeps_shortcuts;
+            if want && w.inhibitor.is_none() {
+                w.inhibitor = Some(manager.inhibit_shortcuts(w.surface.wl_surface(), &seat, qh, ()));
+            } else if !want {
+                w.inhibitor.take().inspect(Inhibitor::destroy);
+            }
         }
     }
 
@@ -523,9 +549,9 @@ impl<A: App> Live<A> {
                 Err(e) => eprintln!("najm: {}: {e:#}", self.window.key),
             },
         }
-        if self.window.opaque
-            && let Ok(region) = Region::new(compositor)
-        {
+        if !self.window.opaque {
+            self.surface.wl_surface().set_opaque_region(None);
+        } else if let Ok(region) = Region::new(compositor) {
             region.add(0, 0, self.size.0 as i32, self.size.1 as i32);
             self.surface.wl_surface().set_opaque_region(Some(region.wl_region()));
         }
@@ -561,7 +587,8 @@ impl<A: App> CompositorHandler for State<A> {
 
 impl<A: App> State<A> {
     fn drop_window(&mut self, i: usize) {
-        let w = self.windows.remove(i);
+        let mut w = self.windows.remove(i);
+        w.inhibitor.take().inspect(Inhibitor::destroy);
         self.images.closed(&self.gl, w.stage.number);
         w.close(&self.display);
     }
@@ -659,7 +686,7 @@ macro_rules! silent {
         }
     )*};
 }
-silent!(WpViewporter, WpViewport, WpFractionalScaleManagerV1, ExtIdleNotifierV1);
+silent!(InhibitManager, Inhibitor, WpViewporter, WpViewport, WpFractionalScaleManagerV1, ExtIdleNotifierV1);
 
 impl<A: App> OutputHandler for State<A> {
     fn output_state(&mut self) -> &mut OutputState {
@@ -729,7 +756,10 @@ impl<A: App> PointerHandler for State<A> {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => moved(Some(at)),
                 PointerEventKind::Leave { .. } => moved(None),
                 PointerEventKind::Press { button: b, .. } => {
-                    todo.extend(button(*b).and_then(|b| w.stage.press(b)));
+                    // NOTE: With Super it would have been a shortcut of the compositor, which this window keeps away.
+                    if !(w.window.keeps_shortcuts && self.modifiers.logo) {
+                        todo.extend(button(*b).and_then(|b| w.stage.press(b)));
+                    }
                     w.stale = true;
                 }
                 PointerEventKind::Release { button: b, .. } => {
@@ -749,7 +779,7 @@ impl<A: App> PointerHandler for State<A> {
                 && !matches!(e.kind, PointerEventKind::Leave { .. })
             {
                 let over_text = w.stage.over_text();
-                let icon = if over_text { CursorIcon::Text } else if w.stage.clickable() { CursorIcon::Pointer } else { CursorIcon::Default };
+                let icon = if w.stage.pulling() { CursorIcon::Grabbing } else if over_text { CursorIcon::Text } else if w.stage.clickable() { CursorIcon::Pointer } else { CursorIcon::Default };
                 let _ = p.set_cursor(&self.connection, icon);
             }
         }

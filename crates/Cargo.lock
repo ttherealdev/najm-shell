@@ -967,18 +967,22 @@ name = "najm-ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bitflags",
  "cosmic-text",
  "glow",
  "image",
  "khronos-egl",
  "libloading 0.9.1",
  "resvg",
+ "rustix",
  "smithay-client-toolkit",
  "swash",
  "ttf-parser",
+ "wayland-backend",
  "wayland-client",
  "wayland-egl",
  "wayland-protocols",
+ "wayland-scanner",
 ]
 
 [[package]]

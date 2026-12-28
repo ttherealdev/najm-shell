@@ -6,6 +6,7 @@ pub mod cava;
 pub mod cli;
 pub mod clip;
 pub mod emoji;
+pub mod eq;
 pub mod facts;
 pub mod files;
 pub mod gadgets;
@@ -50,7 +51,7 @@ impl News {
 pub fn start(to: Sender<Act>) {
     let news = News(to);
     news.send(Act::News(news.clone()));
-    news.send(Act::Minute);
+    news.send(Act::Tick(0));
     for service in [files::watch, hypr::watch, links::watch, audio::watch, screen::watch, notifs::watch, media::watch, logind::watch, tray::watch, ipc::watch] {
         let news = news.clone();
         std::thread::spawn(move || service(news));

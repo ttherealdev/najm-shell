@@ -89,7 +89,11 @@ fn ask(request: &str) -> Result<String> {
     Ok(answer)
 }
 fn ask_json(what: &str) -> Result<Value> {
-    Ok(serde_json::from_str(&ask(&format!("j/{what}"))?)?)
+    read_json(&ask(&format!("j/{what}"))?)
+}
+// NOTE: Of a keyboard without a layout, as tools that type make one, Hyprland says "none". That isn't JSON.
+fn read_json(said: &str) -> Result<Value> {
+    Ok(serde_json::from_str(said).or_else(|_| serde_json::from_str(&said.replace("\": none", "\": null")))?)
 }
 
 // NOTE: Dispatchers are spelled in Lua when Hyprland's config is.
@@ -245,4 +249,96 @@ fn workspace_of(address: &str) -> Option<i32> {
     let clients = ask_json("clients").ok()?;
     let c = clients.as_array()?.iter().find(|c| c["address"].as_str().is_some_and(|a| a.trim_start_matches("0x") == address))?;
     c["workspace"]["id"].as_i64().map(|i| i as i32)
+}
+
+// NOTE: Every workspace with what is on it, for the overview. The windows come from the back to the front.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Space {
+    pub id: i32,
+    pub name: String,
+    pub area: (i32, i32, i32, i32),
+    pub windows: Vec<(Win, i32)>,
+}
+// NOTE: Newer versions of Hyprland give a workspace with a name no number. It gets one here, below zero.
+fn space_id(w: &Value) -> i32 {
+    match w["id"].as_i64() {
+        Some(i) if i != 0 => i as i32,
+        _ => -1 - (w["name"].as_str().unwrap_or_default().bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 1_000_000_000) as i32,
+    }
+}
+pub fn spaces() -> Result<(Vec<Space>, i32)> {
+    let int = |v: &Value| v.as_i64().unwrap_or(0) as i32;
+    let list = |v: Value| v.as_array().cloned().unwrap_or_default();
+    let (desk, clients) = (look(&[], &mut Default::default())?, list(ask_json("clients")?));
+    let area = |output: &str| desk.output(output).or(desk.outputs.first()).map(|o| o.area).unwrap_or_default();
+    let mut all: Vec<Space> = list(ask_json("workspaces")?)
+        .iter()
+        .map(|w| Space { id: space_id(w), name: w["name"].as_str().unwrap_or_default().into(), area: area(w["monitor"].as_str().unwrap_or_default()), windows: vec![] })
+        .collect();
+    for c in clients.iter().filter(|c| c["mapped"] != false && c["hidden"] != true) {
+        let Some(w) = Win::read(c) else { continue };
+        if let Some(s) = all.iter_mut().find(|s| s.id == space_id(&c["workspace"])) {
+            s.windows.push((w, int(&c["focusHistoryID"])));
+        }
+    }
+    all.iter_mut().for_each(|s| s.windows.sort_by_key(|(w, recent)| (w.fullscreen > 0, w.floating, -recent)));
+    all.sort_by_key(|s| (s.id < 0, s.id.abs()));
+    Ok((all, desk.focused()))
+}
+pub fn focus_window(address: &str) {
+    dispatch(&format!("hl.dsp.focus({{ window = \"address:{address}\" }})"), &format!("focuswindow address:{address}"));
+}
+pub fn close_window(address: &str) {
+    dispatch(&format!("hl.dsp.window.close({{ window = \"address:{address}\" }})"), &format!("closewindow address:{address}"));
+}
+pub fn send_window(address: &str, workspace: &str) {
+    dispatch(
+        &format!("hl.dsp.window.move({{ workspace = \"{workspace}\", follow = false, window = \"address:{address}\" }})"),
+        &format!("movetoworkspacesilent {workspace},address:{address}"),
+    );
+}
+pub fn swap_windows(a: &str, b: &str) {
+    dispatch(&format!("hl.dsp.window.swap({{ target = \"address:{b}\", window = \"address:{a}\" }})"), &format!("swapwindow address:{b}"));
+}
+pub fn place_window(address: &str, x: i32, y: i32) {
+    let address = address.to_string();
+    std::thread::spawn(move || {
+        // NOTE: After it has arrived on the workspace it may just have been sent to.
+        std::thread::sleep(Duration::from_millis(40));
+        dispatch(
+            &format!("hl.dsp.window.move({{ x = {x}, y = {y}, relative = false, window = \"address:{address}\" }})"),
+            &format!("movewindowpixel exact {x} {y},address:{address}"),
+        );
+    });
+}
+pub fn draw_hidden(all: Vec<String>, on: bool) {
+    let value = if on { "1" } else { "unset" };
+    std::thread::spawn(move || {
+        for a in all {
+            let lua = format!("/dispatch hl.dsp.window.set_prop({{ window = \"address:{a}\", prop = \"render_unfocused\", value = \"{value}\" }})");
+            if ask(&lua).is_ok_and(|said| said.trim() != "ok") {
+                let _ = ask(&format!("/dispatch setprop address:{a} render_unfocused {value}"));
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn understands_a_keyboard_without_a_layout() {
+        let v = read_json("{ \"name\": \"a: none\", \"active_layout_index\": none, \"main\": false }").unwrap();
+        assert_eq!((&v["active_layout_index"], &v["name"]), (&Value::Null, &Value::from("a: none")));
+        assert!(read_json("{").is_err());
+    }
+
+    #[test]
+    fn tells_workspaces_without_a_number_apart() {
+        let id = |v: Value| space_id(&v);
+        assert_eq!((id(serde_json::json!({ "id": 3, "name": "3" })), id(serde_json::json!({ "id": -98, "name": "special:music" }))), (3, -98));
+        let (a, b) = (id(serde_json::json!({ "name": "special:music" })), id(serde_json::json!({ "name": "special:todo" })));
+        assert!(a < 0 && b < 0 && a != b);
+    }
 }

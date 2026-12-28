@@ -191,6 +191,7 @@ pub fn commands(q: &str, s: &Config, night: &str, extra: &[Item]) -> Vec<Item> {
         item("wall-random", "Random wallpaper", "Surprise me", "shuffle", Run::Act(Act::Wall(wallpaper::Do::Random))),
         item("settings-wallpaper", "Wallpaper & colours", "Folders, pause on battery, scheme, variant", "palette", page("wallpaper")),
         item("monitor", "System monitor", "CPU, memory, GPU, network, processes", "monitor_heart", Run::Act(Act::Open("monitor"))),
+        item("overview", "Overview", "Every workspace with its windows, live (Super + Y)", "grid_view", Run::Act(Act::Open("overview"))),
         item("calculator", "Calculator", "Its own window, with a history", "calculate", Run::Act(Act::Open("calculator"))),
     ];
     if s.plugins.emoji {

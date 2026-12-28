@@ -66,7 +66,8 @@ settings! {
         inset: i32 = 120, island_gap: i32 = 10, mirror: bool = false, shadow: bool = true, panels: String = s("morph"),
         tray: bool = true, tray_max: usize = 5, tray_passive: bool = false,
     }
-    player: Player { hover_open: bool = true, hover_delay: u32 = 140, drift: bool = true }
+    player: Player { in_bar: bool = true, hover_open: bool = true, hover_delay: u32 = 140, drift: bool = true }
+    eq: Eq { enabled: bool = false, preset: String = s("flat"), custom: Vec<f32> = vec![], saved: Vec<Value> = vec![], sound: bool = true }
     launcher: Launcher {
         hover_open: bool = true, hover_delay: u32 = 120, categories: bool = true, pop_in: bool = true,
         wall_style: String = s("gallery"), wall_preview: bool = true, calc: bool = true, emoji: bool = true, files: bool = true, device: String = s("right"),
@@ -92,8 +93,8 @@ settings! {
         lock_before_sleep: bool = true, warn: bool = true,
     }
     lock: Lock {
-        blur: bool = true, dim: f32 = 0.42, shapes: bool = true, seconds: bool = false, clock24: bool = false,
-        show_date: bool = true, show_media: bool = true, show_power: bool = true, show_battery: bool = true, greeting: String = s(""),
+        blur: bool = true, dim: f32 = 0.42, shapes: bool = true,
+        show_media: bool = true, show_power: bool = true, show_battery: bool = true, greeting: String = s(""),
     }
     shot: Shot {
         mode: String = s("region"), copy: bool = true, save: bool = true, edit: bool = false, cursor: bool = false,
@@ -125,7 +126,7 @@ settings! {
         dim_strength: f64 = 0.2, blur: bool = true, blur_size: i32 = 8, blur_passes: i32 = 2, blur_vibrancy: f64 = 0.17,
         blur_brightness: f64 = 1.0, blur_contrast: f64 = 0.89, blur_noise: f64 = 0.01, blur_xray: bool = false,
         blur_popups: bool = true, shadow: bool = true, shadow_range: i32 = 15, shadow_power: i32 = 4, shell_blur: bool = true,
-        shell_xray: bool = false, shell_ignore_alpha: f64 = 0.2, cursor: String = s("auto"), cursor_size: u32 = 24,
+        shell_xray: bool = false, shell_ignore_alpha: f64 = 0.2, settings_glass: bool = false, settings_opacity: f64 = 0.55, cursor: String = s("auto"), cursor_size: u32 = 24,
     }
     apps: Apps {
         terminal: String = s("kitty.desktop"), terminal_cmd: String = s("kitty"), browser: String = s(""), browser_cmd: String = s(""),
@@ -148,7 +149,7 @@ settings! {
         giphy_key: String = s(""), gif_copy: String = s("gif"), rating: String = s("pg-13"), paste: bool = false,
     }
     tablet: Tablet { width: u32 = 1920, height: u32 = 1200, refresh: u32 = 60, scale: f64 = 1.25, side: String = s("right") }
-    plugins: Plugins { emoji: bool = true, night: bool = true, tablet: bool = false, rgb: bool = false }
+    plugins: Plugins { emoji: bool = true, eq: bool = true, night: bool = true, tablet: bool = false, rgb: bool = false }
 }
 
 pub fn defaults() -> Value {

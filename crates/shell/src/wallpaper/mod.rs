@@ -355,7 +355,7 @@ impl Walls {
         }
         out
     }
-    fn small(&self, p: &Path) -> PathBuf {
+    pub fn small(&self, p: &Path) -> PathBuf {
         self.list.iter().find(|w| whole(&w.path) == p).and_then(|w| w.thumb.clone()).unwrap_or_else(|| p.into())
     }
     pub fn still(&self) -> Option<PathBuf> {

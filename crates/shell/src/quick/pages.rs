@@ -63,16 +63,15 @@ pub fn network(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     let w = &l.wifi;
     let subtitle = match &w.network {
         _ if !w.there => "No Wi-Fi card".into(),
-        _ if !w.on => "Off".into(),
-        Some(n) => n.name.clone(),
-        None => "Not connected".into(),
+        Some(n) if look.s.wifi_on() => n.name.clone(),
+        _ => look.s.wifi_words(),
     };
     let head = Head {
         icon: if w.on { w.network.as_ref().map_or("wifi_find", |n| n.icon()) } else { "wifi_off" },
         title: "Wi-Fi",
         subtitle,
-        switch: w.there.then(|| (w.on, Act::Link(links::Do::WifiOn(!w.on)))),
-        more: Act::OpenPage("connections"),
+        switch: w.there.then(|| (look.s.wifi_on(), Act::Link(links::Do::WifiOn(!look.s.wifi_on())))),
+        more: Act::OpenPage("wifi"),
     };
     let mut p = page(look, ui, id, head);
     if let Some(e) = &l.wired {
@@ -86,7 +85,8 @@ pub fn network(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
         };
         let trailing = if e.connected { "Connected".into() } else { String::new() };
         let row = Pick { subtitle, active: e.connected, busy: e.busy, trailing, ..Pick::new(id.with("wired"), if e.connected { "lan" } else { "settings_ethernet" }, "Ethernet") };
-        p = p.kid(row.build(look, ui, Act::Link(links::Do::Wired(!e.connected))));
+        // NOTE: Connecting is one press. Cutting the cable off is not something to do by accident.
+        p = p.kid(row.build(look, ui, if e.connected { Act::OpenPage("ethernet") } else { Act::Link(links::Do::Wired(true)) }));
     }
     if !w.on || !w.there {
         return p;
@@ -100,7 +100,7 @@ pub fn network(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
         let to = if n.connected {
             Act::Link(links::Do::LeaveWifi)
         } else if n.secured && !n.known {
-            Act::OpenPage("connections")
+            Act::OpenPage("wifi")
         } else {
             Act::Link(links::Do::Join(n.clone()))
         };
@@ -115,10 +115,8 @@ pub fn bluetooth(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
     let used: Vec<&str> = b.used().map(|d| d.name.as_str()).collect();
     let subtitle = if !b.there {
         "No adapter".into()
-    } else if !b.on {
-        "Off".into()
-    } else if used.is_empty() {
-        format!("{} paired", b.devices.len())
+    } else if used.is_empty() || !b.on {
+        look.s.blue_words()
     } else {
         used.join(", ")
     };
@@ -126,13 +124,13 @@ pub fn bluetooth(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
         icon: if !b.on { "bluetooth_disabled" } else if used.is_empty() { "bluetooth" } else { "bluetooth_connected" },
         title: "Bluetooth",
         subtitle,
-        switch: b.there.then(|| (b.on, Act::Link(links::Do::BluetoothOn(!b.on)))),
-        more: Act::OpenPage("connections"),
+        switch: b.there.then(|| (look.s.blue_on(), Act::Link(links::Do::BluetoothOn(!look.s.blue_on())))),
+        more: Act::OpenPage("bluetooth"),
     };
     let mut p = page(look, ui, id, head);
     for d in b.devices.iter().filter(|_| b.on).take(6) {
         let row = Pick {
-            subtitle: if d.connected { "Connected" } else { "Paired" }.into(),
+            subtitle: look.s.blue_trouble.as_ref().filter(|t| t.0 == d.path).map_or(if d.connected { "Connected" } else { "Paired" }.into(), |t| t.1.clone()),
             active: d.connected,
             trailing: d.battery.filter(|_| d.connected).map_or(String::new(), |b| format!("{b}%")),
             busy: look.s.pairing.contains_key(&d.path),
@@ -141,7 +139,7 @@ pub fn bluetooth(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
         p = p.kid(row.build(look, ui, Act::Link(links::Do::Pair(d.path.clone(), !d.connected))));
     }
     if b.on && b.devices.is_empty() {
-        p = p.kid(note(look, "No paired devices yet"));
+        p = p.kid(note(look, "No paired devices yet: the arrow above finds new ones"));
     }
     p
 }

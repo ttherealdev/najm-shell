@@ -37,8 +37,13 @@ pub fn view(look: &Look, ui: &mut Ui<Act>) -> El<Act> {
     let flare = |at, shift| stack().sized(20.0, 20.0).bg(c.surface).kid(space(20.0, 20.0).radii([0.0, 20.0, 0.0, 0.0]).bg(c.surface_container_low)).float(at, shift);
     let bite = space(NOTCH, NOTCH).radii([0.0, 0.0, 0.0, 30.0]).bg(c.surface).float((1.0, 0.0), (0.0, 0.0));
     let panel = stack().w(wide).fill_h().id(id.with("panel")).kid(panel).kid(bite).kid(flare((1.0, 0.0), (-NOTCH, 0.0))).kid(flare((1.0, 0.0), (0.0, NOTCH))).kid(close(look, ui, id.with("close")));
-    let all = row().sized(size.0, size.1).pad_all(MD).gap(MD).bg(c.surface).kid(rail(look, ui, id, p).w(RAIL).fill_h()).kid(panel);
-    stack().sized(size.0, size.1).kid(all).kids(search(look, ui, id, p))
+    let glass = look.s.settings.look.settings_glass;
+    let see = ui.glide(id.with("glass"), if glass { look.s.settings.look.settings_opacity as f32 } else { 1.0 }, look.m.fast());
+    // NOTE: Behind the page it stays solid: the notch of the close button is painted in this colour.
+    let sheet = stack().sized(size.0 - RAIL - MD * 2.0, size.1).radii([24.0, 0.0, 0.0, 24.0]).bg(c.surface).float((1.0, 0.0), (0.0, 0.0));
+    let back = stack().sized(size.0, size.1).kid(stack().sized(size.0, size.1).bg(c.surface.alpha(see))).kids((see < 0.999).then_some(sheet));
+    let all = row().sized(size.0, size.1).pad_all(MD).gap(MD).kid(rail(look, ui, id, p).w(RAIL).fill_h()).kid(panel);
+    stack().sized(size.0, size.1).kid(back).kid(all).kids(search(look, ui, id, p))
 }
 
 fn close(look: &Look, ui: &mut Ui<Act>, id: Id) -> El<Act> {
@@ -73,7 +78,7 @@ fn rail(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs) -> El<Act> {
         let end = |last: bool| if on { 30.0 } else if last { 20.0 } else { 5.0 };
         let squish = if ui.held(id) { 0.45 } else { 1.0 };
         let (top, low) = (ui.glide(id.with("top"), end(i == 0) * squish, m.emphasized()), ui.glide(id.with("low"), end(i + 1 == TABS.len()) * squish, m.emphasized()));
-        let bg = if on { c.secondary_container } else if hot { c.surface_container.mix(c.text, 0.06) } else { c.surface_container };
+        let bg = if on { c.secondary_container } else if hot { c.surface_container.mix(c.text, 0.06) } else { c.surface_container.fade(if look.s.settings.look.settings_glass { 0.5 } else { 1.0 }) };
         let bg = ui.tint(id.with("bg"), bg, m.fast_ms());
         let (ink, quiet) = if on { (c.on_secondary_container, c.on_secondary_container) } else { (c.text, c.text_quiet) };
         let k = ui.glide(id.with("k"), if hot && !on { 1.08 } else { 1.0 }, m.island());
@@ -113,7 +118,12 @@ fn page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> (El<Act>, E
     let mut all = col().w(w).gap(24.0);
     if p.hub {
         let rows = siblings.iter().map(|q| Row { icon: q.icon, title: q.title.into(), about: q.about.into(), on: true, dots: vec![], kind: Kind::Go(act(Do::Page(q.key))) }).collect();
-        let g = Group { title: "Pages", note: String::new(), presets: false, rows };
+        let g = if tab.key == "connect" { p.now(look.s).connections() } else { Group { title: "Pages", note: String::new(), presets: false, rows } };
+        if tab.key == "connect" {
+            let (sign, title, about) = p.now(look.s).online();
+            let on = sign != "cloud_off";
+            all = all.kid(hero(look, ui, id.with("online"), Hero { sign, title, about, on, level: None }, w));
+        }
         all = all.kid(group(look, ui, id, p, g, w));
     } else {
         match now.key {
@@ -128,6 +138,14 @@ fn page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> (El<Act>, E
             "screens" => all = all.kid(desk(look, p, w)),
             "frame" | "bar" | "windows" => all = all.kid(screen(look, ui, id, p, w)),
             "glass" => all = all.kid(glass(look, p, w)),
+            "bluetooth" => {
+                all = all.kids(look.s.question.as_ref().map(|q| question(look, ui, id.with("question"), p, q, w)));
+                let now = p.now(look.s);
+                if let Some(d) = now.blue_device() {
+                    let h = Hero { sign: d.icon, title: &d.name, about: now.blue_state(d), on: d.connected, level: d.battery.filter(|_| d.connected) };
+                    all = all.kid(hero(look, ui, id.with(("device", &d.path)), h, w));
+                }
+            }
             _ => {}
         }
         for g in p.now(look.s).page(now.key) {
@@ -137,6 +155,73 @@ fn page(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, w: f32) -> (El<Act>, E
     let t = ui.glide_in(id.with(("in", p.turn)), 0.0, 1.0, m.emphasized());
     let come = |e: El<Act>| e.opacity(t).shift(p.from.0 * (1.0 - t), p.from.1 * (1.0 - t));
     (come(head), come(all))
+}
+
+struct Hero<'a> {
+    sign: &'static str,
+    title: &'a str,
+    about: String,
+    on: bool,
+    level: Option<u8>,
+}
+fn hero(look: &Look, ui: &mut Ui<Act>, id: Id, h: Hero, w: f32) -> El<Act> {
+    let (c, m) = (&look.c, &look.m);
+    let bg = ui.tint(id.with("bg"), if h.on { c.primary_container } else { c.surface_container_high }, m.medium_ms());
+    let (ink, quiet) = if h.on { (c.on_primary_container, c.on_primary_container.fade(0.85)) } else { (c.text, c.text_quiet) };
+    let turn = if h.on { ui.cycle(24_000.0) * 360.0 } else { 0.0 };
+    let plate = ui.shape(id.with("shape"), if h.on { Shape::Cookie9Sided } else { Shape::Circle }, 72.0, if h.on { c.primary } else { c.surface_container_highest }, m.island()).turn(turn);
+    let plate = stack().sized(72.0, 72.0).centered().kid(plate).kid(icon(h.sign, 34.0, 1.0, if h.on { c.on_primary } else { c.text_quiet }));
+    let mut words = col().fill_w().gap(4.0).kid(text(h.title, Type { size: 23.0, weight: BOLD, ..BODY }, ink).fill_w()).kid(text(h.about, Type { lines: 3, ..BODY }, quiet).fill_w());
+    if let Some(n) = h.level {
+        let k = ui.glide(id.with("level"), n as f32 / 100.0, Tween::new(700.0, Curve::OutCubic));
+        let (rest, tint) = (ink.alpha(0.16), if n <= 20 { c.error } else { c.primary });
+        let bar = najm_ui::el::draw(move |p, r| {
+            p.boxed(r, [r.h / 2.0; 4], rest, None);
+            p.boxed(Rect::new(r.x, r.y, (r.w * k).max(r.h), r.h), [r.h / 2.0; 4], tint, None);
+        });
+        words = words.kid(row().fill_w().pad([0.0, 6.0, 0.0, 0.0]).kid(bar.sized(220.0, 8.0)));
+    }
+    row().w(w).pad([22.0, 20.0, 22.0, 20.0]).gap(20.0).middle().round(28.0).bg(bg).kid(plate).kid(words)
+}
+
+fn question(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, q: &crate::services::links::Question, w: f32) -> El<Act> {
+    use crate::services::links::{Do as Link, Wants};
+    let c = &look.c;
+    let b = &look.s.links.bluetooth;
+    let name = b.devices.iter().chain(&b.nearby).find(|d| d.path == q.path).map_or("the device", |d| d.name.as_str());
+    let (title, about, code) = match &q.wants {
+        Wants::Same(code) => (format!("Does {name} show this code?"), "Only say yes when both are the same", Some(code)),
+        Wants::Typed(code) => (format!("Type this on {name}"), "Then press Enter there", Some(code)),
+        Wants::Code { digits: true } => (format!("Which code does {name} show?"), "Type it here and press Enter", None),
+        Wants::Code { .. } => (format!("The PIN of {name}"), "Often 0000 or 1234; it is in its manual", None),
+        Wants::Yes => (format!("Pair with {name}?"), "It asks to connect to this computer", None),
+    };
+    let ink = c.on_tertiary_container;
+    let words = col().fill_w().gap(2.0).kid(text(title, Type { size: 19.0, weight: BOLD, ..BODY }, ink).fill_w()).kid(text(about, BODY, ink.fade(0.8)).fill_w());
+    let mut all = col().w(w).pad_all(22.0).gap(16.0).round(28.0).bg(c.tertiary_container).kid(row().fill_w().gap(16.0).middle().kid(icon("bluetooth_connected", 30.0, 1.0, ink)).kid(words));
+    if let Some(code) = code {
+        let mut line = row().gap(8.0);
+        for (i, d) in code.chars().enumerate() {
+            let k = ui.glide_in(id.with((code, i)), 0.0, 1.0, Tween::new(420.0, Curve::OutBack(1.8)).after(i as f32 * 45.0));
+            line = line.kid(stack().sized(44.0, 56.0).centered().round(16.0).bg(c.surface.alpha(0.55)).scale(k).kid(text(d.to_string(), Type { size: 28.0, weight: BOLD, tabular: true, ..BODY }, c.text)));
+        }
+        all = all.kid(line);
+    }
+    if matches!(q.wants, Wants::Code { .. }) {
+        all = all.kid(field(look, ui, id, "find.btcode", p.typed("find.btcode").unwrap_or_default().into(), "Code".into()).fill_w());
+    }
+    let mut say = |words: &str, sign, strong, a: Link| {
+        let id = id.with(sign);
+        let (bg, ink) = if strong { (c.tertiary, c.surface) } else { (c.surface.alpha(0.45), c.text) };
+        let bg = ui.tint(id.with("bg"), if ui.hot(id) { bg.mix(ink, 0.12) } else { bg }, look.m.fast_ms());
+        row().h(42.0).pad_xy(18.0, 0.0).gap(8.0).middle().round(21.0).bg(bg).id(id).click(Act::Link(a)).kid(icon(sign, 19.0, 1.0, ink)).kid(text(words, Type { weight: DEMI, ..BODY }, ink))
+    };
+    let mut line = row().fill_w().gap(8.0);
+    if matches!(q.wants, Wants::Same(_) | Wants::Yes) {
+        line = line.kid(say("Yes, pair", "check", true, Link::Answer(Some(String::new()))));
+    }
+    line = line.kid(say(if matches!(q.wants, Wants::Same(_)) { "No, they differ" } else { "Cancel" }, "close", false, Link::Refuse(q.path.clone())));
+    all.kid(line)
 }
 
 fn group(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, g: Group, w: f32) -> El<Act> {
@@ -171,7 +256,7 @@ fn line(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, r: Row, (first, last):
     let sign = stack().sized(40.0, 40.0).centered().scale(1.0 + 0.1 * swell).kid(plate).kid(icon(r.icon, 20.0, 1.0, ink));
 
     let mut press = match &r.kind {
-        Kind::Switch(_, a) | Kind::Go(a) if r.on => Some(a.clone()),
+        Kind::Switch(_, a) | Kind::Go(a) | Kind::Open(a, ..) if r.on => Some(a.clone()),
         _ => None,
     };
     let mut below = None;
@@ -198,6 +283,14 @@ fn line(look: &Look, ui: &mut Ui<Act>, id: Id, p: &Prefs, r: Row, (first, last):
             let id = id.with(("button", i));
             IconButton { filled: main, tonal: !main, ..IconButton::new(id, sign) }.build(look, ui).click(a)
         }))),
+        Kind::Open(_, all, on) => {
+            let mut line = row().gap(10.0).middle();
+            for (i, (sign, main, a)) in all.into_iter().enumerate() {
+                line = line.kid(IconButton { filled: main, tonal: !main, ..IconButton::new(id.with(("button", i)), sign) }.build(look, ui).click(a));
+            }
+            let on = on.map(|(on, a)| switch(look, ui, id.with("switch"), on, a.clone()).id(id.with("its switch")).click(a));
+            Some(line.kids(on).kid(icon("chevron_right", 22.0, 0.0, if hot { c.primary } else { c.text_quiet.fade(0.5) })))
+        }
         Kind::Chips(all) => {
             below = Some(chips(look, ui, id, all));
             None
@@ -284,7 +377,7 @@ fn chips(look: &Look, ui: &mut Ui<Act>, id: Id, all: Vec<super::pages::Choice>) 
 fn field(look: &Look, ui: &mut Ui<Act>, id: Id, name: &'static str, words: String, hint: String) -> El<Act> {
     let (c, id) = (&look.c, id.with("field"));
     // NOTE: A password is typed right away and must not end up in the search.
-    if name == "find.wifi" && !look.s.prefs.searching {
+    if ["find.wifi", "find.btcode"].contains(&name) && !look.s.prefs.searching {
         ui.focus(id);
     }
     let edge = if ui.focused(id) { 2.0 } else { 0.0 };
@@ -383,6 +476,7 @@ fn is_on(look: &Look, v: &serde_json::Value) -> bool {
     let s = &look.s.settings.plugins;
     match word(v, "id") {
         "emoji" => s.emoji,
+        "eq" => s.eq,
         "night" => s.night,
         "tablet" => s.tablet,
         "rgb" => s.rgb,

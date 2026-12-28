@@ -29,7 +29,8 @@ pub enum Act {
     Apps(Arc<[Arc<App>]>),
     LayoutNames(Arc<LayoutNames>),
     Emojis(Arc<Emojis>),
-    Minute,
+    // NOTE: Which row of ticks it belongs to: a new one starts when the seconds are wanted, or no longer.
+    Tick(u32),
     News(crate::services::News),
     Notif(crate::notifs::Do),
     Ipc(Arc<[String]>, mpsc::Sender<String>),
@@ -47,6 +48,7 @@ pub enum Act {
     Emoji(crate::emoji::Do),
     Monitor(crate::monitor::Do),
     Capture(crate::capture::Do),
+    Overview(crate::overview::Do),
     Plugin(crate::plugins::Do),
     Prefs(crate::prefs::Do),
     KeepTuned(u32),
@@ -87,4 +89,10 @@ pub enum Act {
     AskWeather(bool),
     KeepBrightness(u32),
     Unpair(String),
+    // NOTE: How connecting or pairing went; with words when it didn't work.
+    Tried(String, Option<String>),
+    Asked(Option<links::Question>),
+    UseHeadset(String, String),
+    LookedLong(u32),
+    TurnedLong(u32),
 }

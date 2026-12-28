@@ -61,6 +61,8 @@ pub enum Cmd {
         #[arg(allow_hyphen_values = true)]
         sum: Vec<String>,
     },
+    #[command(about = "Every workspace with its windows, live (again = close)")]
+    Overview,
     #[command(about = "The system monitor window (again = close)")]
     Monitor,
     #[command(about = "Check your setup: programs, fonts, Hyprland, config, crashes, with a fix for each problem")]
@@ -145,6 +147,8 @@ pub enum Cmd {
     Media { action: String },
     #[command(about = "The player drawer: toggle (default), lyrics")]
     Player { action: Option<String> },
+    #[command(about = "The equalizer: on, off, or a preset like bass; alone it switches")]
+    Eq { what: Option<String> },
     #[command(about = "The launcher (again = close); `najm launcher TEXT` opens it searching TEXT")]
     Launcher { text: Vec<String> },
     #[command(about = "The settings window, optionally on a page (bar, wallpaper, sound, power, capture, ...)")]

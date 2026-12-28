@@ -10,7 +10,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use zbus::zvariant::{OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream, message::Type};
 
@@ -106,10 +106,14 @@ pub enum Do {
     Volume(f32),
     Look,
 }
-static ORDERS: OnceLock<UnboundedSender<(Player, Do)>> = OnceLock::new();
+enum Order {
+    Do(Box<Player>, Do),
+    Again(String),
+}
+static ORDERS: OnceLock<UnboundedSender<Order>> = OnceLock::new();
 pub fn ask(p: &Player, d: Do) {
     if let Some(o) = ORDERS.get() {
-        let _ = o.unbounded_send((p.clone(), d));
+        let _ = o.unbounded_send(Order::Do(Box::new(p.clone()), d));
     }
 }
 
@@ -230,7 +234,8 @@ async fn follow(news: &News) -> zbus::Result<()> {
     }
     loop {
         let again = match select(inbox.next(), signals.next()).await {
-            Either::Left((Some((p, d)), _)) => {
+            Either::Left((Some(Order::Again(name)), _)) => owners.values().any(|n| *n == name).then_some(name),
+            Either::Left((Some(Order::Do(p, d)), _)) => {
                 if let Err(e) = carry_out(&bus, &p, &d).await {
                     eprintln!("najm: {}: {e}", p.identity);
                 }
@@ -251,6 +256,16 @@ async fn follow(news: &News) -> zbus::Result<()> {
                         continue;
                     }
                     owners.insert(new, name.clone());
+                    // NOTE: Many take their name before they have anything to say, and never tell that they are ready.
+                    let later = name.clone();
+                    std::thread::spawn(move || {
+                        for wait in [300, 900, 2500] {
+                            std::thread::sleep(Duration::from_millis(wait));
+                            if let Some(o) = ORDERS.get() {
+                                let _ = o.unbounded_send(Order::Again(later.clone()));
+                            }
+                        }
+                    });
                     Some(name)
                 } else {
                     header.sender().and_then(|s| owners.get(s.as_str()).cloned())
