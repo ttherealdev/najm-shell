@@ -13,6 +13,10 @@ fn stamp() -> String {
 }
 
 fn put(from: &Path, to: &Path) -> Result<()> {
+    if std::fs::read_link(to).is_ok_and(|t| t.starts_with("/nix/store")) {
+        println!("  · {} comes from your NixOS config: left as it is", to.display());
+        return Ok(());
+    }
     if let (Ok(a), Ok(b)) = (std::fs::read(from), std::fs::read(to)) {
         if a == b {
             return Ok(());
@@ -63,6 +67,18 @@ pub fn run(what: &str) -> Result<()> {
         println!("Strata");
         put(&d.join("strata/overrides.toml"), &c.join("strata/overrides.toml"))
     };
+    let yazi = || -> Result<()> {
+        println!("Yazi");
+        put_tree(&d.join("yazi"), &c.join("yazi"))
+    };
+    let mpv = || -> Result<()> {
+        println!("mpv");
+        let main = c.join("mpv/mpv.conf");
+        if std::fs::read_to_string(&main).is_ok_and(|t| t.trim() == crate::theme::MPV_INCLUDE) {
+            std::fs::remove_file(&main)?;
+        }
+        put_tree(&d.join("mpv"), &c.join("mpv"))
+    };
     let telegram = || -> Result<()> {
         println!("Telegram");
         let f = crate::theme::telegram_file()?;
@@ -79,16 +95,20 @@ pub fn run(what: &str) -> Result<()> {
         "terminal" => terminal()?,
         "nvim" | "neovim" => nvim()?,
         "strata" => strata()?,
+        "yazi" => yazi()?,
+        "mpv" => mpv()?,
         "telegram" => telegram()?,
         "all" => {
             terminal()?;
             nvim()?;
             strata()?;
+            yazi()?;
+            mpv()?;
             if let Err(e) = telegram() {
                 println!("  ! Telegram skipped: {e:#}");
             }
         }
-        _ => bail!("najm setup terminal | nvim | strata | telegram | all"),
+        _ => bail!("najm setup terminal | nvim | strata | yazi | mpv | telegram | all"),
     }
     crate::theme::apply(None, None)
 }

@@ -47,7 +47,7 @@ fn run(cmd: &str, args: &[&str]) -> Option<String> {
     Some(text.trim().to_string())
 }
 
-fn have(cmd: &str) -> bool {
+pub fn have(cmd: &str) -> bool {
     std::env::var_os("PATH").map(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file())).unwrap_or(false)
 }
 
@@ -218,6 +218,8 @@ pub fn run_doctor() -> Result<()> {
         ("fish/conf.d/najm.fish", "fish setup", "najm setup terminal"),
         ("nvim/init.lua", "Neovim setup", "najm setup nvim"),
         ("strata/overrides.toml", "Strata look", "najm setup strata"),
+        ("yazi/init.lua", "Yazi look", "najm setup yazi"),
+        ("mpv/input.conf", "mpv setup", "najm setup mpv"),
     ] {
         if config_dir().join(path).exists() {
             t.ok(name);

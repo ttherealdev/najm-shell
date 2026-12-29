@@ -9,15 +9,25 @@ local function find_cli()
     return "najm"
 end
 
+local function on_path(program)
+    for dir in (os.getenv("PATH") or "/usr/bin"):gmatch("[^:]+") do
+        local f = io.open(dir .. "/" .. program)
+        if f then f:close() return true end
+    end
+    return false
+end
+
+-- NOTE: NixOS apps may name their exact build, which stays the old version after an update.
+local function lasting(cmd)
+    local program, rest = cmd:match("^/nix/store/[^/%s]+/bin/(%S+)(.*)$")
+    return program and on_path(program) and program .. rest or cmd
+end
+
 -- NOTE: The first one that is installed. What you pick in Settings › Default apps wins over these.
 local function first(...)
     local all = { ... }
     for _, cmd in ipairs(all) do
-        local program = cmd:match("^%S+")
-        for dir in (os.getenv("PATH") or "/usr/bin"):gmatch("[^:]+") do
-            local f = io.open(dir .. "/" .. program)
-            if f then f:close() return cmd end
-        end
+        if on_path(cmd:match("^%S+")) then return cmd end
     end
     return all[1]
 end
@@ -111,7 +121,7 @@ do
         if type(apps) == "table" then
             for role, var in pairs({ terminal = "terminal", browser = "browser", files = "fileExplorer", editor = "editor" }) do
                 local cmd = apps[role .. "Cmd"]
-                if type(cmd) == "string" and cmd ~= "" then vars[var] = cmd end
+                if type(cmd) == "string" and cmd ~= "" then vars[var] = lasting(cmd) end
             end
         end
     end

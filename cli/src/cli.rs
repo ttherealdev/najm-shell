@@ -39,7 +39,7 @@ pub enum Cmd {
         #[command(subcommand)]
         cmd: SysCmd,
     },
-    #[command(about = "Your apps follow the wallpaper: kitty, Zed, Neovim, GTK, Zen, Strata, Telegram")]
+    #[command(about = "Your apps follow the wallpaper: kitty, Zed, Neovim, GTK, Zen, Strata, Yazi, mpv, Telegram")]
     Theme {
         #[command(subcommand)]
         cmd: ThemeCmd,

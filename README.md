@@ -44,7 +44,7 @@ Terminal apps like yazi or nvim open in your terminal, as they should.
 
 **Wallpapers and colours** (`Super + W`). A sliding gallery for images and videos. Pick one
 and the whole shell recolours itself using Material You. So do kitty, Zed, Neovim, GTK
-apps, Zen browser, the Strata file manager, Telegram and the cursor, in light or dark mode.
+apps, Zen browser, the Strata and Yazi file managers, mpv, Telegram and the cursor, in light or dark mode.
 
 **Notification centre** (`Super + N`). A sheet on the right with filters per app, grouping,
 search, unread/read, inline actions and replies where the app supports them, and do not
@@ -172,7 +172,7 @@ cd ~/najm/cli && cargo build --release
 ln -s ~/najm/cli/target/release/najm ~/.local/bin/najm
 cd ~/najm/crates && cargo build --release      # Nix: nix-shell shell.nix --run "cargo build --release"
 najm hypr install        # optional: the Hyprland config, yours is backed up
-najm setup all           # optional: kitty, fish, starship, fastfetch, nvim, strata, telegram
+najm setup all           # optional: kitty, fish, starship, fastfetch, nvim, strata, yazi, mpv, telegram
 najm run
 ```
 
@@ -239,7 +239,7 @@ najm shell restart
 ├── shaders/                the wallpaper transitions
 ├── plugins/                the catalog, and Pomodoro as an example
 ├── hypr/                   the Hyprland config
-├── dotfiles/               kitty, fish, starship, fastfetch, nvim, strata
+├── dotfiles/               kitty, fish, starship, fastfetch, nvim, strata, yazi, mpv
 └── shell.qml, modules/, …  the first version, in QML
 
 ~/.config/najm/config.json  your settings (the settings window writes this)

@@ -897,6 +897,8 @@ impl Now<'_> {
                 "vesktop" => ("forum", "Discord through Vencord's theme folder, live"),
                 "swayimg" => ("image", "Viewer and gallery background, thumbnails, text, on its next start"),
                 "cava" => ("graphic_eq", "Bar gradient in the terminal visualiser, live"),
+                "yazi" => ("folder_special", "Terminal file manager and its code previews, on its next start"),
+                "mpv" => ("movie", "Video controls and messages, on its next start"),
                 "fuzzel" => ("search", "Launcher colours, on its next start"),
                 _ => ("apps", ""),
             };

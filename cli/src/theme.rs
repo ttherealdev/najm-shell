@@ -1179,6 +1179,262 @@ fn cava(s: &Scheme) -> Result<()> {
     Ok(())
 }
 
+const YAZI_FLAVOR: &str = "[flavor]\ndark = \"najm\"\nlight = \"najm\"\n";
+
+// NOTE: What you wrote in theme.toml stays: only the flavour it uses becomes ours.
+fn yazi_choice(text: &str) -> String {
+    let Some(at) = text.lines().position(|l| l.trim() == "[flavor]") else {
+        return if text.trim().is_empty() { YAZI_FLAVOR.into() } else { format!("{YAZI_FLAVOR}\n{text}") };
+    };
+    let mut out: Vec<&str> = Vec::new();
+    let mut inside = false;
+    for (i, l) in text.lines().enumerate() {
+        let l_ = l.trim_start();
+        if l_.starts_with('[') {
+            inside = i == at;
+        }
+        if i == at {
+            out.extend(YAZI_FLAVOR.lines());
+        } else if !(inside && ["dark", "light"].iter().any(|k| l_.strip_prefix(k).is_some_and(|r| r.trim_start().starts_with('=')))) {
+            out.push(l);
+        }
+    }
+    out.join("\n") + "\n"
+}
+
+fn yazi(s: &Scheme) -> Result<()> {
+    let g = |k: &str| s.get(k);
+    let a = ansi(s);
+    let (accent, on_accent, text, dim) = (g("primary"), g("textOnPrimary"), g("textOnSurface"), g("textOnSurfaceVariant"));
+    let (card, chip, on_chip, faint) = (g("surfaceContainer"), g("secondaryContainer"), g("textOnSecondaryContainer"), g("outline"));
+    let error = g("error");
+    let mut t = format!(
+        r##"# najm: generated from the wallpaper on every change. Don't edit (theme.toml uses it).
+[mgr]
+cwd = {{ fg = "{accent}", bold = true }}
+find_keyword = {{ fg = "{accent}", bold = true, underline = true }}
+find_position = {{ fg = "{faint}" }}
+symlink_target = {{ fg = "{faint}" }}
+marker_copied = {{ fg = "{green}", bg = "{green}" }}
+marker_cut = {{ fg = "{error}", bg = "{error}" }}
+marker_marked = {{ fg = "{accent}", bg = "{accent}" }}
+marker_selected = {{ fg = "{accent}", bg = "{accent}" }}
+count_copied = {{ fg = "{surface}", bg = "{green}" }}
+count_cut = {{ fg = "{surface}", bg = "{error}" }}
+count_selected = {{ fg = "{on_accent}", bg = "{accent}" }}
+border_symbol = " "
+border_style = {{ fg = "{faint}" }}
+
+[tabs]
+active = {{ fg = "{on_accent}", bg = "{accent}", bold = true }}
+inactive = {{ fg = "{dim}", bg = "{card}" }}
+sep_inner = {{ open = "\ue0b6", close = "\ue0b4" }}
+sep_outer = {{ open = "\ue0b6", close = "\ue0b4" }}
+
+[mode]
+normal_main = {{ fg = "{on_accent}", bg = "{accent}", bold = true }}
+normal_alt = {{ fg = "{on_chip}", bg = "{chip}" }}
+select_main = {{ fg = "{surface}", bg = "{tertiary}", bold = true }}
+select_alt = {{ fg = "{on_chip}", bg = "{chip}" }}
+unset_main = {{ fg = "{surface}", bg = "{error}", bold = true }}
+unset_alt = {{ fg = "{on_chip}", bg = "{chip}" }}
+
+[indicator]
+parent = {{ fg = "{accent}", bg = "{high}", bold = true }}
+current = {{ fg = "{on_chip}", bg = "{chip}", bold = true }}
+preview = {{ fg = "{text}", bold = true }}
+padding = {{ open = "\ue0b6", close = "\ue0b4" }}
+
+[status]
+overall = {{ fg = "{dim}", bg = "{card}" }}
+sep_left = {{ open = "\ue0b6", close = "\ue0b4" }}
+sep_right = {{ open = "\ue0b6", close = "\ue0b4" }}
+perm_sep = {{ fg = "{faint}" }}
+perm_type = {{ fg = "{accent}" }}
+perm_read = {{ fg = "{dim}" }}
+perm_write = {{ fg = "{dim}" }}
+perm_exec = {{ fg = "{green}" }}
+progress_label = {{ fg = "{text}", bold = true }}
+progress_normal = {{ fg = "{accent}", bg = "{chip}" }}
+progress_error = {{ fg = "{error}", bg = "{chip}" }}
+
+[which]
+border = {{ fg = "{faint}" }}
+mask = {{ bg = "{card}" }}
+cand = {{ fg = "{accent}", bold = true }}
+rest = {{ fg = "{faint}" }}
+desc = {{ fg = "{text}" }}
+separator = "  "
+separator_style = {{ fg = "{faint}" }}
+
+[confirm]
+border = {{ fg = "{faint}" }}
+title = {{ fg = "{accent}", bold = true }}
+btn_yes = {{ fg = "{on_accent}", bg = "{accent}", bold = true }}
+btn_no = {{ fg = "{dim}" }}
+
+[spot]
+border = {{ fg = "{faint}" }}
+title = {{ fg = "{accent}", bold = true }}
+tbl_col = {{ fg = "{accent}" }}
+tbl_cell = {{ fg = "{on_chip}", bg = "{chip}" }}
+
+[notify]
+title_info = {{ fg = "{accent}" }}
+title_warn = {{ fg = "{yellow}" }}
+title_error = {{ fg = "{error}" }}
+
+[pick]
+border = {{ fg = "{faint}" }}
+active = {{ fg = "{accent}", bold = true }}
+inactive = {{ fg = "{dim}" }}
+
+[input]
+border = {{ fg = "{accent}" }}
+title = {{ fg = "{accent}", bold = true }}
+value = {{ fg = "{text}" }}
+selected = {{ fg = "{on_chip}", bg = "{chip}" }}
+
+[cmp]
+border = {{ fg = "{faint}" }}
+active = {{ fg = "{on_chip}", bg = "{chip}" }}
+inactive = {{ fg = "{dim}" }}
+
+[tasks]
+border = {{ fg = "{faint}" }}
+title = {{ fg = "{accent}", bold = true }}
+hovered = {{ fg = "{accent}", bold = true }}
+
+[help]
+border = {{ fg = "{faint}" }}
+chord = {{ fg = "{accent}" }}
+action = {{ fg = "{text}" }}
+hovered = {{ fg = "{on_chip}", bg = "{chip}", bold = true }}
+
+[filetype]
+rules = [
+  {{ url = "*", is = "orphan", fg = "{error}" }},
+  {{ mime = "**/image/*", fg = "{image}" }},
+  {{ mime = "**/{{audio,video}}/*", fg = "{media}" }},
+  {{ mime = "**/application/{{zip,rar,7z*,tar,gzip,xz,zstd,bzip*,lzma,compress,archive,cpio,arj,xar,ms-cab*}}", fg = "{archive}" }},
+  {{ mime = "**/application/{{pdf,doc,rtf}}", fg = "{document}" }},
+  {{ url = "*", is = "exec", fg = "{green}" }},
+  {{ url = "*/", fg = "{text}", bold = true }},
+  {{ url = "*", fg = "{dim}" }},
+]
+
+[icon]
+dirs = [
+"##,
+        surface = g("surface"),
+        high = g("surfaceContainerHigh"),
+        tertiary = g("tertiary"),
+        green = a[10],
+        yellow = a[11],
+        image = a[11],
+        media = a[13],
+        archive = a[9],
+        document = a[14],
+    );
+    for (name, icon) in [
+        (".config", "e5fc"),
+        (".git", "e5fb"),
+        (".github", "e5fd"),
+        ("Desktop", "f108"),
+        ("Documents", "f401"),
+        ("Downloads", "f498"),
+        ("Music", "f025"),
+        ("Pictures", "e244"),
+        ("Public", "f42b"),
+        ("Videos", "f447"),
+    ] {
+        t.push_str(&format!("  {{ name = \"{name}\", text = \"\\u{icon}\", fg = \"{accent}\" }},\n"));
+    }
+    t.push_str("]\nconds = [\n");
+    for (when, icon, colour) in [
+        ("orphan", "f127", &error),
+        ("link", "f481", &faint),
+        ("block", "f0c9", &faint),
+        ("char", "f1c0", &faint),
+        ("fifo", "f1d1", &faint),
+        ("sock", "f1e4", &faint),
+        ("sticky", "f08d", &faint),
+        ("dummy", "f057", &error),
+        ("dir & hovered", "e5fe", &accent),
+        ("dir", "e5ff", &accent),
+        ("exec", "f489", &a[10]),
+        ("!dir", "f15b", &dim),
+    ] {
+        t.push_str(&format!("  {{ if = \"{when}\", text = \"\\u{icon}\", fg = \"{colour}\" }},\n"));
+    }
+    t.push_str("]\n");
+
+    let dir = config().join("yazi");
+    let ours = dir.join("flavors/najm.yazi");
+    put(&ours.join("flavor.toml"), t.as_bytes())?;
+    put(&ours.join("tmtheme.xml"), code_colours(s).as_bytes())?;
+    let main = dir.join("theme.toml");
+    let text = std::fs::read_to_string(&main).unwrap_or_default();
+    if text.matches("\"najm\"").count() < 2 {
+        put(&main, yazi_choice(&text).as_bytes())?;
+    }
+    Ok(())
+}
+
+fn code_colours(s: &Scheme) -> String {
+    let a = ansi(s);
+    let (text, faint, accent) = (s.get("textOnSurface"), s.get("outline"), s.get("primary"));
+    let mut t = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>name</key><string>najm</string>\n<key>settings</key><array>\n\
+         <dict><key>settings</key><dict><key>background</key><string>{}</string><key>foreground</key><string>{text}</string></dict></dict>\n",
+        s.get("surfaceContainer")
+    );
+    for (scope, colour) in [
+        ("comment, punctuation.definition.comment", &faint),
+        ("punctuation, meta.brace", &s.get("textOnSurfaceVariant")),
+        ("string, markup.raw", &a[10]),
+        ("constant, constant.numeric, constant.language, support.constant", &a[11]),
+        ("keyword, storage, storage.type, keyword.operator.word", &accent),
+        ("entity.name.function, support.function, variable.function", &a[12]),
+        ("entity.name.type, entity.name.class, support.type, support.class", &a[14]),
+        ("entity.name.tag, markup.heading, entity.name.section", &accent),
+        ("entity.other.attribute-name, variable.parameter, meta.preprocessor", &a[13]),
+        ("invalid, markup.deleted", &a[9]),
+        ("markup.inserted", &a[10]),
+    ] {
+        t.push_str(&format!(
+            "<dict><key>scope</key><string>{scope}</string><key>settings</key><dict><key>foreground</key><string>{colour}</string></dict></dict>\n"
+        ));
+    }
+    t + "</array></dict></plist>\n"
+}
+
+pub const MPV_INCLUDE: &str = "include=\"~~/najm.conf\"";
+
+fn mpv(s: &Scheme) -> Result<()> {
+    let g = |k: &str| s.get(k);
+    let (accent, card, text, dim) = (g("primary"), g("surfaceContainer"), g("textOnSurface"), g("textOnSurfaceVariant"));
+    let mut t = format!(
+        "# najm: generated from the wallpaper on every change. Don't edit (mpv.conf includes it).\n\
+         osd-color=\"{text}\"\nosd-border-color=\"{card}\"\nosd-selected-color=\"{accent}\"\n"
+    );
+    for (what, colour) in [
+        ("background", &card),
+        ("timecode", &accent),
+        ("title", &dim),
+        ("buttons", &text),
+        ("top_buttons", &dim),
+        ("held_element", &accent),
+        ("time_pos", &text),
+        ("time_pos_outline", &card),
+    ] {
+        t.push_str(&format!("script-opts-append=\"osc-{what}_color={colour}\"\n"));
+    }
+    let dir = config().join("mpv");
+    put(&dir.join("najm.conf"), t.as_bytes())?;
+    ensure_line(&dir.join("mpv.conf"), "najm.conf", MPV_INCLUDE, false)
+}
+
 fn fuzzel(s: &Scheme) -> Result<()> {
     let g = |k: &str| s.get(k);
     let c = |h: String, a: &str| format!("{}{a}", h.trim_start_matches('#'));
@@ -1232,6 +1488,8 @@ const APPS: &[App] = &[
     App { key: "vesktop", name: "Vesktop (Discord)", bins: &["vesktop", "equibop"], live: true, write: vesktop },
     App { key: "swayimg", name: "swayimg", bins: &["swayimg"], live: false, write: swayimg },
     App { key: "cava", name: "cava", bins: &["cava"], live: true, write: cava },
+    App { key: "yazi", name: "Yazi", bins: &["yazi"], live: false, write: yazi },
+    App { key: "mpv", name: "mpv", bins: &["mpv"], live: false, write: mpv },
     App { key: "fuzzel", name: "Fuzzel", bins: &["fuzzel"], live: false, write: fuzzel },
 ];
 
@@ -1257,6 +1515,8 @@ fn applied(key: &str) -> bool {
         "vesktop" => vesktop_dirs().iter().any(|d| d.join("themes/najm.css").exists()),
         "swayimg" => has(&c.join("swayimg/init.lua"), "najm.lua"),
         "cava" => c.join("cava/themes/najm").exists() && has(&c.join("cava/config"), "'najm'"),
+        "yazi" => c.join("yazi/flavors/najm.yazi/flavor.toml").exists() && has(&c.join("yazi/theme.toml"), "\"najm\""),
+        "mpv" => c.join("mpv/najm.conf").exists() && has(&c.join("mpv/mpv.conf"), "najm.conf"),
         "fuzzel" => has(&c.join("fuzzel/fuzzel.ini"), "najm-colors.ini"),
         _ => false,
     }
@@ -1368,6 +1628,14 @@ pub fn remove(key: &str) -> Result<()> {
             rm(c.join("cava/themes/najm"));
             poke("pkill", &["-USR1", "-x", "cava"]);
         }
+        "yazi" => {
+            strip_lines(&c.join("yazi/theme.toml"), "= \"najm\"")?;
+            let _ = std::fs::remove_dir_all(c.join("yazi/flavors/najm.yazi"));
+        }
+        "mpv" => {
+            strip_lines(&c.join("mpv/mpv.conf"), "najm.conf\"")?;
+            rm(c.join("mpv/najm.conf"));
+        }
         "fuzzel" => {
             strip_lines(&c.join("fuzzel/fuzzel.ini"), "najm-colors.ini")?;
             rm(c.join("fuzzel/najm-colors.ini"));
@@ -1383,7 +1651,7 @@ pub fn status() -> Result<()> {
         .iter()
         .map(|a| json!({ "key": a.key, "name": a.name, "installed": installed(a), "applied": applied(a.key), "live": a.live }))
         .collect();
-    let follow: Vec<Value> = [("fish", "fish"), ("fzf", "fzf"), ("yazi", "Yazi"), ("bat", "bat"), ("starship", "Starship")]
+    let follow: Vec<Value> = [("fish", "fish"), ("fzf", "fzf"), ("bat", "bat"), ("starship", "Starship")]
         .iter()
         .filter(|(b, _)| on_path(b))
         .map(|(k, n)| json!({ "key": k, "name": n }))
@@ -1395,6 +1663,14 @@ pub fn status() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yazi_uses_our_flavour_and_keeps_the_rest() {
+        assert_eq!(yazi_choice(""), YAZI_FLAVOR);
+        assert_eq!(yazi_choice("[mgr]\ncwd = 1\n"), format!("{YAZI_FLAVOR}\n[mgr]\ncwd = 1\n"));
+        let taken = "[flavor]\ndark = \"dracula\"\nlight= \"day\"\n\n[mgr]\ndark = 1\n";
+        assert_eq!(yazi_choice(taken), format!("{YAZI_FLAVOR}\n[mgr]\ndark = 1\n"));
+    }
 
     #[test]
     fn our_colours_come_after_everyone_elses() {

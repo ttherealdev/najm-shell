@@ -178,8 +178,17 @@ pub fn list() -> Result<()> {
     Ok(())
 }
 
+// NOTE: NixOS apps may name their exact build, which stays the old version after an update.
+fn lasting(program: &str, on_path: impl Fn(&str) -> bool) -> &str {
+    let name = program.strip_prefix("/nix/store/").and_then(|p| p.split_once("/bin/")).map(|(_, name)| name);
+    name.filter(|n| on_path(n)).unwrap_or(program)
+}
+
 fn command_of(e: &Entry, terminal: Option<&str>) -> String {
-    let cmd: Vec<&str> = e.exec.split_whitespace().filter(|w| !w.starts_with('%')).collect();
+    let mut cmd: Vec<&str> = e.exec.split_whitespace().filter(|w| !w.starts_with('%')).collect();
+    if let Some(program) = cmd.first_mut() {
+        *program = lasting(program, crate::doctor::have);
+    }
     let cmd = cmd.join(" ");
     match (e.terminal, terminal) {
         (true, Some(t)) => format!("{t} -e {cmd}"),
@@ -218,4 +227,18 @@ pub fn set(role: &str, id: &str) -> Result<()> {
     let term = std::env::var("NAJM_TERMINAL").ok();
     println!("{}", json!({ "role": role, "id": id, "name": e.name, "command": command_of(e, term.as_deref()) }));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_nix_build_becomes_the_installed_program() {
+        let there = |n: &str| n == "strata";
+        assert_eq!(lasting("/nix/store/abc-strata-1.5.1/bin/strata", there), "strata");
+        assert_eq!(lasting("/nix/store/abc-other-1/bin/other", there), "/nix/store/abc-other-1/bin/other");
+        assert_eq!(lasting("/opt/app/bin/strata", there), "/opt/app/bin/strata");
+        assert_eq!(lasting("kitty", there), "kitty");
+    }
 }

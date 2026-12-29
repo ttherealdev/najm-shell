@@ -41,7 +41,7 @@ ${B}najm installer${R} ${DIM}v$VERSION${R}
     -n, --dry-run           show what would happen, change nothing
         --dir PATH          where najm lives          ${DIM}(default ~/najm, or \$NAJM_SHELL)${R}
         --branch NAME       which branch to install   ${DIM}(default main)${R}
-        --only LIST         only these parts          ${DIM}(hypr,terminal,nvim,strata,telegram,theme)${R}
+        --only LIST         only these parts          ${DIM}(hypr,terminal,nvim,strata,yazi,mpv,telegram,theme)${R}
         --plugins LIST      plugins to switch on      ${DIM}(emoji,night,tablet,rgb · "none")${R}
         --no-packages       never install packages, only say what is missing
         --no-start          don't start the shell at the end
@@ -356,6 +356,8 @@ COMPONENTS=(
     "terminal|Terminal|kitty, fish, starship, fastfetch|1"
     "nvim|Neovim|lazy.nvim, LSP, completion, telescope|1"
     "strata|Strata look|floating cards and glass for the file manager|1"
+    "yazi|Yazi look|calm layout, size and date, code previews in your colours|1"
+    "mpv|mpv setup|sharp picture, remembers where you stopped, modern keys|1"
     "telegram|Telegram theme|follows your colours and dark / light|0"
     "theme|App colours|kitty, Zed, Neovim, GTK, Zen, Vesktop… follow the wallpaper|1"
 )
@@ -542,6 +544,8 @@ install_all() {
     if want terminal; then step "Terminal: kitty, fish, starship, fastfetch" najm setup terminal; fi
     if want nvim; then step "Neovim" najm setup nvim; fi
     if want strata; then step "Strata look" najm setup strata; fi
+    if want yazi; then step "Yazi look" najm setup yazi; fi
+    if want mpv; then step "mpv setup" najm setup mpv; fi
     if want telegram; then step "Telegram theme" najm setup telegram; fi
     step "Plugins" set_plugins
     if (( NO_START )); then info "not starting the shell ${DIM}(--no-start)${R}"

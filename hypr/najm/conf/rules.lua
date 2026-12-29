@@ -35,7 +35,7 @@ hl.window_rule({ name = "suppress-maximize-events", match = { class = ".*" }, su
 
 hl.window_rule({ match = { float = true, xwayland = false }, center = true })
 
-hl.window_rule({ match = { class = "io.github.lgse.Strata" }, opacity = "0.99 override" })
+hl.window_rule({ match = { class = "io.github.lgse.Strata" }, opacity = "0.99 override", border_size = 0, rounding = 28 })
 
 hl.window_rule({ match = { class = "najm-auth" }, float = true, center = true, pin = true, size = "560 200" })
 
@@ -55,6 +55,7 @@ tagged_rule(opaque_tag, {
     "krita|gimp|inkscape|darktable",
     "resolve|kdenlive|shotcut",
     "blender|godot",
+    "mpv|vlc",
 }, "class")
 
 tagged_rule(float_tag, {
