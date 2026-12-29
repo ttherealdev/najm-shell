@@ -1,5 +1,4 @@
--- najm: pictures on the seek bar. mpv's bar says where one belongs, thumbfast draws it.
--- Without thumbfast this does nothing.
+-- NOTE: mpv's bar says where a picture belongs, thumbfast draws it.
 local utils = require("mp.utils")
 local size, shown
 local frame = mp.create_osd_overlay("ass-events")

@@ -1,7 +1,3 @@
--- najm's Yazi: no lines, room to breathe, and the preview on a card of its own.
--- Colours come from flavors/najm.yazi, which najm rewrites on every wallpaper change.
-
--- ── three columns: where you were, where you are, what it is ──
 local build = Tab.build
 Tab.build = function(self, ...)
 	local c = self._chunks
@@ -17,7 +13,6 @@ Tab.build = function(self, ...)
 end
 function Rail:redraw() return {} end
 
--- ── the path, the folder you're in standing out ──
 function Header:cwd()
 	local max = self._area.w - self._right_width - 6
 	if max <= 0 then
@@ -42,7 +37,6 @@ function Header:cwd()
 	}
 end
 
--- ── size and date beside every file ──
 function Linemode:najm()
 	local size = self._file:size()
 	local time = math.floor(self._file.cha.mtime or 0)
@@ -60,7 +54,6 @@ function Linemode:solo()
 	return solo(self)
 end
 
--- ── below: where a link points ──
 Status:children_add(function(self)
 	local h = self._current.hovered
 	return h and h.link_to and ui.Span("  \u{f061}  " .. tostring(h.link_to)):style(th.mgr.symlink_target) or ""

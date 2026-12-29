@@ -1,31 +1,12 @@
-# najm look for Strata: calm and easy to read. A nearly solid window with a hint of the
-# wallpaper, two soft raised containers, no lines, and colour only where it means something.
-# Colours come from themes/najm.toml, which najm rewrites on every wallpaper change;
-# this file only shapes how they're used. Strata reads it again as soon as you save it.
-#
-# The cards need Strata newer than 1.5.1. Older versions skip those lines and keep the rest.
-# Keep Settings -> Appearance -> Transparency OFF: the glass comes from the numbers here. With it
-# on, Strata tints the middle and not the bars, and frosted glass draws lines.
-# Every card token: https://github.com/lgse/strata/blob/main/docs/themes.md#cards
-#
-# text_inverse is the theme's background, always solid: bg_base and the others fade with
-# the transparency setting, and the cards should stay readable whatever it is.
-
-# ── the window ──
-# the whole window's tint, bars included
-color.bg_base = "alpha(@color.text_inverse, 0.72)"
-# the bars themselves, and the strip over the files: nothing of their own
-color.bg_deep = "alpha(@color.text_inverse, 0.0)"
-# no lines
+# NOTE: Keep Settings > Appearance > Transparency off: color.bg_base is the glass.
+color.bg_base = "alpha(@color.text_inverse, 0.40)"
 color.border_base = "alpha(@color.text_inverse, 0.0)"
 color.border_muted = "alpha(@color.text_inverse, 0.0)"
 color.text_muted = "alpha(@color.text_base, 0.64)"
-# folders, files and buttons: a softer accent
 color.icon_accent = "alpha(@color.bg_accent, 0.78)"
 color.hover = "alpha(@color.text_base, 0.08)"
 color.pressed = "alpha(@color.bg_accent, 0.24)"
 
-# menus and dialogs
 [radius]
 lg = 16
 xl = 22
@@ -36,9 +17,28 @@ color = "@color.bg_accent"
 radius = 28
 opacity = 0.08
 
-# ── the sidebar ──
+[header.card]
+margin = [12, 12, 0, 12]
+padding = 2
+radius = 20
+fill = "alpha(@color.text_base, 0.06)"
+border_width = 0
+elevation = 0
+
+[footer.card]
+margin = [0, 12, 12, 12]
+padding = 2
+radius = 16
+fill = "alpha(@color.text_base, 0.06)"
+border_width = 0
+elevation = 0
+
+[pane.header]
+fill = "alpha(@color.text_inverse, 0.0)"
+border = "alpha(@color.text_inverse, 0.0)"
+
 [sidebar.card]
-margin = [2, 0, 2, 12]
+margin = [10, 0, 10, 12]
 padding = 10
 radius = 24
 fill = "alpha(@color.text_base, 0.06)"
@@ -53,7 +53,6 @@ padding = 6
 [sidebar.hover]
 fill = "alpha(@color.text_base, 0.06)"
 
-# where you are: a soft pill in the wallpaper's colour
 [sidebar.selected]
 fill = "alpha(@color.bg_accent, 0.20)"
 icon = "@color.bg_accent"
@@ -63,14 +62,12 @@ weight = 650
 [sidebar.divider]
 color = "alpha(@color.bg_accent, 0.0)"
 
-# the same card, slim, when the sidebar is collapsed
 [sidebar.rail]
 padding = 7
 row_radius = 18
 
-# ── the files ──
 [pane.card]
-margin = [2, 12, 2, 10]
+margin = [10, 12, 10, 10]
 radius = 24
 fill = "alpha(@color.text_base, 0.06)"
 elevation = 0
@@ -83,6 +80,8 @@ radius = 17
 opacity = 0.9
 
 [list.heading]
+fill = "alpha(@color.text_inverse, 0.0)"
+border = "alpha(@color.text_inverse, 0.0)"
 height = 34
 
 [columns.header]
@@ -101,7 +100,6 @@ radius = 9
 selected_fill = "@color.bg_accent"
 selected_text = "@color.text_inverse"
 
-# ── tabs and scrollbars ──
 [tabs.strip]
 fill = "alpha(@color.text_inverse, 0.0)"
 
@@ -114,4 +112,3 @@ color = "alpha(@color.text_base, 0.22)"
 
 [scroll.trough]
 opacity = 0
-
